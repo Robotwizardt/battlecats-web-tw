@@ -1,16 +1,44 @@
 import type { BattleAudioEvent } from '../battle/types';
 
 /**
- * Lightweight Web Audio + HTMLAudio BGM manager.
- * Plays original OGG BGM tracks from /assets/audio/ and synthesizes clean retro SFX via Web Audio API.
+ * 1:1 Authentic PONOS Battle Cats Audio Manager.
+ * Plays original OGG BGM tracks (/assets/audio/XXX.ogg) and lossless-converted
+ * original CAF->WAV SFX (/assets/audio/XXX.wav) via Web Audio API.
  */
+
+// Canonical PONOS sound IDs (verified in Server/Audio & BCU SoundHandler)
+const SFX_ID_MAP: Record<BattleAudioEvent, number> = {
+  spawn: 11,     // 011.wav: cat deploy / button confirm
+  wallet: 19,    // 019.wav: worker cat upgrade / cash register
+  hit: 20,       // 020.wav: attack impact
+  crit: 44,      // 044.wav: critical hit clang
+  wave: 45,      // 045.wav: wave / shockwave
+  baseHit: 22,   // 022.wav: castle impact
+  cannon: 26,    // 026.wav: cat cannon beam fire
+  boss: 36,      // 036.wav: boss shockwave roar
+  victory: 8,    // 008.wav: stage victory fanfare
+  defeat: 9,     // 009.wav: stage defeat sting
+};
+
+export const UI_SFX = {
+  tap: 10,
+  confirm: 11,
+  cancel: 12,
+  error: 14,
+  cannonReady: 28,
+  combo: 27,
+} as const;
+
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private bgmAudio: HTMLAudioElement | null = null;
   private currentBgmId: number | null = null;
+  private buffers = new Map<number, AudioBuffer>();
+  private loading = new Map<number, Promise<AudioBuffer | null>>();
   private muted = false;
-  private volume = 0.45;
-  private lastHitSoundTime = 0;
+  private bgmVolume = 0.4;
+  private sfxVolume = 0.55;
+  private lastHitTime = 0;
 
   isMuted(): boolean {
     return this.muted;
@@ -24,9 +52,11 @@ export class SoundManager {
   }
 
   private ensureContext(): AudioContext | null {
-    if (this.muted || typeof window === 'undefined') return null;
+    if (typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctx) return null;
       this.ctx = new Ctx();
     }
@@ -34,6 +64,68 @@ export class SoundManager {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  private async loadSfxBuffer(id: number): Promise<AudioBuffer | null> {
+    const cached = this.buffers.get(id);
+    if (cached) return cached;
+    const inflight = this.loading.get(id);
+    if (inflight) return inflight;
+
+    const ctx = this.ensureContext();
+    if (!ctx) return null;
+
+    const url = `/assets/audio/${String(id).padStart(3, '0')}.wav`;
+    const p = fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((ab) => (ab ? ctx.decodeAudioData(ab) : null))
+      .then((buf) => {
+        if (buf) this.buffers.set(id, buf);
+        this.loading.delete(id);
+        return buf;
+      })
+      .catch(() => {
+        this.loading.delete(id);
+        return null;
+      });
+    this.loading.set(id, p);
+    return p;
+  }
+
+  preloadBattleSfx(): void {
+    const ids = new Set<number>([...Object.values(SFX_ID_MAP), ...Object.values(UI_SFX)]);
+    for (const id of ids) {
+      void this.loadSfxBuffer(id);
+    }
+  }
+
+  playSfxId(id: number, gainScale = 1): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const buf = this.buffers.get(id);
+    if (!buf) {
+      void this.loadSfxBuffer(id).then((loaded) => {
+        if (loaded && !this.muted) this.playBuffer(ctx, loaded, gainScale);
+      });
+      return;
+    }
+    this.playBuffer(ctx, buf, gainScale);
+  }
+
+  private playBuffer(ctx: AudioContext, buf: AudioBuffer, gainScale: number): void {
+    try {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = buf;
+      gain.gain.value = Math.max(0, Math.min(1, this.sfxVolume * gainScale));
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // ignore audio context races
+    }
   }
 
   playBgm(bgmId: number): void {
@@ -49,16 +141,15 @@ export class SoundManager {
     const filename = `${String(bgmId).padStart(3, '0')}.ogg`;
     const audio = new Audio(`/assets/audio/${filename}`);
     audio.loop = true;
-    audio.volume = this.volume * 0.65;
+    audio.volume = this.bgmVolume;
     audio.muted = this.muted;
     this.bgmAudio = audio;
-    void audio.play().catch(() => {
-      // Browser autoplay policy may wait until first user interaction
-    });
+    void audio.play().catch(() => {});
   }
 
   unlockFromGesture(): void {
     this.ensureContext();
+    this.preloadBattleSfx();
     if (this.bgmAudio && !this.muted && this.bgmAudio.paused) {
       void this.bgmAudio.play().catch(() => {});
     }
@@ -74,76 +165,18 @@ export class SoundManager {
   }
 
   playEvent(ev: BattleAudioEvent): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
+    if (this.muted) return;
     if (ev === 'hit') {
-      // Throttle rapid multi-hit sounds to avoid clipping
-      if (now - this.lastHitSoundTime < 0.055) return;
-      this.lastHitSoundTime = now;
+      const now = performance.now();
+      if (now - this.lastHitTime < 65) return;
+      this.lastHitTime = now;
     }
-
-    switch (ev) {
-      case 'spawn':
-        this.tone(ctx, 520, 740, 0.07, 'triangle', 0.16);
-        break;
-      case 'wallet':
-        this.tone(ctx, 660, 990, 0.11, 'sine', 0.18);
-        break;
-      case 'hit':
-        this.tone(ctx, 180, 90, 0.06, 'square', 0.1);
-        break;
-      case 'crit':
-        this.tone(ctx, 980, 1480, 0.14, 'sawtooth', 0.18);
-        break;
-      case 'wave':
-        this.tone(ctx, 320, 140, 0.16, 'sawtooth', 0.14);
-        break;
-      case 'baseHit':
-        this.tone(ctx, 130, 55, 0.11, 'sawtooth', 0.16);
-        break;
-      case 'cannon':
-        this.tone(ctx, 880, 180, 0.42, 'sawtooth', 0.22);
-        break;
-      case 'boss':
-        this.tone(ctx, 140, 42, 0.55, 'sawtooth', 0.28);
-        break;
-      case 'victory':
-        this.tone(ctx, 523, 523, 0.12, 'triangle', 0.2, 0);
-        this.tone(ctx, 659, 659, 0.12, 'triangle', 0.2, 0.12);
-        this.tone(ctx, 784, 1046, 0.3, 'triangle', 0.22, 0.24);
-        break;
-      case 'defeat':
-        this.tone(ctx, 330, 293, 0.18, 'sawtooth', 0.18, 0);
-        this.tone(ctx, 261, 196, 0.35, 'sawtooth', 0.2, 0.2);
-        break;
+    if (ev === 'victory' || ev === 'defeat') {
+      this.stopBgm();
     }
-  }
-
-  private tone(
-    ctx: AudioContext,
-    startFreq: number,
-    endFreq: number,
-    duration: number,
-    type: OscillatorType,
-    gainPeak: number,
-    delay = 0,
-  ): void {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const t0 = ctx.currentTime + delay;
-    osc.type = type;
-    osc.frequency.setValueAtTime(startFreq, t0);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
-
-    gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(gainPeak * this.volume, t0 + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(t0);
-    osc.stop(t0 + duration + 0.02);
+    const id = SFX_ID_MAP[ev];
+    if (id !== undefined) {
+      this.playSfxId(id, ev === 'hit' ? 0.72 : 1);
+    }
   }
 }

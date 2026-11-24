@@ -1,4 +1,5 @@
 import { drawAnimFrame, type LoadedAnimBundle } from '../anim';
+import { IMG001, IMG002 } from '../../ui/ponos/cuts';
 import type { BattleEngine } from './battleEngine';
 import type { BgGradient } from './types';
 
@@ -7,6 +8,10 @@ export interface BattleRenderAssets {
   bgImage: HTMLImageElement | null;
   enemyCastle: HTMLImageElement | null;
   catCastle: HTMLImageElement | null;
+  img001: HTMLImageElement | null;
+  img002: HTMLImageElement | null;
+  soulAnim: LoadedAnimBundle | null;
+  cannonCastleAnim: LoadedAnimBundle | null;
   anims: Map<string, LoadedAnimBundle>;
 }
 
@@ -19,6 +24,45 @@ function rgb(c: [number, number, number]): string {
   return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 }
 
+/** Draw authentic PONOS castle HP digits directly from img001_tw.png. */
+function drawCastleHpSprites(
+  ctx: CanvasRenderingContext2D,
+  img001: HTMLImageElement | null,
+  text: string,
+  centerX: number,
+  y: number,
+  scale = 1.0,
+): void {
+  if (!img001 || !img001.complete || img001.naturalWidth <= 1) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 3;
+    ctx.strokeText(text, centerX, y + 14);
+    ctx.fillText(text, centerX, y + 14);
+    return;
+  }
+
+  const cuts = [...text]
+    .map((ch) => {
+      if (ch >= '0' && ch <= '9') return IMG001.castleHp[Number(ch)];
+      if (ch === '/') return IMG001.castleHpSlash;
+      return null;
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null);
+
+  const overlap = 2 * scale;
+  const totalW = cuts.reduce((sum, c, idx) => sum + c.w * scale - (idx > 0 ? overlap : 0), 0);
+  let curX = centerX - totalW / 2;
+
+  for (let i = 0; i < cuts.length; i++) {
+    const c = cuts[i];
+    ctx.drawImage(img001, c.x, c.y, c.w, c.h, curX, y, c.w * scale, c.h * scale);
+    curX += c.w * scale - overlap;
+  }
+}
+
 export function renderBattleCanvas(
   ctx: CanvasRenderingContext2D,
   engine: BattleEngine,
@@ -27,11 +71,25 @@ export function renderBattleCanvas(
 ): void {
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
-  const groundY = Math.round(h * 0.78);
+  // Authentic Battle Cats 16:9 ground line (~71% down so bottom ~29% holds 2x5 deploy HUD cleanly)
+  const groundY = Math.round(h * 0.7);
   const scale = camera.scale;
+
+  // Screen shake during boss shockwave
+  let shakeX = 0;
+  let shakeY = 0;
+  if (engine.bossShockwaveTimer > 0) {
+    const mag = (engine.bossShockwaveTimer / 24) * 10;
+    shakeX = Math.sin(engine.frame * 2.7) * mag;
+    shakeY = Math.cos(engine.frame * 3.1) * mag * 0.6;
+  }
+
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
   const worldToScreenX = (wx: number) => (wx - camera.offsetX) * scale;
 
-  // 1. Sky & ground gradients from DataLocal/bg.csv
+  // 1. Official DataLocal/bg.csv Sky & Ground gradients
   const g = assets.bgGradient;
   const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
   if (g) {
@@ -42,9 +100,9 @@ export function renderBattleCanvas(
     skyGrad.addColorStop(1, '#88dafe');
   }
   ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, w, groundY);
+  ctx.fillRect(-20, -20, w + 40, groundY + 20);
 
-  const gndGrad = ctx.createLinearGradient(0, groundY, 0, h);
+  const gndGrad = ctx.createLinearGradient(0, groundY, 0, h + 20);
   if (g) {
     gndGrad.addColorStop(0, rgb(g.groundTop));
     gndGrad.addColorStop(1, rgb(g.groundBottom));
@@ -53,16 +111,16 @@ export function renderBattleCanvas(
     gndGrad.addColorStop(1, '#412406');
   }
   ctx.fillStyle = gndGrad;
-  ctx.fillRect(0, groundY, w, h - groundY);
+  ctx.fillRect(-20, groundY, w + 40, h - groundY + 40);
 
-  // 2. Parallax tiled background scenery
+  // 2. Parallax tiled background scenery (bgXXX.png 1024x512)
   if (assets.bgImage && assets.bgImage.complete && assets.bgImage.naturalWidth > 1) {
     const img = assets.bgImage;
     const srcHorizonW = Math.min(768, img.naturalWidth);
     const srcHorizonH = Math.min(266, Math.floor(img.naturalHeight * 0.52));
-    const dstHorizonW = srcHorizonW * scale * 1.35;
-    const dstHorizonH = srcHorizonH * scale * 1.35;
-    const parallaxX = (-(camera.offsetX * 0.55) * scale) % dstHorizonW;
+    const dstHorizonW = srcHorizonW * scale * 1.48;
+    const dstHorizonH = srcHorizonH * scale * 1.48;
+    const parallaxX = (-(camera.offsetX * 0.52) * scale) % dstHorizonW;
     for (let x = parallaxX - dstHorizonW; x < w + dstHorizonW; x += dstHorizonW) {
       ctx.drawImage(
         img,
@@ -71,7 +129,7 @@ export function renderBattleCanvas(
         srcHorizonW,
         srcHorizonH,
         x,
-        groundY - dstHorizonH + 14,
+        groundY - dstHorizonH + 18,
         dstHorizonW,
         dstHorizonH,
       );
@@ -80,23 +138,37 @@ export function renderBattleCanvas(
     const srcGndY = srcHorizonH;
     const srcGndH = Math.min(130, img.naturalHeight - srcGndY);
     if (srcGndH > 8) {
-      const dstGndW = srcHorizonW * scale * 1.35;
-      const dstGndH = srcGndH * scale * 1.35;
-      const groundShift = (-(camera.offsetX) * scale) % dstGndW;
+      const dstGndW = srcHorizonW * scale * 1.48;
+      const dstGndH = srcGndH * scale * 1.48;
+      const groundShift = (-camera.offsetX * scale) % dstGndW;
       for (let x = groundShift - dstGndW; x < w + dstGndW; x += dstGndW) {
         ctx.drawImage(img, 0, srcGndY, srcHorizonW, srcGndH, x, groundY - 8, dstGndW, dstGndH);
       }
     }
   }
 
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, groundY);
-  ctx.lineTo(w, groundY);
-  ctx.stroke();
+  // 3. Cat Cannon range indicator on ground when cannon is ready (authentic img002_tw cuts 0 & 1)
+  if (
+    engine.cannonCharge >= 900 &&
+    !engine.cannonBeam.active &&
+    assets.img002 &&
+    assets.img002.complete &&
+    assets.img002.naturalWidth > 1
+  ) {
+    const rangeWorldX = Math.max(engine.enemyBaseX, engine.catBaseX - 1700);
+    const rx = worldToScreenX(rangeWorldX);
+    if (rx >= -40 && rx <= w + 40) {
+      const lineCut = { x: 441, y: 260, w: 9, h: 98 };
+      const iconCut = { x: 442, y: 421, w: 69, h: 85 };
+      ctx.save();
+      ctx.globalAlpha = 0.72 + 0.2 * Math.sin(engine.frame * 0.25);
+      ctx.drawImage(assets.img002, lineCut.x, lineCut.y, lineCut.w, lineCut.h, rx - 4, groundY - 72, 9, 98);
+      ctx.drawImage(assets.img002, iconCut.x, iconCut.y, iconCut.w, iconCut.h, rx - 30, groundY - 140, 58, 72);
+      ctx.restore();
+    }
+  }
 
-  // 3. Draw Enemy Base (left) & Cat Base (right)
+  // 4. Enemy Base (left) & Cat Base (right) + Authentic img001_tw HP digits
   const drawBase = (
     worldX: number,
     img: HTMLImageElement | null,
@@ -105,74 +177,83 @@ export function renderBattleCanvas(
     side: 'enemy' | 'cat',
   ) => {
     const sx = worldToScreenX(worldX);
-    const baseW = 128 * scale * 1.35;
-    const baseH = 256 * scale * 1.35;
-    if (img && img.complete && img.naturalWidth > 1) {
+    const baseW = 128 * scale * 1.5;
+    const baseH = 256 * scale * 1.5;
+
+    if (side === 'cat' && engine.cannonBeam.active && assets.cannonCastleAnim) {
+      const cAnim = assets.cannonCastleAnim.bundle.anims['00'] ?? null;
+      const dur = cAnim ? Math.max(1, cAnim.duration) : 24;
+      const f = Math.min(dur, Math.floor((engine.cannonBeam.elapsed / engine.cannonBeam.duration) * dur));
+      drawAnimFrame(ctx, assets.cannonCastleAnim, cAnim, f, {
+        x: sx + baseW * 0.35,
+        y: groundY + 12,
+        scale: scale * 1.25,
+        flipX: false,
+      });
+    } else if (img && img.complete && img.naturalWidth > 1) {
       if (side === 'cat') {
-        ctx.drawImage(img, sx - baseW * 0.2, groundY - baseH + 18, baseW, baseH);
+        ctx.drawImage(img, sx - baseW * 0.15, groundY - baseH + 22, baseW, baseH);
       } else {
-        ctx.drawImage(img, sx - baseW * 0.8, groundY - baseH + 18, baseW, baseH);
+        ctx.drawImage(img, sx - baseW * 0.85, groundY - baseH + 22, baseW, baseH);
       }
-    } else {
-      ctx.fillStyle = side === 'cat' ? '#f59e0b' : '#b91c1c';
-      ctx.fillRect(sx - 44, groundY - 140, 88, 140);
-      ctx.strokeStyle = '#1f160f';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(sx - 44, groundY - 140, 88, 140);
     }
 
-    const barW = 116;
-    const barH = 12;
-    const barX = sx - barW / 2;
-    const barY = groundY - baseH - 4;
+    // Authentic Battle Cats base HP bar + img001_tw sprite digits
+    const labelCenter = side === 'cat' ? sx + baseW * 0.28 : sx - baseW * 0.28;
+    const hpY = groundY - baseH - 6;
+    drawCastleHpSprites(ctx, assets.img001, `${Math.ceil(hp)}/${maxHp}`, labelCenter, hpY, 1.05);
+
+    const barW = 112;
+    const barH = 8;
+    const barX = labelCenter - barW / 2;
+    const barY = hpY + 21;
     const pct = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
-    ctx.fillStyle = 'rgba(20, 14, 10, 0.82)';
+    ctx.fillStyle = '#140e0a';
     ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
-    ctx.fillStyle = side === 'cat' ? '#22c55e' : '#ef4444';
+    ctx.fillStyle = side === 'cat' ? '#38bdf8' : '#ef4444';
     ctx.fillRect(barX, barY, barW * pct, barH);
-    ctx.fillStyle = '#fff8e6';
-    ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${Math.ceil(hp)} / ${maxHp}`, sx, barY - 5);
   };
 
   drawBase(engine.enemyBaseX, assets.enemyCastle, engine.enemyBaseHp, engine.enemyBaseMaxHp, 'enemy');
   drawBase(engine.catBaseX, assets.catCastle, engine.catBaseHp, engine.catBaseMaxHp, 'cat');
 
-  // 4. Draw Surge fields (behind/around units)
+  // 5. Surge fields
   for (const surge of engine.surges) {
     const sx = worldToScreenX(surge.x);
     const halfW = 110 * scale;
     const pulse = 0.65 + 0.35 * Math.sin(engine.frame * 0.6);
     ctx.save();
-    ctx.fillStyle = surge.side === 'cat' ? `rgba(56, 189, 248, ${0.42 * pulse})` : `rgba(244, 63, 94, ${0.42 * pulse})`;
-    ctx.fillRect(sx - halfW, groundY - 150, halfW * 2, 160);
-    ctx.strokeStyle = surge.side === 'cat' ? '#e0f2fe' : '#fecdd3';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(sx - halfW, groundY - 150, halfW * 2, 160);
+    ctx.fillStyle =
+      surge.side === 'cat' ? `rgba(56, 189, 248, ${0.42 * pulse})` : `rgba(244, 63, 94, ${0.42 * pulse})`;
+    ctx.fillRect(sx - halfW, groundY - 170, halfW * 2, 180);
     ctx.restore();
   }
 
-  // 5. Draw entities sorted by zLayer
+  // 6. Entities sorted by zLayer (back to front)
   const sorted = [...engine.entities].sort((a, b) =>
     a.zLayer !== b.zLayer ? a.zLayer - b.zLayer : a.uid - b.uid,
   );
 
   for (const ent of sorted) {
     const sx = worldToScreenX(ent.x);
-    if (sx < -220 || sx > w + 220) continue;
-    const laneOffset = (ent.zLayer - 4.5) * 4.5;
+    if (sx < -240 || sx > w + 240) continue;
+    const laneOffset = (ent.zLayer - 4.5) * 5.2;
     const sy = groundY + laneOffset - ent.kbJumpY * scale;
 
     if (ent.state === 'dead') {
-      const t = ent.deadTimer / 24;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - t);
-      ctx.fillStyle = ent.side === 'cat' ? '#fef08a' : '#fca5a5';
-      ctx.beginPath();
-      ctx.arc(sx, sy - 28 - t * 65, 11 * (1 - t * 0.3), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // Authentic battle_soul_000 skeletal death soul animation!
+      if (assets.soulAnim) {
+        const sAnim = assets.soulAnim.bundle.anims['00'] ?? null;
+        const dur = sAnim ? Math.max(1, sAnim.duration) : 24;
+        const f = Math.min(dur, ent.deadTimer);
+        drawAnimFrame(ctx, assets.soulAnim, sAnim, f, {
+          x: sx,
+          y: sy - ent.deadTimer * 2.4,
+          scale: scale * 0.72,
+          flipX: ent.side === 'enemy',
+          alpha: Math.max(0, 1 - ent.deadTimer / 26),
+        });
+      }
       continue;
     }
 
@@ -187,34 +268,25 @@ export function renderBattleCanvas(
       drawAnimFrame(ctx, loaded, anim, frame, {
         x: sx,
         y: sy,
-        scale: scale * 0.56,
+        scale: scale * 0.62,
         flipX: false,
-        alpha: ent.hitFlashTimer > 0 ? 0.65 : 1,
+        alpha: ent.hitFlashTimer > 0 ? 0.62 : 1,
       });
-    } else {
-      ctx.fillStyle = ent.side === 'cat' ? '#fef3c7' : '#ef4444';
-      ctx.beginPath();
-      ctx.arc(sx, sy - 22, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#2b2118';
-      ctx.lineWidth = 2;
-      ctx.stroke();
     }
 
-    // Status visual indicators (Freeze / Slow / Weaken / Curse / Strengthen)
+    // Compact status icons above unit when afflicted
     const badges: { color: string; label: string }[] = [];
-    if (ent.freezeTimer > 0) badges.push({ color: '#38bdf8', label: '冻' });
-    if (ent.slowTimer > 0) badges.push({ color: '#a855f7', label: '缓' });
+    if (ent.freezeTimer > 0) badges.push({ color: '#38bdf8', label: '凍' });
+    if (ent.slowTimer > 0) badges.push({ color: '#a855f7', label: '緩' });
     if (ent.weakenTimer > 0) badges.push({ color: '#f97316', label: '弱' });
     if (ent.curseTimer > 0) badges.push({ color: '#10b981', label: '咒' });
     if (ent.strengthenActive) badges.push({ color: '#ef4444', label: '怒' });
-
     if (badges.length > 0) {
       ctx.save();
       const startX = sx - ((badges.length - 1) * 16) / 2;
       badges.forEach((b, idx) => {
         const bx = startX + idx * 16;
-        const by = sy - 66;
+        const by = sy - 74;
         ctx.fillStyle = b.color;
         ctx.beginPath();
         ctx.arc(bx, by, 7, 0, Math.PI * 2);
@@ -229,82 +301,93 @@ export function renderBattleCanvas(
     }
   }
 
-  // 6. Draw active Wave projectiles
+  // 7. Wave columns
   for (const wave of engine.waves) {
     const segX = wave.originX + wave.dir * (wave.currentLevel * 200);
     const sx = worldToScreenX(segX);
-    const colW = (wave.isMini ? 70 : 110) * scale;
-    const colH = wave.isMini ? 88 : 135;
+    const colW = (wave.isMini ? 74 : 118) * scale;
+    const colH = wave.isMini ? 96 : 155;
     ctx.save();
-    const grad = ctx.createLinearGradient(0, groundY - colH, 0, groundY + 10);
+    const grad = ctx.createLinearGradient(0, groundY - colH, 0, groundY + 12);
     if (wave.side === 'cat') {
-      grad.addColorStop(0, 'rgba(125, 211, 252, 0.92)');
+      grad.addColorStop(0, 'rgba(186, 230, 253, 0.95)');
       grad.addColorStop(1, 'rgba(37, 99, 235, 0.55)');
     } else {
-      grad.addColorStop(0, 'rgba(253, 164, 175, 0.92)');
+      grad.addColorStop(0, 'rgba(254, 205, 211, 0.95)');
       grad.addColorStop(1, 'rgba(190, 18, 60, 0.55)');
     }
     ctx.fillStyle = grad;
-    ctx.fillRect(sx - colW / 2, groundY - colH, colW, colH + 10);
+    ctx.fillRect(sx - colW / 2, groundY - colH, colW, colH + 12);
     ctx.restore();
   }
 
-  // 7. Cat Cannon beam sweep
+  // 8. Cat Cannon laser sweep
   if (engine.cannonBeam.active) {
     const frontX = worldToScreenX(engine.cannonBeam.x);
     const baseX = worldToScreenX(engine.catBaseX);
-    const beamTop = groundY - 125;
-    const beamH = 125;
+    const beamTop = groundY - 148;
+    const beamH = 148;
     const grad = ctx.createLinearGradient(frontX, 0, baseX, 0);
-    grad.addColorStop(0, 'rgba(56, 189, 248, 0.95)');
-    grad.addColorStop(0.25, 'rgba(224, 242, 254, 0.85)');
-    grad.addColorStop(1, 'rgba(56, 189, 248, 0.15)');
+    grad.addColorStop(0, 'rgba(224, 242, 254, 0.98)');
+    grad.addColorStop(0.18, 'rgba(56, 189, 248, 0.92)');
+    grad.addColorStop(1, 'rgba(56, 189, 248, 0.12)');
     ctx.save();
     ctx.fillStyle = grad;
-    ctx.fillRect(frontX, beamTop, Math.max(24, baseX - frontX), beamH);
+    ctx.fillRect(frontX, beamTop, Math.max(28, baseX - frontX), beamH);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(frontX - 6, beamTop - 16, 12, beamH + 24);
+    ctx.fillRect(frontX - 7, beamTop - 20, 14, beamH + 30);
     ctx.restore();
   }
 
-  // 8. Hit / Crit / Savage / WaveBlock / Survive / Boss effects
+  // 9. Crisp impact flashes, crits & boss shockwave
   for (const fx of engine.effects) {
     const sx = worldToScreenX(fx.x);
     const t = 1 - fx.life / fx.maxLife;
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - t);
     if (fx.kind === 'boss') {
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 6 * (1 - t);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 10 * (1 - t);
       ctx.beginPath();
-      ctx.arc(sx, groundY - 60, 40 + t * 480, 0, Math.PI * 2);
+      ctx.arc(sx, groundY - 70, 50 + t * 560, 0, Math.PI * 2);
       ctx.stroke();
     } else if (fx.kind === 'crit' || fx.kind === 'savage') {
-      ctx.fillStyle = fx.kind === 'crit' ? '#facc15' : '#f43f5e';
-      ctx.font = '900 16px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = '#1f160f';
-      ctx.lineWidth = 3;
-      const label = fx.kind === 'crit' ? `CRIT! ${fx.damage ?? ''}` : `浑身! ${fx.damage ?? ''}`;
-      ctx.strokeText(label, sx, groundY + fx.yOffset - t * 28);
-      ctx.fillText(label, sx, groundY + fx.yOffset - t * 28);
+      ctx.strokeStyle = fx.kind === 'crit' ? '#facc15' : '#fb7185';
+      ctx.lineWidth = 4;
+      for (let ray = 0; ray < 8; ray++) {
+        const ang = (ray / 8) * Math.PI * 2 + t * 0.4;
+        const r1 = 10 + t * 14;
+        const r2 = 28 + t * 42;
+        ctx.beginPath();
+        ctx.moveTo(sx + Math.cos(ang) * r1, groundY + fx.yOffset + Math.sin(ang) * r1);
+        ctx.lineTo(sx + Math.cos(ang) * r2, groundY + fx.yOffset + Math.sin(ang) * r2);
+        ctx.stroke();
+      }
     } else if (fx.kind === 'waveBlock') {
       ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(sx, groundY - 55, 22 + t * 30, 0, Math.PI * 2);
+      ctx.arc(sx, groundY - 60, 26 + t * 36, 0, Math.PI * 2);
       ctx.stroke();
     } else if (fx.kind === 'survive') {
-      ctx.fillStyle = '#fef08a';
-      ctx.font = '900 13px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('SURVIVE!', sx, groundY + fx.yOffset - t * 22);
-    } else {
-      ctx.fillStyle = fx.kind === 'base' ? '#fb923c' : '#fef08a';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(sx, groundY + fx.yOffset, 10 + t * 18, 0, Math.PI * 2);
+      ctx.arc(sx, groundY - 40, 18 + t * 32, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      // Starburst impact flash
+      ctx.fillStyle = fx.kind === 'base' ? '#fb923c' : '#fffbeb';
+      const r = 12 + t * 20;
+      ctx.beginPath();
+      ctx.arc(sx, groundY + fx.yOffset, r * 0.65, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
+
+  // Keep reference to IMG002 so bundlers retain atlas constants cleanly
+  void IMG002.optionsBtn;
+
+  ctx.restore();
 }

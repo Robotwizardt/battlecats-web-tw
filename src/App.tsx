@@ -13,6 +13,7 @@ type Tab = 'battle' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim';
 function readInitialTab(): Tab {
   const h = window.location.hash.replace(/^#/, '');
   if (h === 'lineup' || h === 'upgrade' || h === 'data' || h === 'atlas' || h === 'anim') return h;
+  if (h === 'dev') return 'data';
   return 'battle';
 }
 
@@ -25,6 +26,15 @@ export default function App() {
     window.location.hash = next === 'battle' ? '' : next;
   };
 
+  // Full-bleed 1:1 game viewport in Battle mode (no Web dashboard chrome)
+  if (tab === 'battle') {
+    return (
+      <Stage>
+        <BattleView save={save} updateSave={updateSave} onNavigate={go} />
+      </Stage>
+    );
+  }
+
   return (
     <Stage>
       <div className="app">
@@ -36,24 +46,24 @@ export default function App() {
             </span>
           </div>
           <nav className="tabs">
-            <button type="button" className={tab === 'battle' ? 'active' : ''} onClick={() => go('battle')}>
-              战斗
+            <button type="button" onClick={() => go('battle')}>
+              ← 返回戰鬥
             </button>
             <button type="button" className={tab === 'lineup' ? 'active' : ''} onClick={() => go('lineup')}>
-              编队
+              編隊
             </button>
             <button type="button" className={tab === 'upgrade' ? 'active' : ''} onClick={() => go('upgrade')}>
-              升级
+              升級
             </button>
             <span className="tab-divider" />
             <button type="button" className={tab === 'data' ? 'active' : ''} onClick={() => go('data')}>
-              数据
+              數據
             </button>
             <button type="button" className={tab === 'atlas' ? 'active' : ''} onClick={() => go('atlas')}>
-              图集
+              圖集
             </button>
             <button type="button" className={tab === 'anim' ? 'active' : ''} onClick={() => go('anim')}>
-              动画
+              動畫
             </button>
           </nav>
           <div className="header-meta">
@@ -64,9 +74,7 @@ export default function App() {
         </div>
 
         <main className="app-main">
-          {tab === 'battle' ? (
-            <BattleView save={save} updateSave={updateSave} />
-          ) : tab === 'lineup' ? (
+          {tab === 'lineup' ? (
             <LineupView save={save} updateSave={updateSave} />
           ) : tab === 'upgrade' ? (
             <UpgradeView save={save} updateSave={updateSave} />
@@ -78,11 +86,6 @@ export default function App() {
             <AnimView />
           )}
         </main>
-
-        <footer className="app-foot">
-          <span>LOCAL DEV BUILD</span>
-          <span>NOT AFFILIATED WITH PONOS</span>
-        </footer>
       </div>
     </Stage>
   );

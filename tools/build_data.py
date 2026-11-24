@@ -811,20 +811,9 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
 
 
 def export_core_audio(raw: Path, assets: Path) -> list[str]:
-    audio_dirs = [raw / "Server" / "Audio", raw / "BaseAssets"]
-    out_dir = assets / "audio"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    exported: list[str] = []
-    for bgm_id in (0, 1, 2, 3, 4, 30, 31, 32, 33):
-        name = f"{bgm_id:03d}.ogg"
-        src_path = resolve_first(audio_dirs, [name, f"snd{name}"])
-        if not src_path:
-            continue
-        dest = out_dir / name
-        if not dest.exists() or dest.stat().st_size != src_path.stat().st_size:
-            shutil.copy2(src_path, dest)
-        exported.append(name)
-    return exported
+    from export_audio import export_all_audio
+    stats = export_all_audio(raw, assets / "audio")
+    return [f"ogg:{stats['ogg']}", f"wav:{stats['wav_from_caf']}"]
 
 
 def parse_imgcut(path: Path, keep_all: bool = False) -> tuple[str, list[dict]] | None:
@@ -1094,6 +1083,37 @@ def export_anim_bundles(
             entity_id=eid,
             asset_id=eid,
             name=f"{e['name']} (E#{eid:03d})",
+        )
+
+    # 3. Battle FX animations: battle_soul_000 (death soul) & nyankoCastle_001_00_00 (cannon fire)
+    for fx_key, fx_stem in (("fx_soul", "battle_soul_000"), ("fx_cannon_castle", "nyankoCastle_001_00_00")):
+        cut_path = resolve_first(anim_dirs, [f"{fx_stem}.imgcut"])
+        model_path = resolve_first(anim_dirs, [f"{fx_stem}.mamodel"])
+        ma_path = resolve_first(anim_dirs, [f"{fx_stem}.maanim"])
+        if not cut_path or not model_path or not ma_path:
+            continue
+        parsed_cut = parse_imgcut(cut_path, keep_all=True)
+        model = parse_mamodel(model_path)
+        parsed_anim = parse_maanim(ma_path, "00")
+        if not parsed_cut or not model or not parsed_anim:
+            continue
+        img_name, raw_cuts = parsed_cut
+        img_path = resolve_first(num_dirs, [img_name, f"{fx_stem}.png"])
+        if not img_path:
+            continue
+        dest_png = out_dir / img_path.name
+        if not dest_png.exists() or dest_png.stat().st_size != img_path.stat().st_size:
+            shutil.copy2(img_path, dest_png)
+        bundle = {
+            "key": fx_key,
+            "image": f"/assets/anims/{img_path.name}",
+            "cuts": [{"x": c["x"], "y": c["y"], "w": c["w"], "h": c["h"]} for c in raw_cuts],
+            "model": model,
+            "anims": {"00": parsed_anim},
+        }
+        (out_dir / f"{fx_key}.json").write_text(
+            json.dumps(bundle, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
         )
 
     return catalog

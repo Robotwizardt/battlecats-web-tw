@@ -30,3 +30,22 @@ export function loadAnimBundle(bundleUrl: string): Promise<LoadedAnimBundle> {
   promise.catch(() => cache.delete(bundleUrl));
   return promise;
 }
+
+/**
+ * Load an animation bundle by key (e.g. 'cat_000_f', 'enemy_021_e', 'fx_soul').
+ * Tries static /assets/anims/<key>.json first, then falls back to dev on-demand /api/anim/<key>.json
+ * (supporting all 882 cats + 792 enemies directly from raw unpacked data).
+ */
+export function loadAnimByKey(key: string): Promise<LoadedAnimBundle> {
+  const cacheKey = `key:${key}`;
+  const existing = cache.get(cacheKey);
+  if (existing) return existing;
+
+  const promise = loadAnimBundle(`/assets/anims/${key}.json`).catch(() =>
+    loadAnimBundle(`/api/anim/${key}.json`),
+  );
+
+  cache.set(cacheKey, promise);
+  promise.catch(() => cache.delete(cacheKey));
+  return promise;
+}

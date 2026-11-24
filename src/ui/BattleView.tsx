@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { loadAnimBundle, type AnimCatalogEntry, type LoadedAnimBundle } from '../engine/anim';
-import { SoundManager } from '../engine/audio/soundManager';
+import { loadAnimByKey, type LoadedAnimBundle } from '../engine/anim';
+import { SoundManager, UI_SFX } from '../engine/audio/soundManager';
 import {
   BattleEngine,
   renderBattleCanvas,
@@ -21,16 +21,20 @@ import {
 } from '../game/saveStore';
 import type { CatCombo, Enemy, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
+import { SpriteCut } from './ponos/SpriteCut';
+import { SpriteNumber } from './ponos/SpriteNumber';
+import { IMG001, IMG002, IMG004 } from './ponos/cuts';
 
 const STEP_MS = 1000 / 30;
-const CANVAS_W = 1232;
-const CANVAS_H = 420;
+const CANVAS_W = 1280;
+const CANVAS_H = 720;
 const TREASURE_ICONS = ['', '🥉', '🥈', '🥇'];
-const TREASURE_NAMES = ['', '粗制宝物(铜)', '普通宝物(银)', '最高级宝物(金)'];
+const TREASURE_NAMES = ['', '粗製寶物(銅)', '普通寶物(銀)', '最高級寶物(金)'];
 
 interface Props {
   save: SaveData;
   updateSave: (updater: (prev: SaveData) => SaveData) => void;
+  onNavigate: (tab: 'battle' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim') => void;
 }
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
@@ -42,19 +46,18 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave }: Props) {
+export function BattleView({ save, updateSave, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
   const bgsReq = useJson<BgGradient[]>('/data/bgs.json');
-  const animsReq = useJson<AnimCatalogEntry[]>('/data/anims.json');
   const combosReq = useJson<CatCombo[]>('/data/combos.json');
 
   const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [speedMult, setSpeedMult] = useState<1 | 2 | 3>(1);
+  const [speedMult, setSpeedMult] = useState<1 | 2>(1);
   const [runToken, setRunToken] = useState(0);
 
   const [snapshot, setSnapshot] = useState<BattleSnapshot | null>(null);
@@ -65,6 +68,7 @@ export function BattleView({ save, updateSave }: Props) {
   const engineRef = useRef<BattleEngine | null>(null);
   const soundRef = useRef<SoundManager | null>(null);
   const lastBossBgmRef = useRef(false);
+  const lastCannonReadyRef = useRef(false);
   const rewardClaimedRef = useRef(false);
 
   if (!soundRef.current) {
@@ -76,14 +80,38 @@ export function BattleView({ save, updateSave }: Props) {
     bgImage: null,
     enemyCastle: null,
     catCastle: null,
+    img001: null,
+    img002: null,
+    soulAnim: null,
+    cannonCastleAnim: null,
     anims: new Map(),
   });
-  const cameraRef = useRef<BattleCamera>({ offsetX: 500, scale: 0.54 });
+  const cameraRef = useRef<BattleCamera>({ offsetX: 500, scale: 0.58 });
   const dragRef = useRef<{ active: boolean; startX: number; startOffset: number }>({
     active: false,
     startX: 0,
     startOffset: 0,
   });
+
+  // Load shared PONOS UI & FX atlases once
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([
+      loadImageOptional('/assets/ui/img001_tw.png'),
+      loadImageOptional('/assets/ui/img002_tw.png'),
+      loadAnimByKey('fx_soul').catch(() => null),
+      loadAnimByKey('fx_cannon_castle').catch(() => null),
+    ]).then(([i1, i2, soul, cannonCastle]) => {
+      if (!alive) return;
+      assetsRef.current.img001 = i1;
+      assetsRef.current.img002 = i2;
+      assetsRef.current.soulAnim = soul;
+      assetsRef.current.cannonCastleAnim = cannonCastle;
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     soundRef.current?.setMuted(muted);
@@ -111,14 +139,6 @@ export function BattleView({ save, updateSave }: Props) {
     }
     return m;
   }, [unitsReq.data]);
-
-  const animCatalogMap = useMemo(() => {
-    const m = new Map<string, AnimCatalogEntry>();
-    if (animsReq.data) {
-      for (const a of animsReq.data) m.set(a.key, a);
-    }
-    return m;
-  }, [animsReq.data]);
 
   const activeLineup = useMemo(() => {
     const list: { unit: Unit; formIndex: number; level: number }[] = [];
@@ -158,6 +178,13 @@ export function BattleView({ save, updateSave }: Props) {
         lastBossBgmRef.current = true;
         soundRef.current?.playBgm(eng.stage.bossBgmId);
       }
+      const isCannonReady = snap.cannonCharge >= snap.cannonMaxCharge && !snap.cannonBeam.active;
+      if (isCannonReady && !lastCannonReadyRef.current) {
+        lastCannonReadyRef.current = true;
+        soundRef.current?.playSfxId(UI_SFX.cannonReady, 0.9);
+      } else if (!isCannonReady) {
+        lastCannonReadyRef.current = false;
+      }
       if (snap.outcome === 'victory' && !rewardClaimedRef.current && currentChapter && currentStage) {
         rewardClaimedRef.current = true;
         let capturedReward: StageRewardResult | null = null;
@@ -172,7 +199,7 @@ export function BattleView({ save, updateSave }: Props) {
     [currentChapter, currentStage, aggregated.xpMult, updateSave],
   );
 
-  // Initialize battle engine & load assets
+  // Initialize battle engine & load all stage/unit/enemy anims (supports all 882 cats + 792 enemies!)
   useEffect(() => {
     if (!currentChapter || !currentStage || activeLineup.length === 0 || enemiesMap.size === 0) return;
 
@@ -193,16 +220,20 @@ export function BattleView({ save, updateSave }: Props) {
     });
     engineRef.current = engine;
     lastBossBgmRef.current = false;
+    lastCannonReadyRef.current = false;
     rewardClaimedRef.current = false;
     setLastReward(null);
-    setPaused(false);
+    setMenuOpen(false);
     syncHud(engine);
 
     soundRef.current?.playBgm(currentStage.bgmId || 3);
+    if (activeCombos.length > 0) {
+      soundRef.current?.playSfxId(UI_SFX.combo, 0.85);
+    }
 
     const visibleWorld = CANVAS_W / cameraRef.current.scale;
     const maxOffset = Math.max(0, engine.stageWidth - visibleWorld);
-    cameraRef.current.offsetX = Math.max(0, Math.min(maxOffset, engine.catBaseX - visibleWorld + 220));
+    cameraRef.current.offsetX = Math.max(0, Math.min(maxOffset, engine.catBaseX - visibleWorld + 260));
 
     const bgGrad = bgsReq.data?.find((b) => b.id === currentStage.bgId) ?? bgsReq.data?.[0] ?? null;
     assetsRef.current.bgGradient = bgGrad;
@@ -228,28 +259,22 @@ export function BattleView({ save, updateSave }: Props) {
       keys.add(`enemy_${String(w.enemyId).padStart(3, '0')}_e`);
     }
 
-    const animPromises: Promise<void>[] = [];
     for (const key of keys) {
-      const entry = animCatalogMap.get(key);
-      if (!entry) continue;
       if (assetsRef.current.anims.has(key)) {
         const cached = assetsRef.current.anims.get(key)!;
         const atkDur = cached.bundle.anims['02']?.duration;
         if (atkDur) engine.animDurations.set(key, atkDur);
         continue;
       }
-      animPromises.push(
-        loadAnimBundle(entry.bundleUrl)
-          .then((loaded: LoadedAnimBundle) => {
-            if (!alive) return;
-            assetsRef.current.anims.set(key, loaded);
-            const atkDur = loaded.bundle.anims['02']?.duration;
-            if (atkDur) engine.animDurations.set(key, atkDur);
-          })
-          .catch(() => {}),
-      );
+      void loadAnimByKey(key)
+        .then((loaded: LoadedAnimBundle) => {
+          if (!alive) return;
+          assetsRef.current.anims.set(key, loaded);
+          const atkDur = loaded.bundle.anims['02']?.duration;
+          if (atkDur) engine.animDurations.set(key, atkDur);
+        })
+        .catch(() => {});
     }
-    void Promise.all(animPromises);
 
     return () => {
       alive = false;
@@ -258,9 +283,9 @@ export function BattleView({ save, updateSave }: Props) {
     currentChapter,
     currentStage,
     activeLineup,
+    activeCombos.length,
     enemiesMap,
     bgsReq.data,
-    animCatalogMap,
     aggregated.battle,
     runToken,
     syncHud,
@@ -279,7 +304,7 @@ export function BattleView({ save, updateSave }: Props) {
 
       const engine = engineRef.current;
       if (engine) {
-        if (!paused) {
+        if (!menuOpen) {
           acc += dt * speedMult;
           let steps = 0;
           while (acc >= STEP_MS && steps < 6) {
@@ -310,7 +335,7 @@ export function BattleView({ save, updateSave }: Props) {
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [paused, speedMult, syncHud]);
+  }, [menuOpen, speedMult, syncHud]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -320,17 +345,25 @@ export function BattleView({ save, updateSave }: Props) {
       const engine = engineRef.current;
       if (!engine) return;
 
+      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+        setMenuOpen((v) => !v);
+        soundRef.current?.playSfxId(UI_SFX.tap);
+        return;
+      }
+      if (menuOpen) return;
+
       if (e.key >= '1' && e.key <= '9') {
-        if (engine.spawnSlot(Number(e.key) - 1)) syncHud(engine);
+        const idx = Number(e.key) - 1;
+        if (engine.spawnSlot(idx)) syncHud(engine);
+        else soundRef.current?.playSfxId(UI_SFX.error, 0.5);
       } else if (e.key === '0') {
         if (engine.spawnSlot(9)) syncHud(engine);
+        else soundRef.current?.playSfxId(UI_SFX.error, 0.5);
       } else if (e.key === 'q' || e.key === 'Q') {
         if (engine.upgradeWallet()) syncHud(engine);
       } else if (e.code === 'Space') {
         e.preventDefault();
         if (engine.fireCannon()) syncHud(engine);
-      } else if (e.key === 'p' || e.key === 'P') {
-        setPaused((v) => !v);
       } else if (e.key === 'r' || e.key === 'R') {
         setRunToken((n) => n + 1);
       } else if (e.key === 'm' || e.key === 'M') {
@@ -339,7 +372,7 @@ export function BattleView({ save, updateSave }: Props) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [syncHud]);
+  }, [menuOpen, syncHud]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     soundRef.current?.unlockFromGesture();
@@ -366,221 +399,353 @@ export function BattleView({ save, updateSave }: Props) {
 
   if (unitsReq.error || enemiesReq.error || chaptersReq.error) {
     return (
-      <div className="view">
+      <div className="bc-screen-center">
         <div className="error-box">
-          <b>战斗数据加载失败</b>
+          <b>戰鬥資料載入失敗</b>
           <p>{unitsReq.error ?? enemiesReq.error ?? chaptersReq.error}</p>
-          <code>npm run data:build</code>
         </div>
       </div>
     );
   }
 
-  if (!unitsReq.data || !enemiesReq.data || !chaptersReq.data || !currentChapter || !snapshot) {
-    return <div className="view loading">正在初始化世界篇战斗引擎…</div>;
-  }
-
-  if (activeLineup.length === 0) {
-    return (
-      <div className="view">
-        <div className="error-box">
-          <b>当前编队为空</b>
-          <p>请先前往「编队」页放入至少 1 只猫咪。</p>
-        </div>
-      </div>
-    );
+  if (!unitsReq.data || !enemiesReq.data || !chaptersReq.data || !currentChapter || !currentStage || !snapshot) {
+    return <div className="bc-screen-center loading">載入戰場中…</div>;
   }
 
   const engine = engineRef.current;
-  const cannonPct = Math.min(100, Math.round((snapshot.cannonCharge / snapshot.cannonMaxCharge) * 100));
-  const cannonReady = snapshot.cannonCharge >= snapshot.cannonMaxCharge && !snapshot.cannonBeam.active;
+  const walletFull = snapshot.money >= snapshot.walletMax;
   const walletCanUpgrade =
-    snapshot.walletUpgradeCost !== null && snapshot.money >= snapshot.walletUpgradeCost && snapshot.outcome === 'playing';
-  const elapsedSec = (snapshot.frame / 30).toFixed(1);
+    snapshot.walletUpgradeCost !== null &&
+    snapshot.money >= snapshot.walletUpgradeCost &&
+    snapshot.outcome === 'playing';
+  const walletBlink = walletCanUpgrade && Math.floor(snapshot.frame / 10) % 2 === 0;
+
+  const cannonRatio = Math.max(0, Math.min(1, snapshot.cannonCharge / snapshot.cannonMaxCharge));
+  const cannonSteps = Math.floor(cannonRatio * 10);
+  const cannonReady = snapshot.cannonCharge >= snapshot.cannonMaxCharge && !snapshot.cannonBeam.active;
+  const cannonBlink = cannonReady && Math.floor(snapshot.frame / 8) % 2 === 0;
+
+  // Pad to 10 slots (2 rows of 5, authentic Battle Cats layout)
+  const paddedSlots: (LineupSlotState | null)[] = Array.from({ length: 10 }, (_, i) => slots[i] ?? null);
+  const showComboBanner = activeCombos.length > 0 && snapshot.frame > 0 && snapshot.frame < 95;
 
   return (
-    <div className="view battle-view" onPointerDown={() => soundRef.current?.unlockFromGesture()}>
-      <div className="battle-topbar">
-        <select
-          value={chapterIdx}
-          onChange={(e) => {
-            setChapterIdx(Number(e.target.value));
-            setStageIdx(0);
-          }}
-          aria-label="选择章节"
-          className="battle-select small"
-        >
-          {chaptersReq.data.map((ch, idx) => (
-            <option key={ch.chapter} value={idx} disabled={!isStageUnlocked(save, ch.chapter, 0)}>
-              世界{ch.chapter}章
-            </option>
-          ))}
-        </select>
+    <div className="bc-battle-root" onPointerDown={() => soundRef.current?.unlockFromGesture()}>
+      <canvas
+        ref={canvasRef}
+        width={CANVAS_W}
+        height={CANVAS_H}
+        className="bc-battle-canvas"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+      />
 
-        <select
-          value={stageIdx}
-          onChange={(e) => setStageIdx(Number(e.target.value))}
-          aria-label="选择关卡"
-          className="battle-select"
-        >
-          {currentChapter.stages.map((st) => {
-            const unlocked = isStageUnlocked(save, currentChapter.chapter, st.id);
-            const cleared = (save.clearedStages[st.code] ?? 0) > 0;
-            const tr = save.treasures[st.code] ?? 0;
-            return (
-              <option key={st.id} value={st.id} disabled={!unlocked}>
-                {unlocked ? '' : '🔒 '}#{String(st.id + 1).padStart(2, '0')} {st.name}
-                {cleared ? ' ✓' : ''} {TREASURE_ICONS[tr]}
-              </option>
-            );
-          })}
-        </select>
-
-        <div className="battle-ctrl-group">
-          <button type="button" onClick={() => setPaused((p) => !p)}>
-            {paused ? '继续' : '暂停'}
-          </button>
-          <button
-            type="button"
-            className={speedMult > 1 ? 'active' : ''}
-            onClick={() => setSpeedMult((s) => (s === 1 ? 2 : s === 2 ? 3 : 1))}
-          >
-            {speedMult}x
-          </button>
-          <button type="button" className={muted ? 'active' : ''} onClick={() => setMuted((v) => !v)}>
-            {muted ? '静音' : '音效'}
-          </button>
-          <button type="button" onClick={() => setRunToken((n) => n + 1)}>
-            重开
-          </button>
-        </div>
-
-        {activeCombos.length > 0 ? (
-          <span className="pill-combo" title={activeCombos.map((c) => `${c.name}: ${c.effectName}`).join('\n')}>
-            联组 ×{activeCombos.length}
-          </span>
-        ) : null}
-
-        <div className="battle-status-pills">
-          <span className="pill-money">
-            {snapshot.money} / {snapshot.walletMax}¢
-          </span>
-          <span className="pill-meta">
-            猫 {snapshot.catCount}/{snapshot.maxCats} · 敌 {snapshot.enemyCount}/{snapshot.maxEnemies} · {elapsedSec}s
-          </span>
-        </div>
-      </div>
-
-      <div className="battle-canvas-box">
-        <canvas
-          ref={canvasRef}
-          width={CANVAS_W}
-          height={CANVAS_H}
-          className="battle-canvas"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-        />
-        <div className="battle-hint">拖拽画面平移视角 · 1-0 出兵 / Q 升钱包 / Space 猫咪炮 / M 静音</div>
-
-        {snapshot.outcome !== 'playing' ? (
-          <div className="battle-overlay">
-            <div className={`battle-result-card ${snapshot.outcome}`}>
-              <h2>{snapshot.outcome === 'victory' ? 'VICTORY · 胜利！' : 'DEFEAT · 战败'}</h2>
-              <p>
-                {currentChapter.name} · {currentStage?.name} · 用时 {elapsedSec}s · 击杀 {snapshot.kills}
-              </p>
-              {lastReward ? (
-                <div className="reward-badges">
-                  <span>
-                    +{lastReward.xpEarned.toLocaleString()} XP{lastReward.firstClear ? ' (首通×1.5)' : ''}
-                  </span>
-                  {lastReward.treasureDropped > 0 ? (
-                    <span className="gold">
-                      {TREASURE_ICONS[lastReward.treasureDropped]} {TREASURE_NAMES[lastReward.treasureDropped]}
-                      {lastReward.treasureUpgraded ? ' NEW!' : ''}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-              <div className="battle-result-actions">
-                <button type="button" onClick={() => setRunToken((n) => n + 1)}>
-                  再打一次
-                </button>
-                {snapshot.outcome === 'victory' && stageIdx + 1 < currentChapter.stages.length ? (
-                  <button type="button" className="primary" onClick={() => setStageIdx((i) => i + 1)}>
-                    下一关 →
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="battle-hud">
+      {/* TOP-LEFT: Authentic Pause / Options Button + Speed Up Item Icon */}
+      <div className="bc-hud-tl">
         <button
           type="button"
-          className={`hud-side-btn wallet ${walletCanUpgrade ? 'ready' : ''}`}
+          className="bc-sprite-btn"
+          title="選單 / 暫停 (Esc)"
+          onClick={() => {
+            soundRef.current?.playSfxId(UI_SFX.tap);
+            setMenuOpen(true);
+          }}
+        >
+          <SpriteCut cut={IMG002.optionsBtn} scale={0.95} />
+        </button>
+
+        <button
+          type="button"
+          className={`bc-sprite-btn ${speedMult === 2 ? 'active-item' : 'dim-item'}`}
+          title="加速 (1x / 2x)"
+          onClick={() => {
+            soundRef.current?.playSfxId(UI_SFX.tap);
+            setSpeedMult((s) => (s === 1 ? 2 : 1));
+          }}
+        >
+          <SpriteCut cut={IMG002.speedUpItem} scale={0.95} />
+        </button>
+
+        <div className="bc-stage-pill">
+          世界{currentChapter.chapter}章 · {currentStage.name}
+        </div>
+      </div>
+
+      {/* TOP-RIGHT: Authentic img001_tw Big Gold Money Digits */}
+      <div className="bc-hud-tr">
+        <SpriteNumber
+          value={`${snapshot.money}/${snapshot.walletMax}円`}
+          font={walletFull ? 'moneyBigGlow' : 'moneyBig'}
+          scale={0.88}
+          gap={-3}
+        />
+      </div>
+
+      {/* COMBO ACTIVATION RIBBON (first 3 seconds of battle) */}
+      {showComboBanner ? (
+        <div className="bc-combo-ribbon">
+          {activeCombos.slice(0, 3).map((c) => (
+            <div key={c.id} className="bc-combo-banner-row">
+              <b>{c.name}</b>
+              <span>
+                {c.effectName} {c.levelLabel}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {/* BOTTOM HUD BAR: Left Worker Cat + Center 2x5 Deploy Slots + Right Cat Cannon */}
+      <div className="bc-hud-bottom">
+        {/* BOTTOM-LEFT: Authentic img002_tw Worker Cat Wallet Button */}
+        <button
+          type="button"
+          className={`bc-worker-btn ${walletCanUpgrade ? 'can-press' : ''}`}
           disabled={!walletCanUpgrade}
           onClick={() => {
             if (engine && engine.upgradeWallet()) syncHud(engine);
           }}
+          title="工作狂貓升級 (Q)"
         >
-          <span className="hud-btn-top">工作狂猫 Lv.{snapshot.walletLevel}</span>
-          <b className="hud-btn-val">
-            {snapshot.walletUpgradeCost === null ? 'MAX' : `${snapshot.walletUpgradeCost}¢`}
-          </b>
-          <span className="hud-btn-sub">快捷键 Q</span>
+          <SpriteCut
+            cut={walletBlink ? IMG002.workerBlink : walletCanUpgrade ? IMG002.workerOn : IMG002.workerOff}
+            scale={1.06}
+          />
+          <span className="bc-worker-lv">
+            <SpriteNumber
+              value={`L${snapshot.walletLevel}`}
+              font={walletCanUpgrade ? 'workerLevel' : 'workerLevelDim'}
+              scale={0.82}
+              gap={-1}
+            />
+          </span>
+          <span className="bc-worker-cost">
+            {snapshot.walletUpgradeCost === null ? (
+              <SpriteCut cut={IMG001.moneySmallMax} scale={0.92} />
+            ) : (
+              <SpriteNumber
+                value={`${snapshot.walletUpgradeCost}円`}
+                font={walletCanUpgrade ? 'moneySmall' : 'moneySmallDim'}
+                scale={0.9}
+                gap={-2}
+              />
+            )}
+          </span>
         </button>
 
-        <div className="hud-slots">
-          {slots.map((slot) => {
+        {/* BOTTOM-CENTER: Authentic 2x5 Cat Deploy Cards using uniXXX_f00.png */}
+        <div className="bc-slot-grid-2x5">
+          {paddedSlots.map((slot, idx) => {
+            if (!slot) {
+              return <div key={idx} className="bc-deploy-slot empty" />;
+            }
             const affordable = snapshot.money >= slot.cost && snapshot.outcome === 'playing';
             const onCd = slot.cooldownLeft > 0;
             const ready = affordable && !onCd && snapshot.catCount < snapshot.maxCats;
-            const cdPct = onCd ? (slot.cooldownLeft / Math.max(1, slot.cooldownMax)) * 100 : 0;
-            const keyLabel = slot.slotIndex === 9 ? '0' : String(slot.slotIndex + 1);
+            const cdRatio = onCd ? 1 - slot.cooldownLeft / Math.max(1, slot.cooldownMax) : 1;
 
             return (
               <button
                 key={slot.slotIndex}
                 type="button"
-                className={`hud-slot ${ready ? 'ready' : ''}`}
-                disabled={!ready}
+                className={`bc-deploy-slot ${ready ? 'ready' : 'locked'}`}
                 onClick={() => {
-                  if (engine && engine.spawnSlot(slot.slotIndex)) syncHud(engine);
+                  if (engine && engine.spawnSlot(slot.slotIndex)) {
+                    syncHud(engine);
+                  } else {
+                    soundRef.current?.playSfxId(UI_SFX.error, 0.5);
+                  }
                 }}
-                title={`${slot.name} Lv.${slot.level} (${slot.cost}¢)`}
+                title={`${slot.name} Lv.${slot.level} (${slot.cost}円)`}
               >
-                <span className="slot-key">{keyLabel}</span>
-                <div className="slot-art">
-                  {slot.icon ? <img src={slot.icon} alt="" draggable={false} /> : <span>{slot.unitId}</span>}
+                <div className="bc-slot-frame">
+                  {slot.icon ? (
+                    <img src={slot.icon} alt={slot.name} draggable={false} className="bc-slot-uni" />
+                  ) : (
+                    <span className="bc-slot-fallback">{slot.name}</span>
+                  )}
+                  {!ready ? <div className="bc-slot-dim" /> : null}
+                  {onCd ? (
+                    <div className="bc-slot-cd-track">
+                      <div className="bc-slot-cd-fill" style={{ width: `${Math.round(cdRatio * 100)}%` }} />
+                    </div>
+                  ) : null}
+                  <div className="bc-slot-price">
+                    <SpriteNumber
+                      value={`${slot.cost}円`}
+                      font={ready ? 'moneySmall' : 'moneySmallDim'}
+                      scale={0.76}
+                      gap={-2}
+                    />
+                  </div>
                 </div>
-                <div className="slot-name">{slot.name}</div>
-                <div className="slot-cost">{slot.cost}¢</div>
-                {onCd ? <div className="slot-cd" style={{ height: `${cdPct}%` }} /> : null}
               </button>
             );
           })}
         </div>
 
+        {/* BOTTOM-RIGHT: Authentic img002_tw Cat Cannon Button + 10-step rising gauge */}
         <button
           type="button"
-          className={`hud-side-btn cannon ${cannonReady ? 'ready' : ''}`}
+          className={`bc-cannon-btn ${cannonReady ? 'can-press' : ''}`}
           disabled={!cannonReady}
           onClick={() => {
             if (engine && engine.fireCannon()) syncHud(engine);
           }}
+          title="發射貓咪砲 (Space)"
         >
-          <span className="hud-btn-top">猫咪炮</span>
-          <b className="hud-btn-val">{cannonReady ? 'FIRE!' : `${cannonPct}%`}</b>
-          <div className="cannon-bar">
-            <div className="cannon-fill" style={{ width: `${cannonPct}%` }} />
-          </div>
+          <SpriteCut cut={cannonBlink ? IMG002.cannonBlink : IMG002.cannonOff} scale={1.04} />
+          {!cannonReady && cannonSteps > 0 ? (
+            <div className="bc-cannon-gauge-stack">
+              {IMG002.cannonGaugeSteps.slice(0, cannonSteps).map((stepCut, i) => (
+                <SpriteCut
+                  key={i}
+                  cut={stepCut}
+                  scale={1.04}
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: (stepCut.y - 124) * 1.04,
+                  }}
+                />
+              ))}
+            </div>
+          ) : null}
+          <span className="bc-cannon-label">
+            <SpriteCut cut={cannonBlink ? IMG002.cannonFontBlink : IMG002.cannonFont} scale={0.86} />
+          </span>
         </button>
       </div>
+
+      {/* VICTORY / DEFEAT OVERLAY with Authentic img004_tw Banners */}
+      {snapshot.outcome !== 'playing' ? (
+        <div className="bc-modal-backdrop">
+          <div className="bc-result-panel">
+            <SpriteCut
+              cut={snapshot.outcome === 'victory' ? IMG004.victoryBanner : IMG004.defeatBanner}
+              scale={1.0}
+            />
+            {lastReward ? (
+              <div className="bc-result-xp-row">
+                <SpriteCut cut={IMG004.xpLabel} scale={0.85} />
+                <SpriteNumber value={String(lastReward.xpEarned)} font="xp" scale={0.82} gap={-2} />
+                <SpriteCut cut={IMG004.getLabel} scale={0.85} />
+              </div>
+            ) : null}
+            {lastReward && lastReward.treasureDropped > 0 ? (
+              <div className="bc-result-treasure">
+                {TREASURE_ICONS[lastReward.treasureDropped]} 獲得 {TREASURE_NAMES[lastReward.treasureDropped]}
+                {lastReward.treasureUpgraded ? '（NEW!）' : ''}
+              </div>
+            ) : null}
+            <div className="bc-result-btns">
+              <button
+                type="button"
+                className="bc-gold-btn"
+                onClick={() => {
+                  soundRef.current?.playSfxId(UI_SFX.confirm);
+                  setRunToken((n) => n + 1);
+                }}
+              >
+                再打一次
+              </button>
+              {snapshot.outcome === 'victory' && stageIdx + 1 < currentChapter.stages.length ? (
+                <button
+                  type="button"
+                  className="bc-gold-btn primary"
+                  onClick={() => {
+                    soundRef.current?.playSfxId(UI_SFX.confirm);
+                    setStageIdx((i) => i + 1);
+                  }}
+                >
+                  下一關 →
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="bc-gold-btn"
+                onClick={() => {
+                  soundRef.current?.playSfxId(UI_SFX.tap);
+                  setMenuOpen(true);
+                }}
+              >
+                選關 / 編隊
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* PAUSE / OPTIONS MODAL (Stage select, Lineup, Upgrade, Audio, Dev Tools) */}
+      {menuOpen ? (
+        <div className="bc-modal-backdrop" onClick={() => setMenuOpen(false)}>
+          <div className="bc-pause-dialog" onClick={(e) => e.stopPropagation()}>
+            <h2>戰鬥選單</h2>
+            <div className="bc-pause-row">
+              <label>章節</label>
+              <select
+                value={chapterIdx}
+                onChange={(e) => {
+                  setChapterIdx(Number(e.target.value));
+                  setStageIdx(0);
+                }}
+              >
+                {chaptersReq.data.map((ch, idx) => (
+                  <option key={ch.chapter} value={idx} disabled={!isStageUnlocked(save, ch.chapter, 0)}>
+                    世界篇 第{ch.chapter}章
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="bc-pause-row">
+              <label>關卡</label>
+              <select value={stageIdx} onChange={(e) => setStageIdx(Number(e.target.value))}>
+                {currentChapter.stages.map((st) => {
+                  const unlocked = isStageUnlocked(save, currentChapter.chapter, st.id);
+                  const cleared = (save.clearedStages[st.code] ?? 0) > 0;
+                  const tr = save.treasures[st.code] ?? 0;
+                  return (
+                    <option key={st.id} value={st.id} disabled={!unlocked}>
+                      {unlocked ? '' : '🔒 '}#{String(st.id + 1).padStart(2, '0')} {st.name}
+                      {cleared ? ' ✓' : ''} {TREASURE_ICONS[tr]}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="bc-pause-actions">
+              <button type="button" className="bc-gold-btn primary" onClick={() => setMenuOpen(false)}>
+                繼續戰鬥
+              </button>
+              <button
+                type="button"
+                className="bc-gold-btn"
+                onClick={() => {
+                  setRunToken((n) => n + 1);
+                  setMenuOpen(false);
+                }}
+              >
+                重新開始
+              </button>
+              <button type="button" className="bc-gold-btn" onClick={() => setMuted((v) => !v)}>
+                聲音：{muted ? '已靜音' : '開啟'}
+              </button>
+              <button type="button" className="bc-gold-btn" onClick={() => onNavigate('lineup')}>
+                編隊 / 貓聯組
+              </button>
+              <button type="button" className="bc-gold-btn" onClick={() => onNavigate('upgrade')}>
+                升級 / 進化 / 存檔
+              </button>
+              <button type="button" className="bc-gold-btn muted" onClick={() => onNavigate('data')}>
+                開發檢查器 (Dev)
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
