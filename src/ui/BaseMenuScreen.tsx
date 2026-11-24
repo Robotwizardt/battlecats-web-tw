@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getTreasureSummary, isStageUnlocked, type SaveData } from '../game/saveStore';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
-import { IMG006, IMG007, IMG010, IMG011, IMG050 } from './ponos/cuts';
+import { IMG006, IMG007, IMG010, IMG011, IMG011_FUTURE, IMG050 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -24,7 +24,7 @@ const CAT_QUOTES = [
   '戰鬥中可以用 1-0 快捷鍵出兵、Q 升錢包、Space 發射貓咪砲！',
 ];
 
-const CHAPTER_CARDS = [IMG011.ch1Card, IMG011.ch2Card, IMG011.ch3Card];
+const CHAPTER_CARDS = [IMG011.ch1Card, IMG011.ch2Card, IMG011.ch3Card, IMG011_FUTURE.ch1Card, IMG011_FUTURE.ch2Card, IMG011_FUTURE.ch3Card];
 
 export function BaseMenuScreen({
   save,
@@ -66,7 +66,7 @@ export function BaseMenuScreen({
           </span>
         </button>
 
-        <div className="bc-base-banner-title">貓咪基地 · 世界篇 第{chapterIdx + 1}章</div>
+        <div className="bc-base-banner-title">貓咪基地 · {chapterIdx < 3 ? `世界篇 第${chapterIdx + 1}章` : `未來篇 第${chapterIdx - 2}章`}</div>
 
         <div className="bc-base-xp-box">
           <SpriteCut cut={IMG006.xpIcon} scale={0.85} />
@@ -104,8 +104,9 @@ export function BaseMenuScreen({
           </button>
 
           <div className="bc-base-chapter-row">
-            {[0, 1, 2].map((idx) => {
+            {[0, 1, 2, 3, 4, 5].map((idx) => {
               const unlocked = isStageUnlocked(save, idx + 1, 0);
+              const label = idx < 3 ? `世界${idx + 1}` : `未來${idx - 2}`;
               return (
                 <button
                   key={idx}
@@ -113,10 +114,10 @@ export function BaseMenuScreen({
                   disabled={!unlocked}
                   className={`bc-chapter-thumb ${chapterIdx === idx ? 'selected' : ''}`}
                   onClick={() => onSelectChapter(idx)}
-                  title={unlocked ? `切換至世界篇 第${idx + 1}章` : '通關前一章月球解鎖'}
+                  title={unlocked ? `切換至${label}章` : '通關前置章節月球或開啟沙盒模式解鎖'}
                 >
-                  <SpriteCut cut={CHAPTER_CARDS[idx]} scale={0.33} />
-                  <span>第{idx + 1}章{!unlocked ? ' 🔒' : ''}</span>
+                  <SpriteCut cut={CHAPTER_CARDS[idx]} scale={0.22} />
+                  <span>{label}{!unlocked ? ' 🔒' : ''}</span>
                 </button>
               );
             })}

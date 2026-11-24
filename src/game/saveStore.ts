@@ -285,11 +285,16 @@ export function isStageUnlocked(save: SaveData, chapter: number, stageId: number
   if (save.sandboxMode) return true;
   if (chapter === 1 && stageId === 0) return true;
   if (stageId > 0) {
-    const prevCode = `eoc${chapter}-${String(stageId - 1).padStart(2, '0')}`;
+    const prefix = chapter <= 3 ? `eoc${chapter}` : `itf${chapter - 3}`;
+    const prevCode = `${prefix}-${String(stageId - 1).padStart(2, '0')}`;
     return (save.clearedStages[prevCode] ?? 0) > 0;
   }
-  const prevMoonCode = chapter === 2 ? 'eoc1-47' : 'stage49';
-  return (save.clearedStages[prevMoonCode] ?? 0) > 0;
+  // Chapter 2 & Future Chapter 1 both unlock after clearing EoC Chapter 1 Moon (official Battle Cats rule!)
+  if (chapter === 2 || chapter === 4) return (save.clearedStages['eoc1-47'] ?? 0) > 0;
+  if (chapter === 3) return (save.clearedStages['stage49'] ?? 0) > 0;
+  if (chapter === 5) return (save.clearedStages['itf1-47'] ?? 0) > 0;
+  if (chapter === 6) return (save.clearedStages['itf2-47'] ?? 0) > 0;
+  return false;
 }
 
 export function useSaveStore() {

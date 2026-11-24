@@ -1,7 +1,7 @@
 import type { AttackSpec, CombatAbilities, Enemy, StageDef, Unit } from '../../game/types';
 
 export type Side = 'cat' | 'enemy';
-export type EntityState = 'walk' | 'idle' | 'attack' | 'kb' | 'dead';
+export type EntityState = 'walk' | 'idle' | 'attack' | 'kb' | 'burrow' | 'reviving' | 'warped' | 'dead';
 export type BattleOutcome = 'playing' | 'victory' | 'defeat';
 
 export type BattleAudioEvent =
@@ -25,8 +25,11 @@ export interface BgGradient {
 }
 
 export interface EoCChapterData {
-  chapter: 1 | 2 | 3;
+  chapter: number; // 1..3 EoC, 4..6 ItF
+  saga?: 'eoc' | 'itf';
+  sagaChapter?: number;
   name: string;
+  mapImage?: string;
   costMult: number;
   enemyMult: number;
   stages: StageDef[];
@@ -99,10 +102,24 @@ export interface BattleEntity {
   freezeTimer: number;
   slowTimer: number;
   weakenTimer: number;
-  weakenMultiplier: number; // e.g. 50 = 50% damage
+  weakenMultiplier: number;
   curseTimer: number;
   strengthenActive: boolean;
   survivedUsed: boolean;
+
+  // Advanced BCU mechanics: Zombie, Barrier, Aku Shield, Warp, Dodge
+  burrowsLeft: number;
+  burrowTimer: number;
+  burrowTargetX: number;
+  revivesLeft: number;
+  reviveTimer: number;
+  barrierHp: number;
+  shieldHp: number;
+  shieldMaxHp: number;
+  shieldRegenPct: number;
+  warpTimer: number;
+  warpTargetX: number;
+  dodgeTimer: number;
 }
 
 export interface WaveProjectile {
@@ -132,6 +149,7 @@ export interface SurgeField {
   attackerAbilities: CombatAbilities;
   attackerTargets: string[];
   attackerCursed: boolean;
+  counteredUids: Set<number>;
 }
 
 export interface HitEffect {
@@ -140,7 +158,21 @@ export interface HitEffect {
   yOffset: number;
   life: number;
   maxLife: number;
-  kind: 'hit' | 'crit' | 'savage' | 'base' | 'boss' | 'waveBlock' | 'survive';
+  kind:
+    | 'hit'
+    | 'crit'
+    | 'savage'
+    | 'base'
+    | 'boss'
+    | 'waveBlock'
+    | 'survive'
+    | 'zombieKill'
+    | 'barrierBlock'
+    | 'barrierBreak'
+    | 'shieldHit'
+    | 'shieldBreak'
+    | 'warp'
+    | 'dodge';
   damage?: number;
 }
 

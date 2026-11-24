@@ -240,8 +240,31 @@ export function renderBattleCanvas(
     const laneOffset = (ent.zLayer - 4.5) * 5.2;
     const sy = groundY + laneOffset - ent.kbJumpY * scale;
 
+    if (ent.state === 'warped') continue;
+
+    if (ent.state === 'burrow') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(120, 90, 60, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(sx, groundY + laneOffset + 4, 24, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
+    if (ent.state === 'reviving') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(126, 34, 206, 0.85)';
+      ctx.fillRect(sx - 12, groundY + laneOffset - 18, 24, 20);
+      ctx.fillStyle = '#e9d5ff';
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Z', sx, groundY + laneOffset - 5);
+      ctx.restore();
+      continue;
+    }
+
     if (ent.state === 'dead') {
-      // Authentic battle_soul_000 skeletal death soul animation!
       if (assets.soulAnim) {
         const sAnim = assets.soulAnim.bundle.anims['00'] ?? null;
         const dur = sAnim ? Math.max(1, sAnim.duration) : 24;
@@ -272,6 +295,29 @@ export function renderBattleCanvas(
         flipX: false,
         alpha: ent.hitFlashTimer > 0 ? 0.62 : 1,
       });
+    }
+
+    // Alien Barrier aura & Aku Shield bar
+    if (ent.barrierHp > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.88)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy - 34, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (ent.shieldHp > 0 && ent.shieldMaxHp > 0) {
+      const sw = 44;
+      const pct = Math.max(0, Math.min(1, ent.shieldHp / ent.shieldMaxHp));
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 10, 30, 0.85)';
+      ctx.fillRect(sx - sw / 2, sy - 86, sw, 6);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(sx - sw / 2, sy - 86, sw * pct, 6);
+      ctx.restore();
     }
 
     // Compact status icons above unit when afflicted
@@ -375,6 +421,30 @@ export function renderBattleCanvas(
       ctx.beginPath();
       ctx.arc(sx, groundY - 40, 18 + t * 32, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (
+      fx.kind === 'zombieKill' ||
+      fx.kind === 'barrierBreak' ||
+      fx.kind === 'barrierBlock' ||
+      fx.kind === 'shieldBreak' ||
+      fx.kind === 'warp' ||
+      fx.kind === 'dodge'
+    ) {
+      const labelMap: Record<string, [string, string]> = {
+        zombieKill: ['Z-KILL!', '#c084fc'],
+        barrierBreak: ['BREAK!', '#38bdf8'],
+        barrierBlock: ['BLOCK', '#bae6fd'],
+        shieldBreak: ['SHIELD BREAK!', '#e879f9'],
+        warp: ['WARP', '#a855f7'],
+        dodge: ['DODGE!', '#fef08a'],
+      };
+      const [txt, col] = labelMap[fx.kind];
+      ctx.font = '900 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 3;
+      ctx.strokeText(txt, sx, groundY + fx.yOffset - t * 24);
+      ctx.fillStyle = col;
+      ctx.fillText(txt, sx, groundY + fx.yOffset - t * 24);
     } else {
       // Starburst impact flash
       ctx.fillStyle = fx.kind === 'base' ? '#fb923c' : '#fffbeb';

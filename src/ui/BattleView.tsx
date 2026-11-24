@@ -472,7 +472,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
         </button>
 
         <div className="bc-stage-pill">
-          世界{currentChapter.chapter}章 · {currentStage.name}
+          {currentChapter.name} · {currentStage.name}
         </div>
       </div>
 
@@ -701,7 +701,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
               >
                 {chaptersReq.data.map((ch, idx) => (
                   <option key={ch.chapter} value={idx} disabled={!isStageUnlocked(save, ch.chapter, 0)}>
-                    世界篇 第{ch.chapter}章
+                    {ch.name}
                   </option>
                 ))}
               </select>

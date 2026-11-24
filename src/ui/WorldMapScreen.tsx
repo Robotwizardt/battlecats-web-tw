@@ -136,7 +136,7 @@ export function WorldMapScreen({
             style={{
               width: MAP_W,
               height: MAP_H,
-              backgroundImage: 'url(/assets/ui/img018_tw.png)',
+              backgroundImage: `url(${chapter.mapImage ?? '/assets/ui/img018_tw.png'})`,
               backgroundSize: `${Math.round(1024 * MAP_SCALE)}px ${Math.round(1024 * MAP_SCALE)}px`,
               backgroundPosition: `-${Math.round(1 * MAP_SCALE)}px -${Math.round(1 * MAP_SCALE)}px`,
             }}

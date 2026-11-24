@@ -283,3 +283,10 @@ export const IMG060_TRAITS: { key: string; label: string; cut: CutRect }[] = [
   { key: '僵尸', label: '殭屍', cut: r(A60T, 458, 98, 30, 30) },
   { key: '古代', label: '古代', cut: r(A60T, 490, 98, 30, 30) },
 ];
+
+const A11F = { atlas: '/assets/ui/img011_01_chapter_future.png', atlasW: 1024, atlasH: 512 };
+export const IMG011_FUTURE = {
+  ch1Card: r(A11F, 1, 1, 328, 263),
+  ch2Card: r(A11F, 331, 1, 328, 263),
+  ch3Card: r(A11F, 661, 1, 328, 263),
+};

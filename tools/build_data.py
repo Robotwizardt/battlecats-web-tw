@@ -247,6 +247,7 @@ def extract_cat_combat_abilities(cs: CatStats) -> dict[str, Any]:
         ("weakenImmunity", "weaken_immunity"),
         ("curseImmunity", "curse_immunity"),
         ("surgeImmunity", "surge_immunity"),
+        ("warpBlocker", "warp_blocker"),
         ("counterSurge", "counter_surge"),
     ):
         if getattr(cs, attr, False):
@@ -313,6 +314,7 @@ def extract_enemy_combat_abilities(es: EnemyStats) -> dict[str, Any]:
         ("slowImmunity", "slow_immunity"),
         ("weakenImmunity", "weaken_immunity"),
         ("surgeImmunity", "surge_immunity"),
+        ("warpBlocker", "warp_blocker"),
         ("counterSurge", "counter_surge"),
     ):
         if getattr(es, attr, False):
@@ -369,6 +371,13 @@ def extract_enemy_combat_abilities(es: EnemyStats) -> dict[str, Any]:
         ab["shield"] = {
             "hp": int(es.shield.hp or 0),
             "regenPercent": int(getattr(es.shield, "percent_heal_kb", 0) or 0),
+        }
+    if prob_percent(es.warp) > 0:
+        ab["warp"] = {
+            "prob": prob_percent(es.warp),
+            "duration": frames_val(es.warp.time),
+            "minDist": int(getattr(es.warp, "min_distance", 0) or 0),
+            "maxDist": int(getattr(es.warp, "max_distance", 0) or 0),
         }
     return ab
 
@@ -920,10 +929,109 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
     if moon3 and len(ch3_stages) == 48:
         ch3_stages[47] = moon3
 
+    # Into the Future (未來篇) Chapters 1-3: stageW04_00..47, stageW05_00..47, stageW06_00..47
+    res_dir = raw / "resLocal"
+    itf_names: list[str] = []
+    itf_name_path = res_dir / "StageName1_tw.csv"
+    if itf_name_path.exists():
+        itf_names = [l.split("|")[0].strip() for l in itf_name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
+    itf_cords = read_csv_rows(data_dir / "mapCordData1_tw.csv") if (data_dir / "mapCordData1_tw.csv").exists() else []
+
+    itf_chapters: list[dict] = []
+    for itf_idx, (w_num, norm_file) in enumerate([(4, "stageNormal1_0.csv"), (5, "stageNormal1_1.csv"), (6, "stageNormal1_2.csv")], start=1):
+        norm_rows = read_csv_rows(data_dir / norm_file) if (data_dir / norm_file).exists() else []
+        st_list: list[dict] = []
+        for s_idx in range(48):
+            csv_path = data_dir / f"stageW{w_num:02d}_{s_idx:02d}.csv"
+            if not csv_path.exists():
+                continue
+            rows = read_csv_rows(csv_path)
+            if not rows:
+                continue
+            hdr = [cell_int(c) or 0 for c in rows[0]]
+            while len(hdr) < 9:
+                hdr.append(0)
+            tw_idx = (45 - s_idx) if s_idx <= 45 else s_idx
+            sname = itf_names[tw_idx] if 0 <= tw_idx < len(itf_names) and itf_names[tw_idx] else f"未來篇 第{s_idx + 1}關"
+            map_pos = {"x": 500, "y": 320, "w": 40, "h": 40}
+            if 0 <= tw_idx < len(itf_cords):
+                cv = [cell_int(c) or 0 for c in itf_cords[tw_idx][:4]]
+                if len(cv) >= 4:
+                    map_pos = {
+                        "x": round((cv[0] + cv[2] * 0.5) / 4.0, 1),
+                        "y": round((cv[1] + cv[3] * 0.5) / 4.0, 1),
+                        "w": round(cv[2] / 4.0, 1),
+                        "h": round(cv[3] / 4.0, 1),
+                    }
+            energy, bgm_id, boss_hp, boss_bgm = 30, 48, 0, 33
+            if s_idx + 2 < len(norm_rows):
+                nrow = [cell_int(c) or 0 for c in norm_rows[s_idx + 2]]
+                if len(nrow) >= 5:
+                    energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+            waves: list[dict] = []
+            for row in rows[1:]:
+                if not row:
+                    continue
+                t_unit_row = cell_int(row[0]) or 0
+                if t_unit_row < 2:
+                    continue
+                vals = [cell_int(c) or 0 for c in row]
+                while len(vals) < 10:
+                    vals.append(0)
+                waves.append(
+                    {
+                        "enemyId": t_unit_row - 2,
+                        "tUnitRow": t_unit_row,
+                        "count": vals[1],
+                        "startFrame": vals[2] * 2,
+                        "minRespawn": vals[3] * 2,
+                        "maxRespawn": vals[4] * 2,
+                        "baseHpPercent": vals[5],
+                        "zMin": vals[6],
+                        "zMax": vals[7],
+                        "bossType": vals[8],
+                        "magnification": vals[9] if vals[9] > 0 else 100,
+                    }
+                )
+            st_list.append(
+                {
+                    "id": s_idx,
+                    "code": f"itf{itf_idx}-{s_idx:02d}",
+                    "name": sname,
+                    "twIndex": tw_idx,
+                    "mapPos": map_pos,
+                    "energy": energy,
+                    "width": hdr[0],
+                    "baseHp": hdr[1],
+                    "minSpawnInterval": hdr[2],
+                    "maxSpawnInterval": hdr[3],
+                    "bgId": hdr[4],
+                    "maxEnemies": hdr[5],
+                    "castleId": hdr[6],
+                    "bgmId": bgm_id,
+                    "bossBgmHpPercent": boss_hp,
+                    "bossBgmId": boss_bgm,
+                    "waves": waves,
+                }
+            )
+        itf_chapters.append(
+            {
+                "chapter": 3 + itf_idx,
+                "saga": "itf",
+                "sagaChapter": itf_idx,
+                "name": f"未來篇 第{itf_idx}章",
+                "mapImage": "/assets/ui/img018_w.png",
+                "costMult": 1.5,
+                "enemyMult": 1.0,
+                "stages": st_list,
+            }
+        )
+
     return [
-        {"chapter": 1, "name": "世界篇 第1章", "costMult": 1.0, "enemyMult": 1.0, "stages": stages_eoc1},
-        {"chapter": 2, "name": "世界篇 第2章", "costMult": 1.5, "enemyMult": 1.5, "stages": ch2_stages},
-        {"chapter": 3, "name": "世界篇 第3章", "costMult": 2.0, "enemyMult": 4.0, "stages": ch3_stages},
+        {"chapter": 1, "saga": "eoc", "sagaChapter": 1, "name": "世界篇 第1章", "mapImage": "/assets/ui/img018_tw.png", "costMult": 1.0, "enemyMult": 1.0, "stages": stages_eoc1},
+        {"chapter": 2, "saga": "eoc", "sagaChapter": 2, "name": "世界篇 第2章", "mapImage": "/assets/ui/img018_tw.png", "costMult": 1.5, "enemyMult": 1.5, "stages": ch2_stages},
+        {"chapter": 3, "saga": "eoc", "sagaChapter": 3, "name": "世界篇 第3章", "mapImage": "/assets/ui/img018_tw.png", "costMult": 2.0, "enemyMult": 4.0, "stages": ch3_stages},
+        *itf_chapters,
     ]
 
 
@@ -1344,7 +1452,7 @@ def main() -> None:
     enemies = build_enemies(raw)
     stages_eoc1 = build_stages_eoc1(raw)
     eoc_chapters = build_eoc_chapters(raw, stages_eoc1)
-    all_eoc_stages = [st for ch in eoc_chapters for st in ch["stages"]]
+    all_eoc_stages = [st for ch in eoc_chapters[:3] for st in ch["stages"]]
     bgs = build_bgs(raw)
     combos_data = build_combos(raw)
     gacha_pools = build_gacha_pools(raw, units)

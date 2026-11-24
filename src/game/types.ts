@@ -26,6 +26,7 @@ export interface CombatAbilities {
   weakenImmunity?: boolean;
   curseImmunity?: boolean;
   surgeImmunity?: boolean;
+  warpBlocker?: boolean;
   counterSurge?: boolean;
   knockback?: { prob: number };
   freeze?: { prob: number; duration: number };
@@ -40,6 +41,7 @@ export interface CombatAbilities {
   shieldPierce?: { prob: number };
   savageBlow?: { prob: number; multiplier: number };
   dodge?: { prob: number; duration: number };
+  warp?: { prob: number; duration: number; minDist?: number; maxDist?: number };
   curse?: { prob: number; duration: number };
   burrow?: { count: number; distance: number };
   revive?: { count: number; time: number; hpPercent: number };
