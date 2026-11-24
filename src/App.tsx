@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
+import { BattleView } from './ui/BattleView';
 import { DataView } from './ui/DataView';
 import { Stage } from './ui/Stage';
 
-type Tab = 'data' | 'atlas' | 'anim';
+type Tab = 'battle' | 'data' | 'atlas' | 'anim';
 
 function readInitialTab(): Tab {
   if (window.location.hash === '#atlas') return 'atlas';
   if (window.location.hash === '#anim') return 'anim';
-  return 'data';
+  if (window.location.hash === '#data') return 'data';
+  return 'battle';
 }
 
 export default function App() {
@@ -17,7 +19,7 @@ export default function App() {
 
   const go = (next: Tab) => {
     setTab(next);
-    window.location.hash = next === 'data' ? '' : next;
+    window.location.hash = next === 'battle' ? '' : next;
   };
 
   return (
@@ -31,6 +33,9 @@ export default function App() {
             </span>
           </div>
           <nav className="tabs">
+            <button type="button" className={tab === 'battle' ? 'active' : ''} onClick={() => go('battle')}>
+              战斗
+            </button>
             <button type="button" className={tab === 'data' ? 'active' : ''} onClick={() => go('data')}>
               数据
             </button>
@@ -45,7 +50,15 @@ export default function App() {
         </div>
 
         <main className="app-main">
-          {tab === 'data' ? <DataView /> : tab === 'atlas' ? <AtlasView /> : <AnimView />}
+          {tab === 'battle' ? (
+            <BattleView />
+          ) : tab === 'data' ? (
+            <DataView />
+          ) : tab === 'atlas' ? (
+            <AtlasView />
+          ) : (
+            <AnimView />
+          )}
         </main>
 
         <footer className="app-foot">

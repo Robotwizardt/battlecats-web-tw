@@ -209,16 +209,20 @@ def extract_attacks(stats: Any) -> list[dict]:
         ldr = int(getattr(atk, "long_distance_range", 0) or 0)
         if ldr == 0:
             lds_flag = False
+        raw_use_ab = getattr(atk, "use_ability", None)
+        use_ab = True if (idx == 0 and raw_use_ab is None) else bool(raw_use_ab)
         out.append(
             {
                 "damage": dmg,
                 "foreswing": frames_val(getattr(atk, "foreswing", None)),
-                "useAbility": bool(getattr(atk, "use_ability", True)),
+                "useAbility": use_ab,
                 "longDistance": lds_flag,
                 "lds": lds,
                 "ldr": ldr,
             }
         )
+    if len(out) == 1:
+        out[0]["useAbility"] = True
     return out
 
 
@@ -535,6 +539,34 @@ def build_enemies(raw: Path) -> list[dict]:
             }
         )
     return enemies
+
+
+
+def build_bgs(raw: Path) -> list[dict]:
+    bg_path = raw / "DataLocal" / "bg.csv"
+    if not bg_path.exists():
+        return []
+    rows = read_csv_rows(bg_path)
+    out: list[dict] = []
+    for row in rows[1:]:
+        if not row:
+            continue
+        bg_id = cell_int(row[0])
+        if bg_id is None:
+            continue
+        vals = [cell_int(c) or 0 for c in row[:13]]
+        while len(vals) < 13:
+            vals.append(0)
+        out.append(
+            {
+                "id": bg_id,
+                "skyTop": [vals[1], vals[2], vals[3]],
+                "skyBottom": [vals[4], vals[5], vals[6]],
+                "groundTop": [vals[7], vals[8], vals[9]],
+                "groundBottom": [vals[10], vals[11], vals[12]],
+            }
+        )
+    return out
 
 
 def build_stages_eoc1(raw: Path) -> list[dict]:
@@ -1005,6 +1037,7 @@ def main() -> None:
     units = build_units(raw, assets)
     enemies = build_enemies(raw)
     stages_eoc1 = build_stages_eoc1(raw)
+    bgs = build_bgs(raw)
     atlases = build_atlases(raw, assets)
     anim_catalog = export_anim_bundles(raw, assets, units, enemies, stages_eoc1)
     coverage = audit_coverage(raw, units, assets, anim_catalog, stages_eoc1)
@@ -1042,6 +1075,7 @@ def main() -> None:
     dump("units.json", units)
     dump("enemies.json", enemies)
     dump("stages_eoc1.json", stages_eoc1)
+    dump("bgs.json", bgs)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)
