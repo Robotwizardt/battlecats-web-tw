@@ -15,6 +15,7 @@ import {
 } from './stats.ts';
 import type {
   BattleAudioEvent,
+  BattleBonuses,
   BattleConfig,
   BattleEntity,
   BattleOutcome,
@@ -46,6 +47,7 @@ export class BattleEngine {
   readonly animDurations: Map<string, number>;
   readonly chapterCostMult: number;
   readonly chapterEnemyMult: number;
+  readonly bonuses: Required<BattleBonuses>;
   readonly rng: SeededRng;
   private readonly onEvent?: (ev: BattleAudioEvent) => void;
 
@@ -101,20 +103,42 @@ export class BattleEngine {
     this.enemyBaseX = BASE_MARGIN;
     this.catBaseX = this.stageWidth - BASE_MARGIN;
 
+    const b = config.bonuses ?? {};
+    this.bonuses = {
+      attackMult: b.attackMult ?? 1,
+      hpMult: b.hpMult ?? 1,
+      speedMult: b.speedMult ?? 1,
+      startMoney: b.startMoney ?? 0,
+      startWalletLevel: b.startWalletLevel ?? 0,
+      walletMaxMult: b.walletMaxMult ?? 1,
+      walletIncomeMult: b.walletIncomeMult ?? 1,
+      baseHpMult: b.baseHpMult ?? 1,
+      cannonDamageMult: b.cannonDamageMult ?? 1,
+      cannonStartPct: b.cannonStartPct ?? 0,
+      cannonChargeMult: b.cannonChargeMult ?? 1,
+      rechargeMult: b.rechargeMult ?? 1,
+      killMoneyMult: b.killMoneyMult ?? 1,
+      costMult: b.costMult ?? 1,
+    };
+
     this.enemyBaseMaxHp = Math.max(1, config.stage.baseHp || 500);
     this.enemyBaseHp = this.enemyBaseMaxHp;
-    this.catBaseMaxHp = Math.max(1, config.catBaseHp ?? 1000);
+    this.catBaseMaxHp = Math.max(1, Math.round((config.catBaseHp ?? 1000) * this.bonuses.baseHpMult));
     this.catBaseHp = this.catBaseMaxHp;
 
-    this.walletLevel = Math.max(1, Math.min(8, config.walletStartLevel ?? 1));
-    this.money = 0;
-    this.cannonCharge = 0;
+    this.walletLevel = Math.max(1, Math.min(8, (config.walletStartLevel ?? 1) + this.bonuses.startWalletLevel));
+    this.money = Math.min(this.walletMax, Math.max(0, this.bonuses.startMoney));
+    this.cannonCharge = Math.min(
+      CANNON_CHARGE_MAX,
+      Math.round((CANNON_CHARGE_MAX * Math.max(0, this.bonuses.cannonStartPct)) / 100),
+    );
 
     config.lineup.slice(0, 10).forEach((cfg, idx) => {
       const fi = Math.max(0, Math.min(cfg.unit.forms.length - 1, cfg.formIndex));
       const form = cfg.unit.forms[fi];
       const letter = FORM_LETTERS[fi] ?? 'f';
-      const computed = computeCatStats(cfg.unit, form, cfg.level, this.chapterCostMult, 1.0);
+      const computed = computeCatStats(cfg.unit, form, cfg.level, this.chapterCostMult * this.bonuses.costMult, 1.0);
+      const cd = Math.max(60, Math.round(computed.cooldownFrames * this.bonuses.rechargeMult));
       this.slots.push({
         slotIndex: idx,
         unitId: cfg.unit.id,
@@ -126,7 +150,7 @@ export class BattleEngine {
         animKey: `cat_${String(cfg.unit.assetId).padStart(3, '0')}_${letter}`,
         level: cfg.level,
         cost: computed.cost,
-        cooldownMax: computed.cooldownFrames,
+        cooldownMax: cd,
         cooldownLeft: 0,
       });
     });
@@ -146,7 +170,7 @@ export class BattleEngine {
   }
 
   get walletMax(): number {
-    return getWalletMax(this.walletLevel);
+    return Math.round(getWalletMax(this.walletLevel) * this.bonuses.walletMaxMult);
   }
 
   get walletUpgradeCost(): number | null {
@@ -214,7 +238,9 @@ export class BattleEngine {
     const slot = this.slots[slotIndex];
     const cfg = this.slotConfigs[slotIndex];
     const form = cfg.unit.forms[slot.formIndex];
-    const computed = computeCatStats(cfg.unit, form, slot.level, this.chapterCostMult, 1.0);
+    const computed = computeCatStats(cfg.unit, form, slot.level, this.chapterCostMult * this.bonuses.costMult, 1.0);
+    const scaledHp = Math.max(1, Math.round(computed.hp * this.bonuses.hpMult));
+    const scaledAttacks = computed.attacks.map((a) => ({ ...a, damage: Math.max(0, Math.round(a.damage * this.bonuses.attackMult)) }));
 
     this.money -= slot.cost;
     this.totalSpent += slot.cost;
@@ -233,15 +259,15 @@ export class BattleEngine {
       x: this.catBaseX - this.rng.nextInt(0, 18),
       dir: -1,
       zLayer,
-      hp: computed.hp,
-      maxHp: computed.hp,
+      hp: scaledHp,
+      maxHp: scaledHp,
       kbs: Math.max(1, form.kbs ?? 1),
       kbRemaining: Math.max(1, form.kbs ?? 1),
-      speed: Math.max(1, form.speed ?? 10),
+      speed: Math.max(1, Math.round((form.speed ?? 10) * this.bonuses.speedMult)),
       range: Math.max(20, form.range ?? 140),
       width: Math.max(40, form.width ?? 320),
       areaAttack: form.areaAttack,
-      attacks: computed.attacks,
+      attacks: scaledAttacks,
       attackInterval: Math.max(0, form.attackInterval ?? 30),
       attackAnimDuration: animDur,
       moneyDrop: 0,
@@ -316,9 +342,9 @@ export class BattleEngine {
 
     this.frame += 1;
 
-    this.money = Math.min(this.walletMax, this.money + getWalletIncomePerFrame(this.walletLevel));
+    this.money = Math.min(this.walletMax, this.money + getWalletIncomePerFrame(this.walletLevel) * this.bonuses.walletIncomeMult);
     if (this.cannonCharge < CANNON_CHARGE_MAX && !this.cannonBeam.active) {
-      this.cannonCharge += 1;
+      this.cannonCharge = Math.min(CANNON_CHARGE_MAX, this.cannonCharge + this.bonuses.cannonChargeMult);
     }
 
     for (const slot of this.slots) {
@@ -508,7 +534,7 @@ export class BattleEngine {
       if (this.cannonBeam.hitUids.has(ent.uid)) continue;
       if (ent.x >= this.cannonBeam.x && ent.x <= this.catBaseX) {
         this.cannonBeam.hitUids.add(ent.uid);
-        this.applyDirectDamage(ent, CANNON_DAMAGE, true, false, 'hit', false);
+        this.applyDirectDamage(ent, Math.round(CANNON_DAMAGE * this.bonuses.cannonDamageMult), true, false, 'hit', false);
       }
     }
 
@@ -1041,7 +1067,7 @@ export class BattleEngine {
     ent.deadTimer = 0;
     if (ent.side === 'enemy') {
       this.kills += 1;
-      const reward = extraMoney ? ent.moneyDrop * 2 : ent.moneyDrop;
+      const reward = Math.round((extraMoney ? ent.moneyDrop * 2 : ent.moneyDrop) * this.bonuses.killMoneyMult);
       if (reward > 0) {
         this.money = Math.min(this.walletMax, this.money + reward);
       }

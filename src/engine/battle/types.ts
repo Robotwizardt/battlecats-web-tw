@@ -159,6 +159,23 @@ export interface WaveTracker {
   triggered: boolean;
 }
 
+export interface BattleBonuses {
+  attackMult?: number;
+  hpMult?: number;
+  speedMult?: number;
+  startMoney?: number;
+  startWalletLevel?: number;
+  walletMaxMult?: number;
+  walletIncomeMult?: number;
+  baseHpMult?: number;
+  cannonDamageMult?: number;
+  cannonStartPct?: number;
+  cannonChargeMult?: number;
+  rechargeMult?: number;
+  killMoneyMult?: number;
+  costMult?: number;
+}
+
 export interface BattleConfig {
   stage: StageDef;
   lineup: LineupSlotConfig[];
@@ -169,6 +186,7 @@ export interface BattleConfig {
   chapterEnemyMult?: number;
   catBaseHp?: number;
   walletStartLevel?: number;
+  bonuses?: BattleBonuses;
   onEvent?: (ev: BattleAudioEvent) => void;
 }
 

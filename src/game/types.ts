@@ -180,3 +180,19 @@ export interface Summary {
   coverage?: AssetCoverage;
   rarities: Record<string, { label: string; count: number }>;
 }
+
+export interface ComboRequirement {
+  assetId: number;
+  minForm: number;
+}
+
+export interface CatCombo {
+  id: number;
+  name: string;
+  requirements: ComboRequirement[];
+  effectId: number;
+  effectName: string;
+  levelId: number;
+  levelLabel: string;
+  value: number;
+}

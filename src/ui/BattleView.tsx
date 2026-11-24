@@ -11,12 +11,27 @@ import {
   type EoCChapterData,
   type LineupSlotState,
 } from '../engine/battle';
-import type { Enemy, Unit } from '../game/types';
+import { aggregateBonuses, matchActiveCombos } from '../game/combos';
+import {
+  applyStageVictoryToSave,
+  getTreasureSummary,
+  isStageUnlocked,
+  type SaveData,
+  type StageRewardResult,
+} from '../game/saveStore';
+import type { CatCombo, Enemy, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 
 const STEP_MS = 1000 / 30;
 const CANVAS_W = 1232;
 const CANVAS_H = 420;
+const TREASURE_ICONS = ['', '🥉', '🥈', '🥇'];
+const TREASURE_NAMES = ['', '粗制宝物(铜)', '普通宝物(银)', '最高级宝物(金)'];
+
+interface Props {
+  save: SaveData;
+  updateSave: (updater: (prev: SaveData) => SaveData) => void;
+}
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -27,17 +42,16 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView() {
+export function BattleView({ save, updateSave }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
   const bgsReq = useJson<BgGradient[]>('/data/bgs.json');
   const animsReq = useJson<AnimCatalogEntry[]>('/data/anims.json');
+  const combosReq = useJson<CatCombo[]>('/data/combos.json');
 
   const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
-  const [catLevel, setCatLevel] = useState(5);
-  const [formIndex, setFormIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [speedMult, setSpeedMult] = useState<1 | 2 | 3>(1);
@@ -45,11 +59,13 @@ export function BattleView() {
 
   const [snapshot, setSnapshot] = useState<BattleSnapshot | null>(null);
   const [slots, setSlots] = useState<LineupSlotState[]>([]);
+  const [lastReward, setLastReward] = useState<StageRewardResult | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<BattleEngine | null>(null);
   const soundRef = useRef<SoundManager | null>(null);
   const lastBossBgmRef = useRef(false);
+  const rewardClaimedRef = useRef(false);
 
   if (!soundRef.current) {
     soundRef.current = new SoundManager();
@@ -88,6 +104,14 @@ export function BattleView() {
     return m;
   }, [enemiesReq.data]);
 
+  const unitByAsset = useMemo(() => {
+    const m = new Map<number, Unit>();
+    if (unitsReq.data) {
+      for (const u of unitsReq.data) m.set(u.assetId, u);
+    }
+    return m;
+  }, [unitsReq.data]);
+
   const animCatalogMap = useMemo(() => {
     const m = new Map<string, AnimCatalogEntry>();
     if (animsReq.data) {
@@ -96,50 +120,81 @@ export function BattleView() {
     return m;
   }, [animsReq.data]);
 
-  const lineupUnits = useMemo(() => {
-    if (!unitsReq.data) return [];
-    return unitsReq.data.filter((u) => u.assetId >= 0 && u.assetId <= 9).sort((a, b) => a.assetId - b.assetId);
-  }, [unitsReq.data]);
+  const activeLineup = useMemo(() => {
+    const list: { unit: Unit; formIndex: number; level: number }[] = [];
+    for (const aid of save.lineup) {
+      if (aid === null) continue;
+      const u = unitByAsset.get(aid);
+      if (!u) continue;
+      const fi = Math.min(save.catForms[aid] ?? 0, u.forms.length - 1);
+      const lv = save.catLevels[aid] ?? 1;
+      list.push({ unit: u, formIndex: fi, level: lv });
+    }
+    return list;
+  }, [save.lineup, save.catForms, save.catLevels, unitByAsset]);
+
+  const activeCombos = useMemo(() => {
+    if (!combosReq.data) return [];
+    const refs = save.lineup.map((aid) =>
+      aid === null ? null : { assetId: aid, formIndex: save.catForms[aid] ?? 0 },
+    );
+    return matchActiveCombos(refs, combosReq.data);
+  }, [save.lineup, save.catForms, combosReq.data]);
+
+  const aggregated = useMemo(() => {
+    const treas = getTreasureSummary(save);
+    return aggregateBonuses(activeCombos, save.tech, treas.pct);
+  }, [activeCombos, save]);
 
   const currentChapter = chaptersReq.data?.[chapterIdx] ?? null;
   const currentStage = currentChapter?.stages[stageIdx] ?? null;
 
-  const syncHud = useCallback((eng: BattleEngine) => {
-    const snap = eng.getSnapshot();
-    setSnapshot(snap);
-    setSlots(eng.slots.map((s) => ({ ...s })));
-    if (snap.bossBgmActive && !lastBossBgmRef.current && eng.stage.bossBgmId >= 0) {
-      lastBossBgmRef.current = true;
-      soundRef.current?.playBgm(eng.stage.bossBgmId);
-    }
-  }, []);
+  const syncHud = useCallback(
+    (eng: BattleEngine) => {
+      const snap = eng.getSnapshot();
+      setSnapshot(snap);
+      setSlots(eng.slots.map((s) => ({ ...s })));
+      if (snap.bossBgmActive && !lastBossBgmRef.current && eng.stage.bossBgmId >= 0) {
+        lastBossBgmRef.current = true;
+        soundRef.current?.playBgm(eng.stage.bossBgmId);
+      }
+      if (snap.outcome === 'victory' && !rewardClaimedRef.current && currentChapter && currentStage) {
+        rewardClaimedRef.current = true;
+        let capturedReward: StageRewardResult | null = null;
+        updateSave((prev) => {
+          const res = applyStageVictoryToSave(prev, currentChapter.chapter, currentStage, aggregated.xpMult);
+          capturedReward = res.reward;
+          return res.next;
+        });
+        setLastReward(capturedReward);
+      }
+    },
+    [currentChapter, currentStage, aggregated.xpMult, updateSave],
+  );
 
   // Initialize battle engine & load assets
   useEffect(() => {
-    if (!currentChapter || !currentStage || lineupUnits.length === 0 || enemiesMap.size === 0) return;
+    if (!currentChapter || !currentStage || activeLineup.length === 0 || enemiesMap.size === 0) return;
 
     let alive = true;
     const animDurations = new Map<string, number>();
 
-    const lineupCfg = lineupUnits.map((unit) => ({
-      unit,
-      formIndex: Math.min(formIndex, unit.forms.length - 1),
-      level: catLevel,
-    }));
-
     const engine = new BattleEngine({
       stage: currentStage,
-      lineup: lineupCfg,
+      lineup: activeLineup,
       enemies: enemiesMap,
       animDurations,
       seed: 157000 + currentChapter.chapter * 1000 + currentStage.id * 31 + runToken,
       chapterCostMult: currentChapter.costMult,
       chapterEnemyMult: currentChapter.enemyMult,
-      catBaseHp: 1000 + catLevel * 200,
+      catBaseHp: 1000,
+      bonuses: aggregated.battle,
       onEvent: (ev) => soundRef.current?.playEvent(ev),
     });
     engineRef.current = engine;
     lastBossBgmRef.current = false;
+    rewardClaimedRef.current = false;
+    setLastReward(null);
     setPaused(false);
     syncHud(engine);
 
@@ -202,17 +257,16 @@ export function BattleView() {
   }, [
     currentChapter,
     currentStage,
-    lineupUnits,
+    activeLineup,
     enemiesMap,
     bgsReq.data,
     animCatalogMap,
-    catLevel,
-    formIndex,
+    aggregated.battle,
     runToken,
     syncHud,
   ]);
 
-  // Fixed-timestep 30Hz loop + Canvas render
+  // Fixed-timestep 30Hz loop
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -326,6 +380,17 @@ export function BattleView() {
     return <div className="view loading">正在初始化世界篇战斗引擎…</div>;
   }
 
+  if (activeLineup.length === 0) {
+    return (
+      <div className="view">
+        <div className="error-box">
+          <b>当前编队为空</b>
+          <p>请先前往「编队」页放入至少 1 只猫咪。</p>
+        </div>
+      </div>
+    );
+  }
+
   const engine = engineRef.current;
   const cannonPct = Math.min(100, Math.round((snapshot.cannonCharge / snapshot.cannonMaxCharge) * 100));
   const cannonReady = snapshot.cannonCharge >= snapshot.cannonMaxCharge && !snapshot.cannonBeam.active;
@@ -338,12 +403,15 @@ export function BattleView() {
       <div className="battle-topbar">
         <select
           value={chapterIdx}
-          onChange={(e) => setChapterIdx(Number(e.target.value))}
+          onChange={(e) => {
+            setChapterIdx(Number(e.target.value));
+            setStageIdx(0);
+          }}
           aria-label="选择章节"
           className="battle-select small"
         >
           {chaptersReq.data.map((ch, idx) => (
-            <option key={ch.chapter} value={idx}>
+            <option key={ch.chapter} value={idx} disabled={!isStageUnlocked(save, ch.chapter, 0)}>
               世界{ch.chapter}章
             </option>
           ))}
@@ -355,35 +423,17 @@ export function BattleView() {
           aria-label="选择关卡"
           className="battle-select"
         >
-          {currentChapter.stages.map((st) => (
-            <option key={st.id} value={st.id}>
-              #{String(st.id + 1).padStart(2, '0')} {st.name} (城HP {st.baseHp})
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={catLevel}
-          onChange={(e) => setCatLevel(Number(e.target.value))}
-          aria-label="猫咪等级"
-          className="battle-select small"
-        >
-          {[1, 5, 10, 20, 30].map((lv) => (
-            <option key={lv} value={lv}>
-              猫 Lv.{lv}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={formIndex}
-          onChange={(e) => setFormIndex(Number(e.target.value))}
-          aria-label="形态"
-          className="battle-select small"
-        >
-          <option value={0}>一阶</option>
-          <option value={1}>二阶</option>
-          <option value={2}>三阶</option>
+          {currentChapter.stages.map((st) => {
+            const unlocked = isStageUnlocked(save, currentChapter.chapter, st.id);
+            const cleared = (save.clearedStages[st.code] ?? 0) > 0;
+            const tr = save.treasures[st.code] ?? 0;
+            return (
+              <option key={st.id} value={st.id} disabled={!unlocked}>
+                {unlocked ? '' : '🔒 '}#{String(st.id + 1).padStart(2, '0')} {st.name}
+                {cleared ? ' ✓' : ''} {TREASURE_ICONS[tr]}
+              </option>
+            );
+          })}
         </select>
 
         <div className="battle-ctrl-group">
@@ -404,6 +454,12 @@ export function BattleView() {
             重开
           </button>
         </div>
+
+        {activeCombos.length > 0 ? (
+          <span className="pill-combo" title={activeCombos.map((c) => `${c.name}: ${c.effectName}`).join('\n')}>
+            联组 ×{activeCombos.length}
+          </span>
+        ) : null}
 
         <div className="battle-status-pills">
           <span className="pill-money">
@@ -433,9 +489,21 @@ export function BattleView() {
             <div className={`battle-result-card ${snapshot.outcome}`}>
               <h2>{snapshot.outcome === 'victory' ? 'VICTORY · 胜利！' : 'DEFEAT · 战败'}</h2>
               <p>
-                {currentChapter.name} · {currentStage?.name} · 用时 {elapsedSec}s · 击杀 {snapshot.kills} · 消费{' '}
-                {snapshot.totalSpent}¢
+                {currentChapter.name} · {currentStage?.name} · 用时 {elapsedSec}s · 击杀 {snapshot.kills}
               </p>
+              {lastReward ? (
+                <div className="reward-badges">
+                  <span>
+                    +{lastReward.xpEarned.toLocaleString()} XP{lastReward.firstClear ? ' (首通×1.5)' : ''}
+                  </span>
+                  {lastReward.treasureDropped > 0 ? (
+                    <span className="gold">
+                      {TREASURE_ICONS[lastReward.treasureDropped]} {TREASURE_NAMES[lastReward.treasureDropped]}
+                      {lastReward.treasureUpgraded ? ' NEW!' : ''}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="battle-result-actions">
                 <button type="button" onClick={() => setRunToken((n) => n + 1)}>
                   再打一次
@@ -484,7 +552,7 @@ export function BattleView() {
                 onClick={() => {
                   if (engine && engine.spawnSlot(slot.slotIndex)) syncHud(engine);
                 }}
-                title={`${slot.name} (${slot.cost}¢)`}
+                title={`${slot.name} Lv.${slot.level} (${slot.cost}¢)`}
               >
                 <span className="slot-key">{keyLabel}</span>
                 <div className="slot-art">

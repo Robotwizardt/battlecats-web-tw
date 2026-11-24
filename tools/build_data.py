@@ -542,6 +542,72 @@ def build_enemies(raw: Path) -> list[dict]:
 
 
 
+
+def build_combos(raw: Path) -> list[dict]:
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+    data_path = data_dir / "NyancomboData.csv"
+    if not data_path.exists():
+        return []
+
+    names: list[str] = []
+    name_path = res_dir / "Nyancombo_tw.csv"
+    if name_path.exists():
+        names = [l.split("|")[0].strip() for l in name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
+
+    effect_names: list[str] = []
+    eff_path = res_dir / "Nyancombo1_tw.csv"
+    if eff_path.exists():
+        effect_names = [l.split("|")[0].strip() for l in eff_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
+
+    level_names: list[str] = []
+    lv_path = res_dir / "Nyancombo2_tw.csv"
+    if lv_path.exists():
+        level_names = [l.split("|")[0].strip() for l in lv_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
+
+    params: list[list[int]] = []
+    param_path = data_dir / "NyancomboParam.tsv"
+    if param_path.exists():
+        for line in param_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            cols = [cell_int(c) or 0 for c in line.split("\t") if c.strip() != ""]
+            params.append(cols)
+
+    combos: list[dict] = []
+    for idx, row in enumerate(read_csv_rows(data_path)):
+        if len(row) < 15:
+            continue
+        vals = [cell_int(c) if cell_int(c) is not None else -1 for c in row[:16]]
+        name_id = vals[0]
+        if name_id < 0:
+            continue
+        reqs: list[dict] = []
+        for pair in range(5):
+            aid = vals[3 + pair * 2]
+            min_form = vals[4 + pair * 2]
+            if aid >= 0:
+                reqs.append({"assetId": aid, "minForm": max(0, min_form)})
+        if not reqs:
+            continue
+        effect_id = vals[13]
+        level_id = vals[14]
+        value = 0
+        if 0 <= effect_id < len(params) and 0 <= level_id < len(params[effect_id]):
+            value = params[effect_id][level_id]
+        combos.append(
+            {
+                "id": idx,
+                "name": names[name_id] if name_id < len(names) and names[name_id] else f"联组 #{idx}",
+                "requirements": reqs,
+                "effectId": effect_id,
+                "effectName": effect_names[effect_id] if 0 <= effect_id < len(effect_names) else f"效果 {effect_id}",
+                "levelId": level_id,
+                "levelLabel": level_names[level_id] if 0 <= level_id < len(level_names) else f"Lv{level_id + 1}",
+                "value": value,
+            }
+        )
+    return combos
+
+
 def build_bgs(raw: Path) -> list[dict]:
     bg_path = raw / "DataLocal" / "bg.csv"
     if not bg_path.exists():
@@ -1137,13 +1203,13 @@ def main() -> None:
     eoc_chapters = build_eoc_chapters(raw, stages_eoc1)
     all_eoc_stages = [st for ch in eoc_chapters for st in ch["stages"]]
     bgs = build_bgs(raw)
+    combos_data = build_combos(raw)
     atlases = build_atlases(raw, assets)
     anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages)
     core_audio = export_core_audio(raw, assets)
     coverage = audit_coverage(raw, units, assets, anim_catalog, stages_eoc1)
 
-    combos_path = raw / "DataLocal" / "NyancomboData.csv"
-    combos = len(read_csv_rows(combos_path)) if combos_path.exists() else 0
+    combos = len(combos_data)
     data_files = len(list((raw / "DataLocal").glob("*"))) if (raw / "DataLocal").exists() else 0
 
     summary = {
@@ -1178,6 +1244,7 @@ def main() -> None:
     dump("stages_eoc1.json", stages_eoc1)
     dump("stages_eoc.json", eoc_chapters)
     dump("bgs.json", bgs)
+    dump("combos.json", combos_data)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)
