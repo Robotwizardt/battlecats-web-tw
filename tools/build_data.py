@@ -1580,6 +1580,91 @@ def build_stages_tower(raw: Path) -> dict[str, list[dict]]:
     return towers
 
 
+def build_stages_dojo(raw: Path) -> list[dict]:
+    """Export official Catclaw Dojo (貓咪道場) timed score-attack stages."""
+    data_dir = raw / "DataLocal"
+
+    specs = [
+        ("stageRT000_00.csv", "dojo-hall-1", "貓咪修行・初段（3 分鐘）", "標準木樁連戰，擊殺敵軍與敲打道場城累積積分", 180, 0, "#38bdf8"),
+        ("stageRT001_00.csv", "dojo-hall-2", "貓咪修行・達人（5 分鐘）", "進階高倍率連戰，衝擊 100,000 分以上段位", 300, 0, "#f59e0b"),
+        ("stageRS099_02.csv", "dojo-red", "紅色連戰道場（3 分鐘）", "紅色敵人密集湧現，測試對紅特攻隊伍輸出", 180, 20, "#ef4444"),
+        ("stageRS098_02.csv", "dojo-black", "黑色連戰道場（3 分鐘）", "黑色敵人猛攻考驗前線抗壓與爆發 DPS", 180, 20, "#a855f7"),
+        ("stageRS100_02.csv", "dojo-alien", "異星連戰道場（3 分鐘）", "異星敵軍波次衝擊，測試破盾與控場效率", 180, 20, "#06b6d4"),
+        ("stageRS162_00.csv", "dojo-elder", "古代究極道場（5 分鐘）", "高強度古代種與詛咒混編，終極練度試煉", 300, 30, "#84cc16"),
+    ]
+
+    out: list[dict] = []
+    for idx, (fname, code, name, desc, time_sec, energy, color) in enumerate(specs):
+        csv_path = data_dir / fname
+        if not csv_path.exists():
+            continue
+        rows = read_csv_rows(csv_path)
+        if len(rows) < 2:
+            continue
+        meta = [cell_int(c) or 0 for c in rows[0]]
+        hdr = [cell_int(c) or 0 for c in rows[1]]
+        while len(hdr) < 9:
+            hdr.append(0)
+        raw_base_hp = hdr[1] or 9999999
+        dojo_base_hp = max(raw_base_hp, 2000000)
+
+        waves: list[dict] = []
+        for w_idx, row in enumerate(rows[2:]):
+            if not row:
+                continue
+            t_unit_row = cell_int(row[0]) or 0
+            if t_unit_row < 2:
+                continue
+            vals = [cell_int(c) or 0 for c in row]
+            while len(vals) < 10:
+                vals.append(0)
+            # Normalize Dojo raw HP thresholds (>100) into percentage so timed waves flow naturally
+            bhp = vals[5]
+            if bhp > 100 or bhp <= 0:
+                bhp = 100
+            start_f = vals[2] * 2
+            if start_f <= 2 and w_idx > 0:
+                start_f = w_idx * 150
+            waves.append(
+                {
+                    "enemyId": t_unit_row - 2,
+                    "tUnitRow": t_unit_row,
+                    "count": 0 if fname.startswith("stageRT") and w_idx > 0 else vals[1],
+                    "startFrame": start_f,
+                    "minRespawn": max(45, vals[3] * 2),
+                    "maxRespawn": max(60, vals[4] * 2),
+                    "baseHpPercent": bhp,
+                    "zMin": vals[6],
+                    "zMax": vals[7],
+                    "bossType": vals[8],
+                    "magnification": min(600, vals[9]) if vals[9] > 0 else 100,
+                }
+            )
+        out.append(
+            {
+                "id": idx,
+                "code": code,
+                "name": name,
+                "description": desc,
+                "timeLimitSeconds": time_sec,
+                "color": color,
+                "energy": energy,
+                "width": hdr[0] or 4200,
+                "baseHp": dojo_base_hp,
+                "minSpawnInterval": hdr[2],
+                "maxSpawnInterval": hdr[3],
+                "bgId": hdr[4],
+                "maxEnemies": hdr[5] or 12,
+                "castleId": meta[0] if meta else hdr[6],
+                "bgmId": 4,
+                "bossBgmHpPercent": 0,
+                "bossBgmId": 4,
+                "waves": waves,
+            }
+        )
+    return out
+
+
 def build_stages_sol(raw: Path) -> list[dict]:
     """Export all 49 classic Stories of Legend (傳奇關卡) sub-chapters (000..048) with 1★-4★ crown multipliers."""
     data_dir = raw / "DataLocal"
@@ -2900,6 +2985,7 @@ def main() -> None:
     aku_stages = build_stages_aku(raw)
     zl_chapters = build_stages_zl(raw)
     tower_stages = build_stages_tower(raw)
+    dojo_stages = build_stages_dojo(raw)
     ui_dir = assets / "ui"
     ui_dir.mkdir(parents=True, exist_ok=True)
     for src_img in (
@@ -2964,6 +3050,7 @@ def main() -> None:
     dump("stages_aku.json", aku_stages)
     dump("stages_zl.json", zl_chapters)
     dump("stages_tower.json", tower_stages)
+    dump("stages_dojo.json", dojo_stages)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

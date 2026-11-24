@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
-import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit, UserRankRewardDef } from './types';
+import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, DojoStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
 
@@ -41,6 +41,7 @@ export interface SaveData {
   shrineXp: number;
   shrineOfferings: number;
   shrineGoldPity: number;
+  dojoBestScores: Record<string, number>;
 }
 
 export const SAVE_STORAGE_KEY = 'nyanko_web_tw_1570_save_v1';
@@ -135,7 +136,7 @@ export function createDefaultSave(): SaveData {
     catForms[id] = 0;
   }
   return {
-    version: 7,
+    version: 8,
     xp: 5000,
     np: 50,
     catfood: 1500,
@@ -220,6 +221,7 @@ export function createDefaultSave(): SaveData {
     shrineXp: 0,
     shrineOfferings: 0,
     shrineGoldPity: 0,
+    dojoBestScores: {},
   };
 }
 
@@ -231,7 +233,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 7,
+    version: 8,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -328,6 +330,7 @@ export function normalizeSave(raw: unknown): SaveData {
       typeof r.shrineGoldPity === 'number' && Number.isFinite(r.shrineGoldPity)
         ? Math.max(0, Math.min(30, Math.floor(r.shrineGoldPity)))
         : 0,
+    dojoBestScores: r.dojoBestScores && typeof r.dojoBestScores === 'object' ? { ...r.dojoBestScores } : {},
   };
 }
 
@@ -698,6 +701,9 @@ export interface StageRewardResult {
   droppedItemIds?: number[];
   unlockedCatAssetId?: number;
   unlockedTrueFormAssetId?: number;
+  dojoScore?: number;
+  dojoNewRecord?: boolean;
+  dojoRankLabel?: string;
 }
 
 export function applyStageVictoryToSave(
@@ -1781,6 +1787,58 @@ export function offerToShrineInSave(
       shrineXp: nextShrineXp,
       shrineOfferings: nextOfferings,
       shrineGoldPity: nextPity,
+    },
+  };
+}
+
+// ==================== R14: Catclaw Dojo (貓咪道場) Timed Score Ranking ====================
+
+export function getDojoRankLabel(score: number): string {
+  if (score >= 250000) return '貓神免許皆傳';
+  if (score >= 180000) return '十段・傳說師範';
+  if (score >= 130000) return '八段・武林宗師';
+  if (score >= 90000) return '六段・猛貓達人';
+  if (score >= 60000) return '四段・熟練武者';
+  if (score >= 30000) return '二段・新銳拳士';
+  if (score >= 10000) return '初段・道場門生';
+  return '見習貓咪';
+}
+
+export function applyDojoResultToSave(
+  save: SaveData,
+  dojo: DojoStageDef,
+  score: number,
+  xpMult: number,
+  loadout?: BattleItemsLoadout,
+): { next: SaveData; reward: StageRewardResult } {
+  const cleanScore = Math.max(0, Math.floor(score));
+  const prevBest = save.dojoBestScores[dojo.code] ?? 0;
+  const dojoNewRecord = cleanScore > prevBest;
+  const dojoRankLabel = getDojoRankLabel(cleanScore);
+  const jobMult = loadout?.catJobs ? 1.5 : 1.0;
+  const xpEarned = Math.round((5000 + cleanScore * 0.45) * xpMult * jobMult);
+  const catfoodEarned = dojoNewRecord ? (prevBest === 0 ? 30 : 15) : 0;
+
+  return {
+    reward: {
+      xpEarned,
+      catfoodEarned,
+      ticketEarned: false,
+      firstClear: prevBest === 0,
+      treasureDropped: 0,
+      treasureUpgraded: false,
+      dojoScore: cleanScore,
+      dojoNewRecord,
+      dojoRankLabel,
+    },
+    next: {
+      ...save,
+      xp: save.xp + xpEarned,
+      catfood: save.catfood + catfoodEarned,
+      dojoBestScores: dojoNewRecord
+        ? { ...save.dojoBestScores, [dojo.code]: cleanScore }
+        : save.dojoBestScores,
+      clearedStages: { ...save.clearedStages, [dojo.code]: (save.clearedStages[dojo.code] ?? 0) + 1 },
     },
   };
 }

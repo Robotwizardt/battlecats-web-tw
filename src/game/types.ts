@@ -386,3 +386,9 @@ export interface TowerStagesData {
   heavenly: TowerFloorDef[];
   infernal: TowerFloorDef[];
 }
+
+export interface DojoStageDef extends StageDef {
+  description: string;
+  timeLimitSeconds: number;
+  color: string;
+}

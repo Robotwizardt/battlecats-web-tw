@@ -8,7 +8,7 @@ import {
   useLeadershipInSave,
   useSaveStore,
 } from './game/saveStore';
-import type { BattleItemsLoadout, CatfruitStageDef, EventStageDef, SolSubChapterDef, StageDef, TowerFloorDef } from './game/types';
+import type { BattleItemsLoadout, CatfruitStageDef, DojoStageDef, EventStageDef, SolSubChapterDef, StageDef, TowerFloorDef } from './game/types';
 import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
 import { BaseMenuScreen } from './ui/BaseMenuScreen';
@@ -22,6 +22,7 @@ import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
 import { OtotoScreen } from './ui/OtotoScreen';
 import { AkuRealmsScreen } from './ui/AkuRealmsScreen';
+import { DojoScreen } from './ui/DojoScreen';
 import { MissionsShrineScreen } from './ui/MissionsShrineScreen';
 import { TowerScreen } from './ui/TowerScreen';
 import { EventStagesScreen } from './ui/EventStagesScreen';
@@ -41,6 +42,7 @@ type Screen =
   | 'aku'
   | 'tower'
   | 'missions'
+  | 'dojo'
   | 'userrank'
   | 'ototo'
   | 'gamatoto'
@@ -65,6 +67,7 @@ function readInitialScreen(): Screen {
     h === 'aku' ||
     h === 'tower' ||
     h === 'missions' ||
+    h === 'dojo' ||
     h === 'userrank' ||
     h === 'ototo' ||
     h === 'gamatoto' ||
@@ -94,6 +97,7 @@ export default function App() {
   const [activeEventStage, setActiveEventStage] = useState<EventStageDef | null>(null);
   const [activeAkuStage, setActiveAkuStage] = useState<StageDef | null>(null);
   const [activeTowerFloor, setActiveTowerFloor] = useState<TowerFloorDef | null>(null);
+  const [activeDojoStage, setActiveDojoStage] = useState<DojoStageDef | null>(null);
   const [activeBattleLoadout, setActiveBattleLoadout] = useState<BattleItemsLoadout>({ ...EMPTY_BATTLE_LOADOUT });
   const [battleError, setBattleError] = useState<string | null>(null);
   const { save, updateSave } = useSaveStore();
@@ -139,6 +143,7 @@ export default function App() {
     evStage: EventStageDef | null = null,
     akuSt: StageDef | null = null,
     twFloor: TowerFloorDef | null = null,
+    djStage: DojoStageDef | null = null,
   ) => {
     const res = spendEnergyAndItemsForStage(save, energyCost);
     if (!res.ok) {
@@ -153,6 +158,7 @@ export default function App() {
     setActiveEventStage(evStage);
     setActiveAkuStage(akuSt);
     setActiveTowerFloor(twFloor);
+    setActiveDojoStage(djStage);
     go('battle', UI_SFX.confirm);
   };
 
@@ -218,6 +224,7 @@ export default function App() {
           onOpenAku={() => go('aku', UI_SFX.confirm)}
           onOpenTower={() => go('tower', UI_SFX.confirm)}
           onOpenMissions={() => go('missions', UI_SFX.confirm)}
+          onOpenDojo={() => go('dojo', UI_SFX.confirm)}
           onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
           onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
           onOpenGamatoto={() => go('gamatoto', UI_SFX.confirm)}
@@ -387,6 +394,21 @@ export default function App() {
     );
   }
 
+  if (screen === 'dojo') {
+    return (
+      <Stage>
+        <DojoScreen
+          save={save}
+          onSelectDojo={(st) => launchBattle(st.energy || 0, null, null, null, null, null, st)}
+          onToggleBattleItem={handleToggleBattleItem}
+          onUseLeadership={handleUseLeadership}
+          battleError={battleError}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
   if (screen === 'userrank') {
     return (
       <Stage>
@@ -444,6 +466,7 @@ export default function App() {
           eventStage={activeEventStage}
           akuStage={activeAkuStage}
           towerFloor={activeTowerFloor}
+          dojoStage={activeDojoStage}
           battleItems={activeBattleLoadout}
           onChangeStage={(ch, st) => {
             setActiveCatfruitStage(null);

@@ -85,6 +85,10 @@ export class BattleEngine {
   sniperCooldown = 180;
   babyBoomTimer = 0;
   godFlashTimer = 0;
+  timeLimitFrames = 0;
+  dojoScore = 0;
+  totalDamageDealt = 0;
+  catsDeployed = 0;
   private cpuCooldown = 12;
   private ironWallTimers = new Map<number, number>();
 
@@ -153,6 +157,7 @@ export class BattleEngine {
     this.cannonLevel = Math.max(1, Math.min(30, config.cannonLevel ?? 1));
     this.catCpuEnabled = Boolean(config.battleItems?.catCpu);
     this.sniperEnabled = Boolean(config.battleItems?.sniperCat);
+    this.timeLimitFrames = Math.max(0, Math.floor(config.timeLimitFrames ?? 0));
 
     if (config.battleItems?.richCat) {
       this.walletLevel = 8;
@@ -259,6 +264,11 @@ export class BattleEngine {
       sniperEnabled: this.sniperEnabled,
       sniperCooldown: this.sniperCooldown,
       babyBoomTimer: this.babyBoomTimer,
+      timeLimitFrames: this.timeLimitFrames,
+      timeLeftFrames: this.timeLimitFrames > 0 ? Math.max(0, this.timeLimitFrames - this.frame) : 0,
+      dojoScore: this.dojoScore,
+      totalDamageDealt: this.totalDamageDealt,
+      catsDeployed: this.catsDeployed,
     };
   }
 
@@ -356,6 +366,7 @@ export class BattleEngine {
       dodgeTimer: 0,
     };
     this.entities.push(entity);
+    this.catsDeployed += 1;
     this.emit('spawn');
     return true;
   }
@@ -637,6 +648,9 @@ export class BattleEngine {
       this.catBaseHp = 0;
       this.outcome = 'defeat';
       this.emit('defeat');
+    } else if (this.timeLimitFrames > 0 && this.frame >= this.timeLimitFrames) {
+      this.outcome = 'victory';
+      this.emit('victory');
     }
   }
 
@@ -1518,6 +1532,8 @@ export class BattleEngine {
   private damageBase(targetSide: 'cat' | 'enemy', dmg: number): void {
     this.emit('baseHit');
     if (targetSide === 'enemy') {
+      this.totalDamageDealt += dmg;
+      if (this.timeLimitFrames > 0) this.dojoScore += Math.max(10, Math.round(dmg * 0.25));
       this.enemyBaseHp = Math.max(0, this.enemyBaseHp - dmg);
       this.effects.push({
         id: this.nextEffectId++,
@@ -1605,6 +1621,10 @@ export class BattleEngine {
     }
 
     target.hp -= dmg;
+    if (target.side === 'enemy') {
+      this.totalDamageDealt += dmg;
+      if (this.timeLimitFrames > 0) this.dojoScore += Math.max(1, Math.round(dmg * 0.15));
+    }
     target.hitFlashTimer = 5;
     this.emit(isCrit ? 'crit' : 'hit');
 
@@ -1691,6 +1711,7 @@ export class BattleEngine {
     ent.deadTimer = 0;
     if (ent.side === 'enemy') {
       this.kills += 1;
+      if (this.timeLimitFrames > 0) this.dojoScore += Math.max(500, Math.round(ent.maxHp * 0.35 + ent.moneyDrop * 2));
       const reward = Math.round((extraMoney ? ent.moneyDrop * 2 : ent.moneyDrop) * this.bonuses.killMoneyMult);
       if (reward > 0) {
         this.money = Math.min(this.walletMax, this.money + reward);

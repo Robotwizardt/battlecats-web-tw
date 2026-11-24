@@ -228,6 +228,7 @@ export interface BattleConfig {
   battleItems?: BattleItemsLoadout;
   cannonType?: number;
   cannonLevel?: number;
+  timeLimitFrames?: number;
   onEvent?: (ev: BattleAudioEvent) => void;
 }
 
@@ -262,4 +263,9 @@ export interface BattleSnapshot {
   sniperEnabled: boolean;
   sniperCooldown: number;
   babyBoomTimer: number;
+  timeLimitFrames: number;
+  timeLeftFrames: number;
+  dojoScore: number;
+  totalDamageDealt: number;
+  catsDeployed: number;
 }

@@ -15,6 +15,7 @@ import { aggregateBonuses, matchActiveCombos } from '../game/combos';
 import {
   applyAkuVictoryToSave,
   applyCatfruitVictoryToSave,
+  applyDojoResultToSave,
   getAkuAltarCap,
   getAkuEffectiveCatLevel,
   applyEventVictoryToSave,
@@ -29,7 +30,7 @@ import {
   type StageRewardResult,
 } from '../game/saveStore';
 import { applyTalentsToUnit } from '../game/talents';
-import type { BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, Enemy, EventStageDef, GameItemDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit } from '../game/types';
+import type { BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, DojoStageDef, Enemy, EventStageDef, GameItemDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -51,6 +52,7 @@ interface Props {
   eventStage?: EventStageDef | null;
   akuStage?: StageDef | null;
   towerFloor?: TowerFloorDef | null;
+  dojoStage?: DojoStageDef | null;
   battleItems?: BattleItemsLoadout;
   onChangeStage: (chapterIdx: number, stageIdx: number) => void;
   onExitToMap: () => void;
@@ -66,7 +68,7 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, battleItems, onChangeStage, onExitToMap, onNavigate }: Props) {
+export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, dojoStage = null, battleItems, onChangeStage, onExitToMap, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
@@ -191,7 +193,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   }, [activeCombos, save]);
 
   const currentChapter = chaptersReq.data?.[chapterIdx] ?? null;
-  const currentStage = towerFloor ?? akuStage ?? eventStage ?? solRun?.stage ?? catfruitStage ?? currentChapter?.stages[stageIdx] ?? null;
+  const currentStage = dojoStage ?? towerFloor ?? akuStage ?? eventStage ?? solRun?.stage ?? catfruitStage ?? currentChapter?.stages[stageIdx] ?? null;
 
   const syncHud = useCallback(
     (eng: BattleEngine) => {
@@ -213,8 +215,10 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         rewardClaimedRef.current = true;
         let capturedReward: StageRewardResult | null = null;
         updateSave((prev) => {
-          const res = towerFloor
-            ? applyTowerVictoryToSave(prev, towerFloor, aggregated.xpMult, Math.random, battleItems)
+          const res = dojoStage
+            ? applyDojoResultToSave(prev, dojoStage, snap.dojoScore, aggregated.xpMult, battleItems)
+            : towerFloor
+              ? applyTowerVictoryToSave(prev, towerFloor, aggregated.xpMult, Math.random, battleItems)
             : akuStage
               ? applyAkuVictoryToSave(prev, akuStage, aggregated.xpMult, Math.random, battleItems)
             : eventStage
@@ -230,7 +234,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         setLastReward(capturedReward);
       }
     },
-    [towerFloor, akuStage, eventStage, solRun, catfruitStage, currentChapter, currentStage, aggregated.xpMult, battleItems, updateSave],
+    [dojoStage, towerFloor, akuStage, eventStage, solRun, catfruitStage, currentChapter, currentStage, aggregated.xpMult, battleItems, updateSave],
   );
 
   // Initialize battle engine & load all stage/unit/enemy anims (supports all 882 cats + 792 enemies!)
@@ -246,10 +250,10 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
       enemies: enemiesMap,
       animDurations,
       seed: 157000 + currentChapter.chapter * 1000 + currentStage.id * 31 + runToken,
-      chapterCostMult: towerFloor || akuStage || eventStage || solRun || catfruitStage ? 1.5 : currentChapter.costMult,
+      chapterCostMult: dojoStage || towerFloor || akuStage || eventStage || solRun || catfruitStage ? 1.5 : currentChapter.costMult,
       chapterEnemyMult: solRun
         ? (solRun.sub.crownMults[solRun.crown - 1] ?? 100) / 100
-        : towerFloor || akuStage || eventStage || catfruitStage
+        : dojoStage || towerFloor || akuStage || eventStage || catfruitStage
           ? 1.0
           : currentChapter.enemyMult,
       catBaseHp: 1000 + ((save.cannonLevels[0] ?? 1) - 1) * 400,
@@ -257,6 +261,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
       battleItems,
       cannonType: save.equippedCannon ?? 0,
       cannonLevel: save.cannonLevels[save.equippedCannon ?? 0] ?? 1,
+      timeLimitFrames: dojoStage ? dojoStage.timeLimitSeconds * 30 : 0,
       onEvent: (ev) => soundRef.current?.playEvent(ev),
     });
     engineRef.current = engine;
@@ -331,6 +336,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     battleItems,
     save.equippedCannon,
     save.cannonLevels,
+    dojoStage,
     towerFloor,
     akuStage,
     eventStage,
@@ -416,6 +422,10 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         setRunToken((n) => n + 1);
       } else if (e.key === 'm' || e.key === 'M') {
         setMuted((v) => !v);
+      } else if (e.key === '=' || e.key === '+') {
+        cameraRef.current.scale = Math.min(1.05, +(cameraRef.current.scale + 0.08).toFixed(2));
+      } else if (e.key === '-' || e.key === '_') {
+        cameraRef.current.scale = Math.max(0.38, +(cameraRef.current.scale - 0.08).toFixed(2));
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -488,6 +498,15 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onWheel={(e) => {
+          const cam = cameraRef.current;
+          const delta = e.deltaY < 0 ? 0.06 : -0.06;
+          cam.scale = Math.max(0.38, Math.min(1.05, +(cam.scale + delta).toFixed(2)));
+          if (engineRef.current) {
+            const maxOff = Math.max(0, engineRef.current.stageWidth - CANVAS_W / cam.scale);
+            cam.offsetX = Math.max(0, Math.min(maxOff, cam.offsetX));
+          }
+        }}
       />
 
       {/* TOP-LEFT: Authentic Pause / Options Button + Speed Up Item Icon */}
@@ -556,7 +575,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         {battleItems?.treasureRadar ? <span className="bc-hud-active-chip">📡雷達</span> : null}
         {battleItems?.catJobs ? <span className="bc-hud-active-chip">📘XP×1.5</span> : null}
 
-        {!towerFloor && !akuStage && !eventStage && !solRun && !catfruitStage ? (
+        {!dojoStage && !towerFloor && !akuStage && !eventStage && !solRun && !catfruitStage ? (
           <button
             type="button"
             className="bc-hud-god-btn"
@@ -576,8 +595,16 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
           </span>
         ) : null}
 
+        {snapshot.timeLimitFrames > 0 ? (
+          <span className="bc-hud-dojo-pill">
+            ⏱ {String(Math.floor(Math.ceil(snapshot.timeLeftFrames / 30) / 60)).padStart(2, '0')}:
+            {String(Math.ceil(snapshot.timeLeftFrames / 30) % 60).padStart(2, '0')} · 🏆{' '}
+            {snapshot.dojoScore.toLocaleString()}
+          </span>
+        ) : null}
+
         <div className="bc-stage-pill">
-          {towerFloor ? `🗼 ${towerFloor.name}` : akuStage ? (getAkuAltarCap(save) !== null ? `😈 魔界篇(封印Lv.${getAkuAltarCap(save)})` : '😈 魔界篇(已破封)') : eventStage ? eventStage.name : solRun ? `傳奇 ${solRun.sub.name} (${solRun.crown}★)` : catfruitStage ? '貓薄荷關卡' : currentChapter.name} · {currentStage.name}
+          {dojoStage ? `🥋 ${dojoStage.name}` : towerFloor ? `🗼 ${towerFloor.name}` : akuStage ? (getAkuAltarCap(save) !== null ? `😈 魔界篇(封印Lv.${getAkuAltarCap(save)})` : '😈 魔界篇(已破封)') : eventStage ? eventStage.name : solRun ? `傳奇 ${solRun.sub.name} (${solRun.crown}★)` : catfruitStage ? '貓薄荷關卡' : currentChapter.name} · {currentStage.name}
         </div>
       </div>
 
@@ -769,6 +796,20 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
                 {lastReward.treasureUpgraded ? '（NEW!）' : ''}
               </div>
             ) : null}
+            {lastReward && typeof lastReward.dojoScore === 'number' ? (
+              <div className="bc-result-dojo-box">
+                <b>
+                  🥋 道場結算積分：{lastReward.dojoScore.toLocaleString()}（{lastReward.dojoRankLabel}）
+                  {lastReward.dojoNewRecord ? ' 🎉 NEW RECORD!' : ''}
+                </b>
+              </div>
+            ) : null}
+            <div className="bc-result-stats-strip">
+              <span>⚔ 總輸出 {snapshot.totalDamageDealt.toLocaleString()}</span>
+              <span>💀 擊殺 {snapshot.kills}</span>
+              <span>🐱 出兵 {snapshot.catsDeployed}</span>
+              <span>⏱ {Math.round(snapshot.frame / 30)}s</span>
+            </div>
             <div className="bc-result-btns">
               <button
                 type="button"
