@@ -353,11 +353,36 @@ export interface GamatotoState {
 export type CatGodMiracleId = 'money' | 'heal' | 'wrath' | 'babyBoom';
 
 export interface EventStageDef extends StageDef {
-  category: 'crazed' | 'manic' | 'xp';
+  category: 'crazed' | 'manic' | 'xp' | 'behemoth';
   stageSubtitle: string;
   difficulty: string;
   color: string;
   bonusXp: number;
   unlockUnitAssetId?: number;
   unlockTrueFormAssetId?: number;
+  dropItemPool?: number[];
+  rareDropItemPool?: number[];
+}
+
+export interface TowerRewardSpec {
+  label: string;
+  xp?: number;
+  catfood?: number;
+  rareTickets?: number;
+  leadership?: number;
+  itemId?: number;
+  itemCount?: number;
+  unlockUnitAssetId?: number;
+  unlockTrueFormAssetId?: number;
+}
+
+export interface TowerFloorDef extends StageDef {
+  floor: number;
+  tower: 'heavenly' | 'infernal';
+  reward: TowerRewardSpec;
+}
+
+export interface TowerStagesData {
+  heavenly: TowerFloorDef[];
+  infernal: TowerFloorDef[];
 }

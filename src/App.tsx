@@ -8,7 +8,7 @@ import {
   useLeadershipInSave,
   useSaveStore,
 } from './game/saveStore';
-import type { BattleItemsLoadout, CatfruitStageDef, EventStageDef, SolSubChapterDef, StageDef } from './game/types';
+import type { BattleItemsLoadout, CatfruitStageDef, EventStageDef, SolSubChapterDef, StageDef, TowerFloorDef } from './game/types';
 import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
 import { BaseMenuScreen } from './ui/BaseMenuScreen';
@@ -22,6 +22,7 @@ import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
 import { OtotoScreen } from './ui/OtotoScreen';
 import { AkuRealmsScreen } from './ui/AkuRealmsScreen';
+import { TowerScreen } from './ui/TowerScreen';
 import { EventStagesScreen } from './ui/EventStagesScreen';
 import { GamatotoScreen } from './ui/GamatotoScreen';
 import { GuideScreen } from './ui/GuideScreen';
@@ -37,6 +38,7 @@ type Screen =
   | 'sol'
   | 'events'
   | 'aku'
+  | 'tower'
   | 'userrank'
   | 'ototo'
   | 'gamatoto'
@@ -59,6 +61,7 @@ function readInitialScreen(): Screen {
     h === 'sol' ||
     h === 'events' ||
     h === 'aku' ||
+    h === 'tower' ||
     h === 'userrank' ||
     h === 'ototo' ||
     h === 'gamatoto' ||
@@ -87,6 +90,7 @@ export default function App() {
   const [activeSolRun, setActiveSolRun] = useState<{ sub: SolSubChapterDef; stage: StageDef; crown: number } | null>(null);
   const [activeEventStage, setActiveEventStage] = useState<EventStageDef | null>(null);
   const [activeAkuStage, setActiveAkuStage] = useState<StageDef | null>(null);
+  const [activeTowerFloor, setActiveTowerFloor] = useState<TowerFloorDef | null>(null);
   const [activeBattleLoadout, setActiveBattleLoadout] = useState<BattleItemsLoadout>({ ...EMPTY_BATTLE_LOADOUT });
   const [battleError, setBattleError] = useState<string | null>(null);
   const { save, updateSave } = useSaveStore();
@@ -131,6 +135,7 @@ export default function App() {
     solRun: { sub: SolSubChapterDef; stage: StageDef; crown: number } | null = null,
     evStage: EventStageDef | null = null,
     akuSt: StageDef | null = null,
+    twFloor: TowerFloorDef | null = null,
   ) => {
     const res = spendEnergyAndItemsForStage(save, energyCost);
     if (!res.ok) {
@@ -144,6 +149,7 @@ export default function App() {
     setActiveSolRun(solRun);
     setActiveEventStage(evStage);
     setActiveAkuStage(akuSt);
+    setActiveTowerFloor(twFloor);
     go('battle', UI_SFX.confirm);
   };
 
@@ -207,6 +213,7 @@ export default function App() {
           onOpenSol={() => go('sol', UI_SFX.confirm)}
           onOpenEvents={() => go('events', UI_SFX.confirm)}
           onOpenAku={() => go('aku', UI_SFX.confirm)}
+          onOpenTower={() => go('tower', UI_SFX.confirm)}
           onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
           onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
           onOpenGamatoto={() => go('gamatoto', UI_SFX.confirm)}
@@ -349,6 +356,21 @@ export default function App() {
     );
   }
 
+  if (screen === 'tower') {
+    return (
+      <Stage>
+        <TowerScreen
+          save={save}
+          onSelectFloor={(fl) => launchBattle(fl.energy || 0, null, null, null, null, fl)}
+          onToggleBattleItem={handleToggleBattleItem}
+          onUseLeadership={handleUseLeadership}
+          battleError={battleError}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
   if (screen === 'userrank') {
     return (
       <Stage>
@@ -405,6 +427,7 @@ export default function App() {
           solRun={activeSolRun}
           eventStage={activeEventStage}
           akuStage={activeAkuStage}
+          towerFloor={activeTowerFloor}
           battleItems={activeBattleLoadout}
           onChangeStage={(ch, st) => {
             setActiveCatfruitStage(null);

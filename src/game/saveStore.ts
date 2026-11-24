@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
-import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, Unit, UserRankRewardDef } from './types';
+import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
 
@@ -320,7 +320,7 @@ export function getCatLevelCap(save: SaveData, unit: Unit): number {
 export function hasTrueFormUnlocked(save: SaveData, unit: Unit): boolean {
   if (unit.forms.length < 3) return false;
   if (save.sandboxMode) return true;
-  if (unit.trueFormEvolve || (unit.assetId >= 91 && unit.assetId <= 99)) {
+  if (unit.trueFormEvolve || (unit.assetId >= 91 && unit.assetId <= 99) || unit.assetId === 352 || unit.assetId === 383 || unit.assetId === 554) {
     return Boolean(save.evolvedTrueForms[unit.assetId]);
   }
   // Basic cats & non-catfruit cats unlock True Form at effective Lv 30 (20+10) or Lv 20 for early play
@@ -1293,6 +1293,16 @@ export function applyEventVictoryToSave(
 
   const droppedItemIds: number[] = [];
   const nextItems = { ...save.items };
+  if (ev.dropItemPool && ev.dropItemPool.length > 0) {
+    const stoneId = ev.dropItemPool[Math.floor(rollFn() * ev.dropItemPool.length) % ev.dropItemPool.length];
+    droppedItemIds.push(stoneId);
+    nextItems[stoneId] = (nextItems[stoneId] ?? 0) + 1;
+    if (ev.rareDropItemPool && ev.rareDropItemPool.length > 0 && (loadout?.treasureRadar || rollFn() < 0.35)) {
+      const gemId = ev.rareDropItemPool[Math.floor(rollFn() * ev.rareDropItemPool.length) % ev.rareDropItemPool.length];
+      droppedItemIds.push(gemId);
+      nextItems[gemId] = (nextItems[gemId] ?? 0) + 1;
+    }
+  }
   const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
   droppedItemIds.push(matId);
   nextItems[matId] = (nextItems[matId] ?? 0) + 1;
@@ -1400,6 +1410,112 @@ export function applyAkuVictoryToSave(
       leadership: save.leadership + leadershipBonus,
       items: nextItems,
       clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
+    },
+  };
+}
+
+// ==================== R12: Heavenly & Infernal Tower (100 Floors) ====================
+
+export function getTowerHighestFloor(save: SaveData, tower: 'heavenly' | 'infernal'): number {
+  let highest = 0;
+  for (let f = 1; f <= 50; f++) {
+    const code = `tower-${tower}-${String(f).padStart(2, '0')}`;
+    if ((save.clearedStages[code] ?? 0) > 0) highest = f;
+  }
+  return highest;
+}
+
+export function isTowerFloorUnlocked(save: SaveData, tower: 'heavenly' | 'infernal', floorNum: number): boolean {
+  if (save.sandboxMode) return true;
+  if (tower === 'infernal' && getTowerHighestFloor(save, 'heavenly') < 40) return false;
+  if (floorNum <= 1) return true;
+  const prevCode = `tower-${tower}-${String(floorNum - 1).padStart(2, '0')}`;
+  return (save.clearedStages[prevCode] ?? 0) > 0;
+}
+
+export function applyTowerVictoryToSave(
+  save: SaveData,
+  fl: TowerFloorDef,
+  xpMult: number,
+  rollFn: () => number = Math.random,
+  loadout?: BattleItemsLoadout,
+): { next: SaveData; reward: StageRewardResult } {
+  const prevClears = save.clearedStages[fl.code] ?? 0;
+  const firstClear = prevClears === 0;
+  const jobMult = loadout?.catJobs ? 1.5 : 1.0;
+
+  let xpEarned = Math.round(((fl.tower === 'infernal' ? 28000 : 12000) + fl.floor * 2500) * xpMult * jobMult);
+  let catfoodEarned = 0;
+  let rareTicketsGain = 0;
+  let leadershipGain = 0;
+  const droppedItemIds: number[] = [];
+  const nextItems = { ...save.items };
+
+  let unlockedAssetIds = save.unlockedAssetIds;
+  let catLevels = save.catLevels;
+  let catPlusLevels = save.catPlusLevels;
+  let catForms = save.catForms;
+  let evolvedTrueForms = save.evolvedTrueForms;
+  let unlockedCatAssetId: number | undefined;
+  let unlockedTrueFormAssetId: number | undefined;
+
+  if (firstClear) {
+    const r = fl.reward;
+    if (r.xp) xpEarned += r.xp;
+    if (r.catfood) catfoodEarned += r.catfood;
+    if (r.rareTickets) rareTicketsGain += r.rareTickets;
+    if (r.leadership) leadershipGain += r.leadership;
+    if (typeof r.itemId === 'number' && r.itemCount) {
+      nextItems[r.itemId] = (nextItems[r.itemId] ?? 0) + r.itemCount;
+      for (let i = 0; i < r.itemCount; i++) droppedItemIds.push(r.itemId);
+    }
+    if (typeof r.unlockUnitAssetId === 'number' && !unlockedAssetIds.includes(r.unlockUnitAssetId)) {
+      const aid = r.unlockUnitAssetId;
+      unlockedAssetIds = [...unlockedAssetIds, aid];
+      catLevels = { ...catLevels, [aid]: 1 };
+      catPlusLevels = { ...catPlusLevels, [aid]: 0 };
+      catForms = { ...catForms, [aid]: 0 };
+      unlockedCatAssetId = aid;
+    }
+    if (typeof r.unlockTrueFormAssetId === 'number' && !evolvedTrueForms[r.unlockTrueFormAssetId]) {
+      const aid = r.unlockTrueFormAssetId;
+      evolvedTrueForms = { ...evolvedTrueForms, [aid]: true };
+      unlockedTrueFormAssetId = aid;
+      if (unlockedAssetIds.includes(aid)) {
+        catForms = { ...catForms, [aid]: 2 };
+      }
+    }
+  }
+
+  const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
+  droppedItemIds.push(matId);
+  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
+
+  return {
+    reward: {
+      xpEarned,
+      catfoodEarned,
+      ticketEarned: rareTicketsGain > 0,
+      firstClear,
+      treasureDropped: 0,
+      treasureUpgraded: false,
+      droppedItemIds,
+      unlockedCatAssetId,
+      unlockedTrueFormAssetId,
+    },
+    next: {
+      ...save,
+      xp: save.xp + xpEarned,
+      catfood: save.catfood + catfoodEarned,
+      rareTickets: save.rareTickets + rareTicketsGain,
+      leadership: save.leadership + leadershipGain,
+      items: nextItems,
+      unlockedAssetIds,
+      catLevels,
+      catPlusLevels,
+      catForms,
+      evolvedTrueForms,
+      clearedStages: { ...save.clearedStages, [fl.code]: prevClears + 1 },
     },
   };
 }

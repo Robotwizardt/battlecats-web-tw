@@ -1364,7 +1364,220 @@ def build_event_stages(raw: Path) -> list[dict]:
         if "unlockTrueFormAssetId" in sp:
             ev_obj["unlockTrueFormAssetId"] = sp["unlockTrueFormAssetId"]
         out.append(ev_obj)
+    # Behemoth Culling (獸石狩獵): Gapra Forest (RQ000), Ashvini Desert (RQ001), Jinfore Volcano (RQ002), Rainbow Stone (RS326)
+    sn_rq: list[list[str]] = []
+    rq_sn_path = res_dir / "StageName_RQ_tw.csv"
+    if rq_sn_path.exists():
+        for line in rq_sn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            sn_rq.append([x.strip() for x in line.split("|") if x.strip() and x.strip() != "＠"])
+
+    behemoth_specs = [
+        ("RQ", 0, 0, "加普拉密林・淺層", "上級", "#22c55e", 45000, [167, 168], [179, 180]),
+        ("RQ", 0, 9, "加普拉密林・中層", "極難", "#16a34a", 75000, [167, 168], [179, 180]),
+        ("RQ", 0, 19, "加普拉密林・最深部", "超極難", "#15803d", 120000, [167, 168, 179, 180], [179, 180, 184]),
+        ("RQ", 1, 0, "阿什維尼沙漠・淺層", "上級", "#eab308", 45000, [169, 170], [181, 182]),
+        ("RQ", 1, 9, "阿什維尼沙漠・中層", "極難", "#ca8a04", 75000, [169, 170], [181, 182]),
+        ("RQ", 1, 19, "阿什維尼沙漠・最深部", "超極難", "#a16207", 120000, [169, 170, 181, 182], [181, 182, 184]),
+        ("RQ", 2, 0, "金佛雷火山・淺層", "極難", "#f97316", 60000, [171, 168, 167], [183, 180]),
+        ("RQ", 2, 9, "金佛雷火山・中層", "超極難", "#ea580c", 95000, [171, 169, 170], [183, 181, 182]),
+        ("RQ", 2, 19, "金佛雷火山・最深部", "超極難", "#c2410c", 150000, [171, 183, 179, 180], [183, 184]),
+        ("RS", 326, 0, "進化的彩虹獸石", "超極難", "#ec4899", 180000, [184, 179, 180, 181, 182, 183], [184]),
+    ]
+    for kind, map_num, sub, title, diff, color, bonus_xp, pool, rare_pool in behemoth_specs:
+        csv_path = data_dir / f"stage{kind}{map_num:03d}_{sub:02d}.csv"
+        if not csv_path.exists():
+            continue
+        rows = read_csv_rows(csv_path)
+        if len(rows) < 2:
+            continue
+        meta = [cell_int(c) or 0 for c in rows[0]]
+        hdr = [cell_int(c) or 0 for c in rows[1]]
+        while len(hdr) < 9:
+            hdr.append(0)
+        msd_prefix = "MapStageDataQ" if kind == "RQ" else "MapStageDataS"
+        msd_path = data_dir / f"{msd_prefix}_{map_num:03d}.csv"
+        msd_rows = read_csv_rows(msd_path) if msd_path.exists() else []
+        energy, bgm_id, boss_hp, boss_bgm = 150, 4, 99, 4
+        if sub + 2 < len(msd_rows):
+            nrow = [cell_int(c) or 0 for c in msd_rows[sub + 2]]
+            if len(nrow) >= 5:
+                energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+        waves: list[dict] = []
+        for row in rows[2:]:
+            if not row:
+                continue
+            t_unit_row = cell_int(row[0]) or 0
+            if t_unit_row < 2:
+                continue
+            vals = [cell_int(c) or 0 for c in row]
+            while len(vals) < 10:
+                vals.append(0)
+            waves.append(
+                {
+                    "enemyId": t_unit_row - 2,
+                    "tUnitRow": t_unit_row,
+                    "count": vals[1],
+                    "startFrame": vals[2] * 2,
+                    "minRespawn": vals[3] * 2,
+                    "maxRespawn": vals[4] * 2,
+                    "baseHpPercent": vals[5],
+                    "zMin": vals[6],
+                    "zMax": vals[7],
+                    "bossType": vals[8],
+                    "magnification": vals[9] if vals[9] > 0 else 100,
+                }
+            )
+        sub_name = (
+            sn_rq[map_num][sub]
+            if kind == "RQ" and map_num < len(sn_rq) and sub < len(sn_rq[map_num])
+            else sn_rs[map_num][sub]
+            if kind == "RS" and map_num < len(sn_rs) and sub < len(sn_rs[map_num])
+            else ""
+        )
+        out.append(
+            {
+                "id": len(out),
+                "code": f"ev-behemoth-{kind.lower()}{map_num}-{sub}",
+                "category": "behemoth",
+                "name": title,
+                "stageSubtitle": sub_name,
+                "difficulty": diff,
+                "color": color,
+                "bonusXp": bonus_xp,
+                "dropItemPool": pool,
+                "rareDropItemPool": rare_pool,
+                "energy": energy or 150,
+                "width": hdr[0] or 4800,
+                "baseHp": hdr[1] or 300000,
+                "minSpawnInterval": hdr[2],
+                "maxSpawnInterval": hdr[3],
+                "bgId": hdr[4],
+                "maxEnemies": hdr[5] or 10,
+                "castleId": meta[0] if meta else hdr[6],
+                "bgmId": bgm_id,
+                "bossBgmHpPercent": boss_hp,
+                "bossBgmId": boss_bgm,
+                "waves": waves,
+            }
+        )
     return out
+
+
+def build_stages_tower(raw: Path) -> dict[str, list[dict]]:
+    """Export Heavenly Tower 50F (RV000) & Infernal Tower 50F (RV006) with authentic milestone rewards."""
+    data_dir = raw / "DataLocal"
+    towers: dict[str, list[dict]] = {"heavenly": [], "infernal": []}
+
+    tower_specs = [
+        ("heavenly", 0, "風雲貓咪塔"),
+        ("infernal", 6, "異界貓咪塔"),
+    ]
+    for key, rv_num, tower_label in tower_specs:
+        msd_path = data_dir / f"MapStageDataV_{rv_num:03d}.csv"
+        msd_rows = read_csv_rows(msd_path) if msd_path.exists() else []
+        floors: list[dict] = []
+        for f_idx in range(50):
+            csv_path = data_dir / f"stageRV{rv_num:03d}_{f_idx:02d}.csv"
+            if not csv_path.exists():
+                continue
+            rows = read_csv_rows(csv_path)
+            if len(rows) < 2:
+                continue
+            meta = [cell_int(c) or 0 for c in rows[0]]
+            hdr = [cell_int(c) or 0 for c in rows[1]]
+            while len(hdr) < 9:
+                hdr.append(0)
+
+            energy, bgm_id, boss_hp, boss_bgm = 50 + f_idx * 4, 3, 99, 4
+            if f_idx + 2 < len(msd_rows):
+                nrow = [cell_int(c) or 0 for c in msd_rows[f_idx + 2]]
+                if len(nrow) >= 5:
+                    energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+
+            waves: list[dict] = []
+            for row in rows[2:]:
+                if not row:
+                    continue
+                t_unit_row = cell_int(row[0]) or 0
+                if t_unit_row < 2:
+                    continue
+                vals = [cell_int(c) or 0 for c in row]
+                while len(vals) < 10:
+                    vals.append(0)
+                waves.append(
+                    {
+                        "enemyId": t_unit_row - 2,
+                        "tUnitRow": t_unit_row,
+                        "count": vals[1],
+                        "startFrame": vals[2] * 2,
+                        "minRespawn": vals[3] * 2,
+                        "maxRespawn": vals[4] * 2,
+                        "baseHpPercent": vals[5],
+                        "zMin": vals[6],
+                        "zMax": vals[7],
+                        "bossType": vals[8],
+                        "magnification": vals[9] if vals[9] > 0 else 100,
+                    }
+                )
+
+            floor_num = f_idx + 1
+            reward: dict[str, Any] = {}
+            if floor_num == 30:
+                reward = (
+                    {"label": "解鎖：貓咪仙人", "unlockUnitAssetId": 352, "rareTickets": 1}
+                    if key == "heavenly"
+                    else {"label": "解鎖三階：假面的貓咪仙人 + 暗黑貓眼石×1", "unlockTrueFormAssetId": 352, "itemId": 58, "itemCount": 1}
+                )
+            elif floor_num == 40:
+                reward = (
+                    {"label": "解鎖：神秘假面烏拉拉", "unlockUnitAssetId": 383, "rareTickets": 2}
+                    if key == "heavenly"
+                    else {"label": "解鎖三階：貓神面烏拉拉 + 暗黑貓眼石×2", "unlockTrueFormAssetId": 383, "itemId": 58, "itemCount": 2}
+                )
+            elif floor_num == 50:
+                reward = (
+                    {"label": "解鎖：達人烏嚕哩 + 暗黑貓眼石×2", "unlockUnitAssetId": 554, "itemId": 58, "itemCount": 2, "rareTickets": 3}
+                    if key == "heavenly"
+                    else {"label": "解鎖三階：貓咪神面烏嚕哩 + 暗黑貓眼石×3", "unlockTrueFormAssetId": 554, "itemId": 58, "itemCount": 3, "rareTickets": 3}
+                )
+            elif floor_num in (45, 48, 49) and key == "infernal":
+                reward = {"label": "暗黑貓眼石 ×2", "itemId": 58, "itemCount": 2}
+            elif floor_num % 10 == 0:
+                reward = {"label": "稀有轉蛋券 ×2 + 貓罐頭 +30", "rareTickets": 2, "catfood": 30}
+            elif floor_num % 5 == 0:
+                eye_id = 50 + ((floor_num // 5) % 4)
+                reward = {"label": "貓眼石 ×3 + 首領旗 ×1", "itemId": eye_id, "itemCount": 3, "leadership": 1}
+            elif floor_num % 3 == 0:
+                bi = floor_num % 6
+                reward = {"label": "戰鬥道具 ×3", "itemId": bi, "itemCount": 3}
+            else:
+                xp_amt = (15000 if key == "heavenly" else 35000) + floor_num * 3500
+                reward = {"label": f"XP +{xp_amt:,}", "xp": xp_amt}
+
+            floors.append(
+                {
+                    "id": f_idx,
+                    "floor": floor_num,
+                    "tower": key,
+                    "code": f"tower-{key}-{floor_num:02d}",
+                    "name": f"{tower_label} {floor_num}樓",
+                    "reward": reward,
+                    "energy": energy or 60,
+                    "width": hdr[0] or 4800,
+                    "baseHp": hdr[1] or 100000,
+                    "minSpawnInterval": hdr[2],
+                    "maxSpawnInterval": hdr[3],
+                    "bgId": hdr[4],
+                    "maxEnemies": hdr[5] or 10,
+                    "castleId": meta[0] if meta else hdr[6],
+                    "bgmId": bgm_id,
+                    "bossBgmHpPercent": boss_hp,
+                    "bossBgmId": boss_bgm,
+                    "waves": waves,
+                }
+            )
+        towers[key] = floors
+    return towers
 
 
 def build_stages_sol(raw: Path) -> list[dict]:
@@ -2686,6 +2899,7 @@ def main() -> None:
     ul_chapters = build_stages_ul(raw)
     aku_stages = build_stages_aku(raw)
     zl_chapters = build_stages_zl(raw)
+    tower_stages = build_stages_tower(raw)
     ui_dir = assets / "ui"
     ui_dir.mkdir(parents=True, exist_ok=True)
     for src_img in (
@@ -2749,6 +2963,7 @@ def main() -> None:
     dump("stages_ul.json", ul_chapters)
     dump("stages_aku.json", aku_stages)
     dump("stages_zl.json", zl_chapters)
+    dump("stages_tower.json", tower_stages)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

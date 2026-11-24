@@ -4,7 +4,7 @@ import {
   getMaxEnergy,
   type SaveData,
 } from '../game/saveStore';
-import type { BattleItemsLoadout, EventStageDef, Unit } from '../game/types';
+import type { BattleItemsLoadout, EventStageDef, GameItemDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { IMG006 } from './ponos/cuts';
@@ -28,7 +28,14 @@ export function EventStagesScreen({
 }: Props) {
   const evReq = useJson<EventStageDef[]>('/data/stages_events.json');
   const unitsReq = useJson<Unit[]>('/data/units.json');
-  const [catTab, setCatTab] = useState<'crazed' | 'manic' | 'xp'>('crazed');
+  const itemsReq = useJson<GameItemDef[]>('/data/items.json');
+  const [catTab, setCatTab] = useState<'crazed' | 'manic' | 'xp' | 'behemoth'>('crazed');
+
+  const itemById = useMemo(() => {
+    const m = new Map<number, GameItemDef>();
+    for (const it of itemsReq.data ?? []) m.set(it.id, it);
+    return m;
+  }, [itemsReq.data]);
 
   const unitByAsset = useMemo(() => {
     const m = new Map<number, Unit>();
@@ -61,7 +68,10 @@ export function EventStagesScreen({
             💀 大狂亂降臨 (9)
           </button>
           <button type="button" className={catTab === 'xp' ? 'active' : ''} onClick={() => setCatTab('xp')}>
-            ✨ 經驗值關卡 (4)
+            ✨ 經驗值 (4)
+          </button>
+          <button type="button" className={catTab === 'behemoth' ? 'active' : ''} onClick={() => setCatTab('behemoth')}>
+            💎 獸石狩獵 (10)
           </button>
         </div>
 
@@ -115,7 +125,7 @@ export function EventStagesScreen({
             ? '通關狂亂降臨即可 100% 獲得對應狂亂貓咪！'
             : catTab === 'manic'
               ? '通關大狂亂降臨即可 100% 解鎖對應狂亂貓咪的三階大狂亂形態！'
-              : '專為刷 XP 設計的高額經驗值關卡，搭配「洞悉先機」可再享 1.5 倍 XP！'}
+              : catTab === 'behemoth' ? '超獸狩獵關卡：通關必掉對應區域獸石，高機率（或帶寶物雷達 100%）追加獸結晶與彩虹獸石！' : '專為刷 XP 設計的高額經驗值關卡，搭配「洞悉先機」可再享 1.5 倍 XP！'}
         </div>
 
         <div className="bc-ev-grid">
@@ -149,6 +159,8 @@ export function EventStagesScreen({
                 <div className="bc-ev-head">
                   {rewardForm?.icon || rewardUnit?.icon ? (
                     <img src={(rewardForm?.icon || rewardUnit?.icon)!} alt="" className="bc-ev-icon" />
+                  ) : st.dropItemPool?.[0] && itemById.get(st.dropItemPool[0])?.icon ? (
+                    <img src={itemById.get(st.dropItemPool[0])!.icon!} alt="" className="bc-ev-icon" />
                   ) : (
                     <span className="bc-ev-xp-badge">XP</span>
                   )}
@@ -163,6 +175,10 @@ export function EventStagesScreen({
                         <span className={alreadyUnlocked ? 'ok' : 'gold'}>
                           {alreadyUnlocked ? '✔ 已取得：' : '🎁 通關解鎖：'}
                           {rewardForm.name}
+                        </span>
+                      ) : st.dropItemPool && st.dropItemPool.length > 0 ? (
+                        <span className="gold">
+                          💎 掉落：{st.dropItemPool.slice(0, 3).map((id) => itemById.get(id)?.name ?? `#${id}`).join(' / ')}
                         </span>
                       ) : (
                         <span className="gold">✨ 基礎通關獎勵 +{st.bonusXp.toLocaleString()} XP</span>
