@@ -23,6 +23,9 @@ export interface SaveData {
   evolvedUltraForms: Record<number, boolean>; // assetId -> true once Lv.60 Ultra Form unlocked
   catTalents: Record<number, Record<number, number>>; // assetId -> { slotIndex -> level }
   lineup: (number | null)[];
+  activeLineupSlot: number;
+  lineupSlots: (number | null)[][];
+  lineupNames: string[];
   tech: TechLevels;
   clearedStages: Record<string, number>;
   treasures: Record<string, TreasureGrade>;
@@ -34,6 +37,10 @@ export interface SaveData {
   equippedCannon: number;
   cannonLevels: Record<number, number>;
   gamatoto: GamatotoState;
+  claimedMissions: string[];
+  shrineXp: number;
+  shrineOfferings: number;
+  shrineGoldPity: number;
 }
 
 export const SAVE_STORAGE_KEY = 'nyanko_web_tw_1570_save_v1';
@@ -128,7 +135,7 @@ export function createDefaultSave(): SaveData {
     catForms[id] = 0;
   }
   return {
-    version: 6,
+    version: 7,
     xp: 5000,
     np: 50,
     catfood: 1500,
@@ -176,6 +183,12 @@ export function createDefaultSave(): SaveData {
     evolvedUltraForms: {},
     catTalents: {},
     lineup: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    activeLineupSlot: 0,
+    lineupSlots: [
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      ...Array.from({ length: 9 }, () => Array(10).fill(null) as (number | null)[]),
+    ],
+    lineupNames: ['主力編隊', '4★傳奇隊', '宇宙星際隊', '鋼鐵爆擊隊', '魔界破盾隊', '編隊 6', '編隊 7', '編隊 8', '編隊 9', '編隊 10'],
     tech: {
       efficiency: 1,
       wallet: 1,
@@ -203,6 +216,10 @@ export function createDefaultSave(): SaveData {
       startedAt: null,
       endsAt: null,
     },
+    claimedMissions: [],
+    shrineXp: 0,
+    shrineOfferings: 0,
+    shrineGoldPity: 0,
   };
 }
 
@@ -214,7 +231,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 6,
+    version: 7,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -244,6 +261,22 @@ export function normalizeSave(raw: unknown): SaveData {
     evolvedUltraForms: r.evolvedUltraForms && typeof r.evolvedUltraForms === 'object' ? { ...r.evolvedUltraForms } : {},
     catTalents: r.catTalents && typeof r.catTalents === 'object' ? { ...r.catTalents } : {},
     lineup: lineup.map((v) => (typeof v === 'number' ? v : null)),
+    activeLineupSlot:
+      typeof r.activeLineupSlot === 'number' && r.activeLineupSlot >= 0 && r.activeLineupSlot < 10
+        ? Math.floor(r.activeLineupSlot)
+        : 0,
+    lineupSlots:
+      Array.isArray(r.lineupSlots) && r.lineupSlots.length === 10
+        ? r.lineupSlots.map((slot) => {
+            const arr = Array.isArray(slot) ? slot.slice(0, 10).map((v) => (typeof v === 'number' ? v : null)) : [];
+            while (arr.length < 10) arr.push(null);
+            return arr;
+          })
+        : [lineup.map((v) => (typeof v === 'number' ? v : null)), ...def.lineupSlots.slice(1)],
+    lineupNames:
+      Array.isArray(r.lineupNames) && r.lineupNames.length === 10
+        ? r.lineupNames.map((n, i) => (typeof n === 'string' && n.trim() ? n.trim() : def.lineupNames[i]))
+        : def.lineupNames,
     tech: r.tech && typeof r.tech === 'object' ? { ...def.tech, ...r.tech } : def.tech,
     clearedStages: r.clearedStages && typeof r.clearedStages === 'object' ? { ...r.clearedStages } : {},
     treasures: r.treasures && typeof r.treasures === 'object' ? { ...r.treasures } : {},
@@ -283,6 +316,18 @@ export function normalizeSave(raw: unknown): SaveData {
             endsAt: typeof r.gamatoto.endsAt === 'number' ? r.gamatoto.endsAt : null,
           }
         : def.gamatoto,
+    claimedMissions: Array.isArray(r.claimedMissions)
+      ? [...new Set(r.claimedMissions.filter((s): s is string => typeof s === 'string'))]
+      : [],
+    shrineXp: typeof r.shrineXp === 'number' && Number.isFinite(r.shrineXp) ? Math.max(0, Math.floor(r.shrineXp)) : 0,
+    shrineOfferings:
+      typeof r.shrineOfferings === 'number' && Number.isFinite(r.shrineOfferings)
+        ? Math.max(0, Math.floor(r.shrineOfferings))
+        : 0,
+    shrineGoldPity:
+      typeof r.shrineGoldPity === 'number' && Number.isFinite(r.shrineGoldPity)
+        ? Math.max(0, Math.min(30, Math.floor(r.shrineGoldPity)))
+        : 0,
   };
 }
 
@@ -1516,6 +1561,226 @@ export function applyTowerVictoryToSave(
       catForms,
       evolvedTrueForms,
       clearedStages: { ...save.clearedStages, [fl.code]: prevClears + 1 },
+    },
+  };
+}
+
+// ==================== R13: 10 Lineup Slots, Catnip Missions & Cat Shrine ====================
+
+export function updateActiveLineupInSave(save: SaveData, nextLineup: (number | null)[]): SaveData {
+  const padded = nextLineup.slice(0, 10);
+  while (padded.length < 10) padded.push(null);
+  const nextSlots = save.lineupSlots.map((slot, idx) => (idx === save.activeLineupSlot ? padded : slot));
+  return { ...save, lineup: padded, lineupSlots: nextSlots };
+}
+
+export function switchLineupSlotInSave(save: SaveData, slotIdx: number): SaveData {
+  if (slotIdx < 0 || slotIdx >= 10 || slotIdx === save.activeLineupSlot) return save;
+  const savedSlots = save.lineupSlots.map((slot, idx) => (idx === save.activeLineupSlot ? [...save.lineup] : slot));
+  const target = [...(savedSlots[slotIdx] ?? Array(10).fill(null))];
+  return { ...save, activeLineupSlot: slotIdx, lineup: target, lineupSlots: savedSlots };
+}
+
+export function renameLineupSlotInSave(save: SaveData, slotIdx: number, name: string): SaveData {
+  if (slotIdx < 0 || slotIdx >= 10) return save;
+  const clean = name.trim().slice(0, 14) || `編隊 ${slotIdx + 1}`;
+  const nextNames = save.lineupNames.map((n, i) => (i === slotIdx ? clean : n));
+  return { ...save, lineupNames: nextNames };
+}
+
+export function copyLineupSlotInSave(save: SaveData, fromIdx: number, toIdx: number): SaveData {
+  if (fromIdx < 0 || fromIdx >= 10 || toIdx < 0 || toIdx >= 10 || fromIdx === toIdx) return save;
+  const src = fromIdx === save.activeLineupSlot ? [...save.lineup] : [...save.lineupSlots[fromIdx]];
+  const nextSlots = save.lineupSlots.map((slot, idx) => (idx === toIdx ? src : slot));
+  return {
+    ...save,
+    lineupSlots: nextSlots,
+    lineup: toIdx === save.activeLineupSlot ? src : save.lineup,
+  };
+}
+
+export function claimMissionRewardInSave(
+  save: SaveData,
+  missionId: string,
+  isDone: boolean,
+  reward: {
+    catfood?: number;
+    xp?: number;
+    np?: number;
+    rareTickets?: number;
+    leadership?: number;
+    itemId?: number;
+    itemCount?: number;
+  },
+): { next: SaveData; ok: boolean; error?: string } {
+  if (save.claimedMissions.includes(missionId)) {
+    return { next: save, ok: false, error: '已領取此任務獎勵' };
+  }
+  if (!save.sandboxMode && !isDone) {
+    return { next: save, ok: false, error: '尚未達成任務條件' };
+  }
+  const nextItems = { ...save.items };
+  if (typeof reward.itemId === 'number' && reward.itemCount) {
+    nextItems[reward.itemId] = (nextItems[reward.itemId] ?? 0) + reward.itemCount;
+  }
+  return {
+    ok: true,
+    next: {
+      ...save,
+      xp: save.xp + (reward.xp ?? 0),
+      np: save.np + (reward.np ?? 0),
+      catfood: save.catfood + (reward.catfood ?? 0),
+      rareTickets: save.rareTickets + (reward.rareTickets ?? 0),
+      leadership: save.leadership + (reward.leadership ?? 0),
+      items: nextItems,
+      claimedMissions: [...save.claimedMissions, missionId],
+    },
+  };
+}
+
+export type ShrineTier = '100k' | '1m' | '3m' | '5m';
+
+export interface ShrineOfferingResult {
+  fortune: string;
+  rewardLabel: string;
+  itemId?: number;
+  itemCount?: number;
+  rareTickets?: number;
+  catfood?: number;
+  goldPityTriggered: boolean;
+  shrineLevel: number;
+}
+
+export const SHRINE_TIER_COST: Record<ShrineTier, number> = {
+  '100k': 100_000,
+  '1m': 1_000_000,
+  '3m': 3_000_000,
+  '5m': 5_000_000,
+};
+
+export function getShrineLevel(shrineXp: number): number {
+  return Math.min(60, 1 + Math.floor(shrineXp / 5_000_000));
+}
+
+export function offerToShrineInSave(
+  save: SaveData,
+  tier: ShrineTier,
+  rng: () => number = Math.random,
+): { next: SaveData; ok: boolean; error?: string; result?: ShrineOfferingResult } {
+  const cost = SHRINE_TIER_COST[tier];
+  if (!save.sandboxMode && save.xp < cost) {
+    return { next: save, ok: false, error: `XP 不足（需要 ${cost.toLocaleString()} XP）` };
+  }
+
+  const nextShrineXp = save.shrineXp + cost;
+  const nextOfferings = save.shrineOfferings + 1;
+  const shrineLevel = getShrineLevel(nextShrineXp);
+  const countsForPity = tier !== '100k';
+  const rawPity = countsForPity ? save.shrineGoldPity + 1 : save.shrineGoldPity;
+  const goldPityTriggered = countsForPity && rawPity >= 30;
+  const nextPity = goldPityTriggered ? 0 : rawPity;
+
+  const fortunes = ['大吉・貓神保佑喵！', '中吉・好運即將來臨！', '小吉・穩紮穩打最可靠！', '超貓吉・神跡降臨！'];
+  const fortune = goldPityTriggered ? fortunes[3] : fortunes[Math.floor(rng() * 3) % 3];
+
+  const nextItems = { ...save.items };
+  let rareTickets = save.rareTickets;
+  let catfood = save.catfood;
+  let itemId: number | undefined;
+  let itemCount: number | undefined;
+  let rareTicketsGain: number | undefined;
+  let catfoodGain: number | undefined;
+  let rewardLabel = '';
+
+  const roll = rng();
+  if (goldPityTriggered) {
+    itemId = 44; // 黃金貓薄荷 (pity guarantee!)
+    itemCount = 1;
+    nextItems[44] = (nextItems[44] ?? 0) + 1;
+    rewardLabel = '保底顯靈！黃金貓薄荷 ×1';
+  } else if (tier === '100k') {
+    const bi = Math.floor(roll * 6) % 6;
+    itemId = bi;
+    itemCount = 2;
+    nextItems[bi] = (nextItems[bi] ?? 0) + 2;
+    rewardLabel = `戰鬥道具 #${bi} ×2`;
+  } else if (tier === '1m') {
+    if (roll < 0.08) {
+      itemId = 44;
+      itemCount = 1;
+      nextItems[44] = (nextItems[44] ?? 0) + 1;
+      rewardLabel = '奇蹟！黃金貓薄荷 ×1';
+    } else if (roll < 0.3) {
+      rareTickets += 1;
+      rareTicketsGain = 1;
+      rewardLabel = '稀有轉蛋券 ×1';
+    } else {
+      const eye = 50 + (Math.floor(rng() * 4) % 4);
+      itemId = eye;
+      itemCount = 2;
+      nextItems[eye] = (nextItems[eye] ?? 0) + 2;
+      rewardLabel = '貓眼石 ×2';
+    }
+  } else if (tier === '3m') {
+    if (roll < 0.25) {
+      itemId = 58;
+      itemCount = 1;
+      nextItems[58] = (nextItems[58] ?? 0) + 1;
+      rewardLabel = '暗黑貓眼石 ×1';
+    } else if (roll < 0.65) {
+      rareTickets += 1;
+      rareTicketsGain = 1;
+      rewardLabel = '稀有轉蛋券 ×1';
+    } else {
+      const eye = 50 + (Math.floor(rng() * 5) % 5);
+      itemId = eye;
+      itemCount = 3;
+      nextItems[eye] = (nextItems[eye] ?? 0) + 3;
+      rewardLabel = '貓眼石 ×3';
+    }
+  } else {
+    // 5m tier: Gold Catfruit / Gold Seed / Dark Catseye
+    if (roll < 0.3) {
+      itemId = 44;
+      itemCount = 1;
+      nextItems[44] = (nextItems[44] ?? 0) + 1;
+      rewardLabel = '黃金貓薄荷 ×1';
+    } else if (roll < 0.7) {
+      itemId = 164;
+      itemCount = 1;
+      nextItems[164] = (nextItems[164] ?? 0) + 1;
+      rewardLabel = '黃金貓薄荷種子 ×1';
+    } else {
+      itemId = 58;
+      itemCount = 2;
+      nextItems[58] = (nextItems[58] ?? 0) + 2;
+      catfood += 30;
+      catfoodGain = 30;
+      rewardLabel = '暗黑貓眼石 ×2 + 貓罐頭 +30';
+    }
+  }
+
+  return {
+    ok: true,
+    result: {
+      fortune,
+      rewardLabel,
+      itemId,
+      itemCount,
+      rareTickets: rareTicketsGain,
+      catfood: catfoodGain,
+      goldPityTriggered,
+      shrineLevel,
+    },
+    next: {
+      ...save,
+      xp: save.sandboxMode ? save.xp : save.xp - cost,
+      catfood,
+      rareTickets,
+      items: nextItems,
+      shrineXp: nextShrineXp,
+      shrineOfferings: nextOfferings,
+      shrineGoldPity: nextPity,
     },
   };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getClaimableMissionCount } from '../game/missions';
 import { computeUserRank, getMaxEnergy, getTreasureSummary, isStageUnlocked, type SaveData } from '../game/saveStore';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -17,6 +18,7 @@ interface Props {
   onOpenEvents: () => void;
   onOpenAku: () => void;
   onOpenTower: () => void;
+  onOpenMissions: () => void;
   onOpenUserRank: () => void;
   onOpenOtoto: () => void;
   onOpenGamatoto: () => void;
@@ -49,6 +51,7 @@ export function BaseMenuScreen({
   onOpenEvents,
   onOpenAku,
   onOpenTower,
+  onOpenMissions,
   onOpenUserRank,
   onOpenOtoto,
   onOpenGamatoto,
@@ -73,6 +76,7 @@ export function BaseMenuScreen({
   const clearedCount = Object.keys(save.clearedStages).length;
   const userRank = computeUserRank(save);
   const maxEnergy = getMaxEnergy(save);
+  const claimableMissions = getClaimableMissionCount(save);
 
   return (
     <div className="bc-base-root">
@@ -171,6 +175,9 @@ export function BaseMenuScreen({
             </button>
             <button type="button" className="bc-mini-dev tower" onClick={onOpenTower}>
               🗼 貓咪塔
+            </button>
+            <button type="button" className="bc-mini-dev shrine" onClick={onOpenMissions}>
+              ⛩️ 任務/神社{claimableMissions > 0 ? ` (${claimableMissions})` : ''}
             </button>
             <button type="button" className="bc-mini-dev cf" onClick={onOpenCatfruit}>
               🌿 貓薄荷

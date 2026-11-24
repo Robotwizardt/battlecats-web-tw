@@ -22,6 +22,7 @@ import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
 import { OtotoScreen } from './ui/OtotoScreen';
 import { AkuRealmsScreen } from './ui/AkuRealmsScreen';
+import { MissionsShrineScreen } from './ui/MissionsShrineScreen';
 import { TowerScreen } from './ui/TowerScreen';
 import { EventStagesScreen } from './ui/EventStagesScreen';
 import { GamatotoScreen } from './ui/GamatotoScreen';
@@ -39,6 +40,7 @@ type Screen =
   | 'events'
   | 'aku'
   | 'tower'
+  | 'missions'
   | 'userrank'
   | 'ototo'
   | 'gamatoto'
@@ -62,6 +64,7 @@ function readInitialScreen(): Screen {
     h === 'events' ||
     h === 'aku' ||
     h === 'tower' ||
+    h === 'missions' ||
     h === 'userrank' ||
     h === 'ototo' ||
     h === 'gamatoto' ||
@@ -214,6 +217,7 @@ export default function App() {
           onOpenEvents={() => go('events', UI_SFX.confirm)}
           onOpenAku={() => go('aku', UI_SFX.confirm)}
           onOpenTower={() => go('tower', UI_SFX.confirm)}
+          onOpenMissions={() => go('missions', UI_SFX.confirm)}
           onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
           onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
           onOpenGamatoto={() => go('gamatoto', UI_SFX.confirm)}
@@ -365,6 +369,18 @@ export default function App() {
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
           battleError={battleError}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'missions') {
+    return (
+      <Stage>
+        <MissionsShrineScreen
+          save={save}
+          onUpdateSave={updateSave}
           onBack={() => go('base', UI_SFX.cancel)}
         />
       </Stage>

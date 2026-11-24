@@ -4291,3 +4291,91 @@ button {
   font-weight: 700;
 }
 .bc-tower-reward img { width: 20px; height: 20px; object-fit: contain; }
+
+/* ==================== R13: Missions, Cat Shrine & 10 Lineup Slots ==================== */
+.bc-mini-dev.shrine { background: linear-gradient(180deg, #dc2626, #991b1b); color: #fef08a; border-color: #fca5a5; }
+.bc-mission-rew { color: #fde047 !important; font-weight: 700; }
+
+.bc-lineup-presets-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 18px;
+  background: rgba(15, 23, 42, 0.78);
+  border-bottom: 1px solid rgba(250, 204, 21, 0.28);
+}
+.bc-lineup-preset-tabs {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  flex: 1;
+  padding-bottom: 2px;
+}
+.bc-preset-btn {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.85);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bc-preset-btn.active {
+  border-color: #facc15;
+  background: linear-gradient(180deg, #ca8a04, #854d0e);
+  color: #fef9c3;
+}
+.bc-lineup-preset-tools { display: flex; gap: 6px; flex-shrink: 0; }
+
+.bc-shrine-box {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 24px 30px;
+}
+.bc-shrine-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(153, 27, 27, 0.72), rgba(15, 23, 42, 0.92));
+  border: 2px solid #f87171;
+}
+.bc-shrine-header h2 { margin: 0; font-size: 20px; color: #fef08a; }
+.bc-shrine-meta { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #f8fafc; font-weight: 700; }
+.bc-shrine-result {
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 2px solid #facc15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bc-shrine-result.pity { background: linear-gradient(90deg, rgba(202, 138, 4, 0.35), rgba(15, 23, 42, 0.95)); }
+.bc-shrine-fortune { font-size: 16px; font-weight: 900; color: #fde047; }
+.bc-shrine-drop { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: #fff; }
+.bc-shrine-drop img { width: 32px; height: 32px; object-fit: contain; }
+.bc-shrine-tiers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.bc-shrine-tier-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid rgba(248, 113, 113, 0.45);
+}
+.bc-shrine-tier-card b { font-size: 16px; color: #fef08a; }
+.bc-shrine-tier-card p { margin: 0; font-size: 12px; color: #cbd5e1; flex: 1; }

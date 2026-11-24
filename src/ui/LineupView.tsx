@@ -3,7 +3,11 @@ import { aggregateBonuses, matchActiveCombos } from '../game/combos';
 import {
   getEffectiveCatLevel,
   getTreasureSummary,
+  copyLineupSlotInSave,
   getUnlockedMaxForm,
+  renameLineupSlotInSave,
+  switchLineupSlotInSave,
+  updateActiveLineupInSave,
   type SaveData,
 } from '../game/saveStore';
 import type { CatCombo, Unit } from '../game/types';
@@ -82,7 +86,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
       } else {
         nextLineup[selectedSlot] = assetId;
       }
-      return { ...prev, lineup: nextLineup };
+      return updateActiveLineupInSave(prev, nextLineup);
     });
   };
 
@@ -90,7 +94,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
     updateSave((prev) => {
       const nextLineup = [...prev.lineup];
       nextLineup[slotIdx] = null;
-      return { ...prev, lineup: nextLineup };
+      return updateActiveLineupInSave(prev, nextLineup);
     });
   };
 
@@ -145,6 +149,48 @@ export function LineupView({ save, updateSave, onBack }: Props) {
 
         <div className="bc-top-badge">
           聯組 ×{activeCombos.length} · 寶物 {treas.pct}%
+        </div>
+      </div>
+
+      <div className="bc-lineup-presets-bar">
+        <div className="bc-lineup-preset-tabs">
+          {save.lineupSlots.map((_, idx) => (
+            <button
+              key={idx}
+              type="button"
+              className={`bc-preset-btn ${save.activeLineupSlot === idx ? 'active' : ''}`}
+              onClick={() => updateSave((prev) => switchLineupSlotInSave(prev, idx))}
+              title={save.lineupNames[idx]}
+            >
+              {idx + 1}. {save.lineupNames[idx]}
+            </button>
+          ))}
+        </div>
+        <div className="bc-lineup-preset-tools">
+          <button
+            type="button"
+            className="bc-mini-dev"
+            onClick={() => {
+              const cur = save.lineupNames[save.activeLineupSlot] ?? '';
+              const next = window.prompt('輸入此編隊名稱：', cur);
+              if (next !== null) {
+                updateSave((prev) => renameLineupSlotInSave(prev, prev.activeLineupSlot, next));
+              }
+            }}
+          >
+            ✎ 改名
+          </button>
+          <button
+            type="button"
+            className="bc-mini-dev"
+            onClick={() => {
+              const nextIdx = (save.activeLineupSlot + 1) % 10;
+              updateSave((prev) => copyLineupSlotInSave(prev, prev.activeLineupSlot, nextIdx));
+            }}
+            title="將目前編隊複製到下一個槽位"
+          >
+            📋 複製到槽 {((save.activeLineupSlot + 1) % 10) + 1}
+          </button>
         </div>
       </div>
 
