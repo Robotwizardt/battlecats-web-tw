@@ -543,6 +543,102 @@ def build_enemies(raw: Path) -> list[dict]:
 
 
 
+
+def build_gacha_pools(raw: Path, units: list[dict]) -> list[dict]:
+    data_dir = raw / "DataLocal"
+    # Filter to units that have valid icons (playable real cats, excluding dummy/collab placeholders)
+    unit_by_asset = {u["assetId"]: u for u in units if u.get("icon")}
+
+    # Normal capsule pool from GatyaDataSetN1.csv row 0
+    n_ids: list[int] = []
+    n_path = data_dir / "GatyaDataSetN1.csv"
+    if n_path.exists():
+        rows = read_csv_rows(n_path)
+        if rows:
+            for c in rows[0]:
+                v = cell_int(c)
+                if v is not None and v >= 0 and v in unit_by_asset:
+                    n_ids.append(v)
+    if not n_ids:
+        n_ids = [i for i in range(9) if i in unit_by_asset]
+
+    # Collect Rare / Super Rare / Uber Rare / Legend Rare pools from GatyaDataSetR1.csv + unit rarities
+    r_seen: set[int] = set()
+    r_path = data_dir / "GatyaDataSetR1.csv"
+    if r_path.exists():
+        for row in read_csv_rows(r_path):
+            for c in row:
+                v = cell_int(c)
+                if v is not None and v >= 0 and v in unit_by_asset:
+                    r_seen.add(v)
+
+    rare_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "rare")
+    super_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "super_rare")
+    uber_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "uber_rare")
+    legend_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "legend_rare")
+
+    return [
+        {
+            "id": "normal",
+            "name": "貓咪轉蛋",
+            "subtitle": "基本貓咪 +1 強化（銀券）",
+            "currency": "normalTicket",
+            "singleCost": 1,
+            "multiCost": 10,
+            "multiCount": 10,
+            "rates": {"normal": 100.0},
+            "pools": {"normal": n_ids},
+        },
+        {
+            "id": "rare",
+            "name": "稀有轉蛋",
+            "subtitle": "稀有 / 激稀有 / 超激稀有（11連必中超激）",
+            "currency": "catfood",
+            "ticketType": "rareTicket",
+            "singleCost": 150,
+            "multiCost": 1500,
+            "multiCount": 11,
+            "guaranteedUber": True,
+            "rates": {"rare": 69.7, "super_rare": 25.0, "uber_rare": 5.0, "legend_rare": 0.3},
+            "pools": {
+                "rare": rare_ids,
+                "super_rare": super_ids,
+                "uber_rare": uber_ids[:60],
+                "legend_rare": legend_ids,
+            },
+        },
+        {
+            "id": "uberfest",
+            "name": "超級貓咪祭",
+            "subtitle": "全系列超激稀有大集合 · 超激機率 9%！",
+            "currency": "catfood",
+            "ticketType": "rareTicket",
+            "singleCost": 150,
+            "multiCost": 1500,
+            "multiCount": 11,
+            "guaranteedUber": False,
+            "rates": {"rare": 65.0, "super_rare": 26.0, "uber_rare": 9.0},
+            "pools": {
+                "rare": rare_ids,
+                "super_rare": super_ids,
+                "uber_rare": uber_ids,
+            },
+        },
+        {
+            "id": "platinum",
+            "name": "白金轉蛋",
+            "subtitle": "100% 必出超激稀有！（測試專屬 300 罐頭）",
+            "currency": "catfood",
+            "singleCost": 300,
+            "multiCost": 3000,
+            "multiCount": 10,
+            "guaranteedUber": True,
+            "rates": {"uber_rare": 100.0},
+            "pools": {"uber_rare": uber_ids},
+        },
+    ]
+
+
 def build_combos(raw: Path) -> list[dict]:
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
@@ -1107,10 +1203,16 @@ def export_anim_bundles(
         )
 
     # 3. Battle FX animations: battle_soul_000 (death soul) & nyankoCastle_001_00_00 (cannon fire)
-    for fx_key, fx_stem in (("fx_soul", "battle_soul_000"), ("fx_cannon_castle", "nyankoCastle_001_00_00")):
-        cut_path = resolve_first(anim_dirs, [f"{fx_stem}.imgcut"])
-        model_path = resolve_first(anim_dirs, [f"{fx_stem}.mamodel"])
-        ma_path = resolve_first(anim_dirs, [f"{fx_stem}.maanim"])
+    fx_specs = [
+        ("fx_soul", "battle_soul_000", "battle_soul_000", "battle_soul_000"),
+        ("fx_cannon_castle", "nyankoCastle_001_00_00", "nyankoCastle_001_00_00", "nyankoCastle_001_00_00"),
+        ("fx_gatya_normal", "gatya_000", "gatya_000_spin_01ren", "gatya_000_spin_01ren"),
+        ("fx_gatya_rare", "gatya_001", "gatya_001_spin_01ren", "gatya_001_spin_01ren"),
+    ]
+    for fx_key, cut_stem, model_stem, anim_stem in fx_specs:
+        cut_path = resolve_first(anim_dirs, [f"{cut_stem}.imgcut"])
+        model_path = resolve_first(anim_dirs, [f"{model_stem}.mamodel"])
+        ma_path = resolve_first(anim_dirs, [f"{anim_stem}.maanim"])
         if not cut_path or not model_path or not ma_path:
             continue
         parsed_cut = parse_imgcut(cut_path, keep_all=True)
@@ -1119,7 +1221,7 @@ def export_anim_bundles(
         if not parsed_cut or not model or not parsed_anim:
             continue
         img_name, raw_cuts = parsed_cut
-        img_path = resolve_first(num_dirs, [img_name, f"{fx_stem}.png"])
+        img_path = resolve_first(num_dirs, [img_name, f"{cut_stem}.png"])
         if not img_path:
             continue
         dest_png = out_dir / img_path.name
@@ -1245,6 +1347,7 @@ def main() -> None:
     all_eoc_stages = [st for ch in eoc_chapters for st in ch["stages"]]
     bgs = build_bgs(raw)
     combos_data = build_combos(raw)
+    gacha_pools = build_gacha_pools(raw, units)
     atlases = build_atlases(raw, assets)
     anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages)
     core_audio = export_core_audio(raw, assets)
@@ -1286,6 +1389,7 @@ def main() -> None:
     dump("stages_eoc.json", eoc_chapters)
     dump("bgs.json", bgs)
     dump("combos.json", combos_data)
+    dump("gacha.json", gacha_pools)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

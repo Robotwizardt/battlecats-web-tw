@@ -1,0 +1,118 @@
+import type { SaveData } from './saveStore';
+import type { GachaPoolDef, Unit } from './types';
+
+export interface GachaPullItem {
+  assetId: number;
+  unitId: number;
+  name: string;
+  rarity: string;
+  rarityLabel: string;
+  icon: string | null;
+  isNew: boolean;
+  newPlusLevel: number;
+}
+
+export interface GachaRollResult {
+  ok: boolean;
+  error?: string;
+  items: GachaPullItem[];
+  nextSave: SaveData;
+}
+
+function pickRarity(rates: Record<string, number>, r: number): string {
+  const entries = Object.entries(rates);
+  let acc = 0;
+  const pct = r * 100;
+  for (const [rarity, weight] of entries) {
+    acc += weight;
+    if (pct < acc) return rarity;
+  }
+  return entries[entries.length - 1]?.[0] ?? 'rare';
+}
+
+export function executeGachaRoll(
+  save: SaveData,
+  pool: GachaPoolDef,
+  unitByAsset: Map<number, Unit>,
+  mode: 'single' | 'multi',
+  useTicket: boolean,
+  rng: () => number = Math.random,
+): GachaRollResult {
+  const count = mode === 'multi' ? pool.multiCount : 1;
+  let nextCatfood = save.catfood;
+  let nextNormalTickets = save.normalTickets;
+  let nextRareTickets = save.rareTickets;
+
+  if (!save.sandboxMode) {
+    if (pool.currency === 'normalTicket') {
+      const need = mode === 'multi' ? pool.multiCost : pool.singleCost;
+      if (nextNormalTickets < need) {
+        return { ok: false, error: '貓咪轉蛋券不足', items: [], nextSave: save };
+      }
+      nextNormalTickets -= need;
+    } else if (useTicket && mode === 'single' && pool.ticketType === 'rareTicket') {
+      if (nextRareTickets < 1) {
+        return { ok: false, error: '稀有轉蛋券不足', items: [], nextSave: save };
+      }
+      nextRareTickets -= 1;
+    } else {
+      const need = mode === 'multi' ? pool.multiCost : pool.singleCost;
+      if (nextCatfood < need) {
+        return { ok: false, error: '貓罐頭不足', items: [], nextSave: save };
+      }
+      nextCatfood -= need;
+    }
+  }
+
+  const unlockedSet = new Set(save.unlockedAssetIds);
+  const nextLevels = { ...save.catLevels };
+  const nextPlus = { ...save.catPlusLevels };
+  const nextForms = { ...save.catForms };
+  const items: GachaPullItem[] = [];
+
+  for (let i = 0; i < count; i++) {
+    let rarity = pickRarity(pool.rates, rng());
+    if (mode === 'multi' && pool.guaranteedUber && i === count - 1 && (pool.pools.uber_rare?.length ?? 0) > 0) {
+      rarity = 'uber_rare';
+    }
+    const candidates = pool.pools[rarity] ?? Object.values(pool.pools).find((a) => a.length > 0) ?? [0];
+    const assetId = candidates[Math.floor(rng() * candidates.length) % candidates.length];
+    const unit = unitByAsset.get(assetId);
+    const isNew = !unlockedSet.has(assetId);
+
+    if (isNew) {
+      unlockedSet.add(assetId);
+      nextLevels[assetId] = 1;
+      nextPlus[assetId] = 0;
+      nextForms[assetId] = 0;
+    } else {
+      nextPlus[assetId] = (nextPlus[assetId] ?? 0) + 1;
+    }
+
+    items.push({
+      assetId,
+      unitId: unit?.id ?? assetId + 1,
+      name: unit?.name ?? `貓咪 #${assetId + 1}`,
+      rarity: unit?.rarity ?? rarity,
+      rarityLabel: unit?.rarityLabel ?? rarity,
+      icon: unit?.icon ?? null,
+      isNew,
+      newPlusLevel: nextPlus[assetId] ?? 0,
+    });
+  }
+
+  return {
+    ok: true,
+    items,
+    nextSave: {
+      ...save,
+      catfood: nextCatfood,
+      normalTickets: nextNormalTickets,
+      rareTickets: nextRareTickets,
+      unlockedAssetIds: [...unlockedSet].sort((a, b) => a - b),
+      catLevels: nextLevels,
+      catPlusLevels: nextPlus,
+      catForms: nextForms,
+    },
+  };
+}

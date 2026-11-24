@@ -2,19 +2,23 @@ import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
 import type { StageDef, Unit } from './types';
 
-export type TreasureGrade = 0 | 1 | 2 | 3; // 0=none, 1=inferior(铜), 2=normal(银), 3=superior(金)
+export type TreasureGrade = 0 | 1 | 2 | 3;
 
 export interface SaveData {
   version: number;
   xp: number;
+  catfood: number;
+  normalTickets: number;
+  rareTickets: number;
   sandboxMode: boolean;
   unlockedAssetIds: number[];
   catLevels: Record<number, number>; // assetId -> 1..30
+  catPlusLevels: Record<number, number>; // assetId -> +0..+90 from gacha duplicates
   catForms: Record<number, number>; // assetId -> 0..2
   lineup: (number | null)[]; // 10 slots of assetId or null
   tech: TechLevels;
-  clearedStages: Record<string, number>; // stage.code -> clear count
-  treasures: Record<string, TreasureGrade>; // stage.code -> 0..3
+  clearedStages: Record<string, number>;
+  treasures: Record<string, TreasureGrade>;
 }
 
 export const SAVE_STORAGE_KEY = 'nyanko_web_tw_1570_save_v1';
@@ -22,29 +26,35 @@ export const MAX_CAT_LEVEL = 30;
 export const MAX_TECH_LEVEL = 20;
 
 export const TECH_META: { key: keyof TechLevels; label: string; desc: string; baseCost: number }[] = [
-  { key: 'efficiency', label: '工作狂猫效率', desc: '每级 +8% 产钱速度', baseCost: 600 },
-  { key: 'wallet', label: '工作狂猫钱包', desc: '每级 +10% 钱包上限', baseCost: 600 },
-  { key: 'baseHp', label: '猫咪城堡体力', desc: '每级 +20% 基地 HP', baseCost: 700 },
-  { key: 'cannonPower', label: '猫咪炮攻击力', desc: '每级 +15% 炮击伤害', baseCost: 750 },
-  { key: 'cannonCharge', label: '猫咪炮充能', desc: '每级 +6% 充能速度', baseCost: 750 },
-  { key: 'accounting', label: '会计能力', desc: '每级 +5% 击杀赏金', baseCost: 650 },
-  { key: 'study', label: '学习力', desc: '每级 +5% 结算 XP', baseCost: 650 },
+  { key: 'efficiency', label: '工作狂貓效率', desc: '每級 +8% 產錢速度', baseCost: 600 },
+  { key: 'wallet', label: '工作狂貓錢包', desc: '每級 +10% 錢包上限', baseCost: 600 },
+  { key: 'baseHp', label: '貓咪城堡體力', desc: '每級 +20% 基地 HP', baseCost: 700 },
+  { key: 'cannonPower', label: '貓咪砲攻擊力', desc: '每級 +15% 砲擊傷害', baseCost: 750 },
+  { key: 'cannonCharge', label: '貓咪砲充能', desc: '每級 +6% 充能速度', baseCost: 750 },
+  { key: 'accounting', label: '會計能力', desc: '每級 +5% 擊殺賞金', baseCost: 650 },
+  { key: 'study', label: '學習力', desc: '每級 +5% 結算 XP', baseCost: 650 },
 ];
 
 export function createDefaultSave(): SaveData {
   const basicIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   const catLevels: Record<number, number> = {};
+  const catPlusLevels: Record<number, number> = {};
   const catForms: Record<number, number> = {};
   for (const id of basicIds) {
     catLevels[id] = id === 0 ? 3 : 1;
+    catPlusLevels[id] = 0;
     catForms[id] = 0;
   }
   return {
-    version: 1,
+    version: 2,
     xp: 5000,
+    catfood: 1500,
+    normalTickets: 5,
+    rareTickets: 3,
     sandboxMode: false,
     unlockedAssetIds: basicIds,
     catLevels,
+    catPlusLevels,
     catForms,
     lineup: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
     tech: {
@@ -69,13 +79,27 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 1,
+    version: 2,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
+    catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
+    normalTickets:
+      typeof r.normalTickets === 'number' && Number.isFinite(r.normalTickets)
+        ? Math.max(0, Math.floor(r.normalTickets))
+        : def.normalTickets,
+    rareTickets:
+      typeof r.rareTickets === 'number' && Number.isFinite(r.rareTickets)
+        ? Math.max(0, Math.floor(r.rareTickets))
+        : def.rareTickets,
     sandboxMode: Boolean(r.sandboxMode),
-    unlockedAssetIds: Array.isArray(r.unlockedAssetIds) && r.unlockedAssetIds.length > 0
-      ? [...new Set(r.unlockedAssetIds.filter((n) => typeof n === 'number'))]
-      : def.unlockedAssetIds,
+    unlockedAssetIds:
+      Array.isArray(r.unlockedAssetIds) && r.unlockedAssetIds.length > 0
+        ? [...new Set(r.unlockedAssetIds.filter((n) => typeof n === 'number'))]
+        : def.unlockedAssetIds,
     catLevels: r.catLevels && typeof r.catLevels === 'object' ? { ...def.catLevels, ...r.catLevels } : def.catLevels,
+    catPlusLevels:
+      r.catPlusLevels && typeof r.catPlusLevels === 'object'
+        ? { ...def.catPlusLevels, ...r.catPlusLevels }
+        : def.catPlusLevels,
     catForms: r.catForms && typeof r.catForms === 'object' ? { ...def.catForms, ...r.catForms } : def.catForms,
     lineup: lineup.map((v) => (typeof v === 'number' ? v : null)),
     tech: r.tech && typeof r.tech === 'object' ? { ...def.tech, ...r.tech } : def.tech,
@@ -104,11 +128,15 @@ export function persistSave(save: SaveData): void {
   }
 }
 
-export function getUnlockedMaxForm(level: number, totalForms: number, sandboxMode: boolean): number {
+export function getEffectiveCatLevel(save: SaveData, assetId: number): number {
+  return (save.catLevels[assetId] ?? 1) + (save.catPlusLevels[assetId] ?? 0);
+}
+
+export function getUnlockedMaxForm(effectiveLevel: number, totalForms: number, sandboxMode: boolean): number {
   const maxIdx = Math.max(0, totalForms - 1);
   if (sandboxMode) return maxIdx;
-  if (level >= 20) return Math.min(2, maxIdx);
-  if (level >= 10) return Math.min(1, maxIdx);
+  if (effectiveLevel >= 20) return Math.min(2, maxIdx);
+  if (effectiveLevel >= 10) return Math.min(1, maxIdx);
   return 0;
 }
 
@@ -118,7 +146,6 @@ export function getCatUpgradeCost(unit: Unit, currentLevel: number): number | nu
   if (costs && costs.length > 0) {
     const idx = Math.min(costs.length - 1, Math.max(0, currentLevel - 1));
     const base = Math.max(100, costs[idx] || 400);
-    // Levels above 10 scale smoothly beyond unitbuy's 10-entry table
     const extraScale = currentLevel > 10 ? 1 + (currentLevel - 10) * 0.25 : 1;
     return Math.round(base * extraScale);
   }
@@ -140,10 +167,10 @@ export function upgradeCatInSave(save: SaveData, unit: Unit): { next: SaveData; 
     return { next: save, ok: false };
   }
   const nextLv = curLv + 1;
-  const maxForm = getUnlockedMaxForm(nextLv, unit.forms.length, save.sandboxMode);
+  const effLv = nextLv + (save.catPlusLevels[aid] ?? 0);
+  const maxForm = getUnlockedMaxForm(effLv, unit.forms.length, save.sandboxMode);
   const curForm = save.catForms[aid] ?? 0;
-  // Auto-evolve on Lv10 (2nd form) and Lv20 (3rd form) milestone!
-  const nextForm = nextLv === 10 || nextLv === 20 ? Math.max(curForm, maxForm) : curForm;
+  const nextForm = effLv === 10 || effLv === 20 ? Math.max(curForm, maxForm) : curForm;
 
   return {
     ok: true,
@@ -190,7 +217,7 @@ export function getTreasureSummary(save: SaveData): {
     else if (grade === 1) bronzeCount++;
     totalPoints += grade;
   }
-  const maxPoints = 48 * 3 * 3; // 3 chapters * 48 stages * 3 points
+  const maxPoints = 48 * 3 * 3;
   return {
     totalPoints,
     maxPoints,
@@ -203,6 +230,8 @@ export function getTreasureSummary(save: SaveData): {
 
 export interface StageRewardResult {
   xpEarned: number;
+  catfoodEarned: number;
+  ticketEarned: boolean;
   firstClear: boolean;
   treasureDropped: TreasureGrade;
   treasureUpgraded: boolean;
@@ -219,14 +248,15 @@ export function applyStageVictoryToSave(
   const firstClear = prevClears === 0;
   const baseXp = Math.max(400, (stage.id + 1) * 320 * chapter + (stage.energy || 10) * 40);
   const xpEarned = Math.round(baseXp * (firstClear ? 1.5 : 1.0) * xpMult);
+  const catfoodEarned = firstClear ? 30 : 0;
+  const ticketEarned = firstClear && (stage.id === 47 || (stage.id + 1) % 8 === 0);
 
-  // Treasure roll (higher odds than raw RNG so local play feels rewarding: 65% drop -> bronze/silver/gold)
   const prevGrade: TreasureGrade = save.treasures[stage.code] ?? 0;
   let dropped: TreasureGrade = 0;
   const r = rollFn();
-  if (r < 0.25) dropped = 3; // 金 (最高级)
-  else if (r < 0.48) dropped = 2; // 银 (普通)
-  else if (r < 0.7) dropped = 1; // 铜 (粗制)
+  if (r < 0.25) dropped = 3;
+  else if (r < 0.48) dropped = 2;
+  else if (r < 0.7) dropped = 1;
 
   const newGrade = Math.max(prevGrade, dropped) as TreasureGrade;
   const treasureUpgraded = newGrade > prevGrade;
@@ -234,6 +264,8 @@ export function applyStageVictoryToSave(
   return {
     reward: {
       xpEarned,
+      catfoodEarned,
+      ticketEarned,
       firstClear,
       treasureDropped: dropped,
       treasureUpgraded,
@@ -241,6 +273,8 @@ export function applyStageVictoryToSave(
     next: {
       ...save,
       xp: save.xp + xpEarned,
+      catfood: save.catfood + catfoodEarned,
+      normalTickets: save.normalTickets + (ticketEarned ? 1 : 0),
       clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
       treasures: treasureUpgraded ? { ...save.treasures, [stage.code]: newGrade } : save.treasures,
     },
@@ -254,7 +288,6 @@ export function isStageUnlocked(save: SaveData, chapter: number, stageId: number
     const prevCode = `eoc${chapter}-${String(stageId - 1).padStart(2, '0')}`;
     return (save.clearedStages[prevCode] ?? 0) > 0;
   }
-  // Chapter 2 requires clearing Chapter 1 Moon; Chapter 3 requires clearing Chapter 2 Moon
   const prevMoonCode = chapter === 2 ? 'eoc1-47' : 'stage49';
   return (save.clearedStages[prevMoonCode] ?? 0) > 0;
 }

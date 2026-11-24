@@ -198,3 +198,17 @@ export interface CatCombo {
   levelLabel: string;
   value: number;
 }
+
+export interface GachaPoolDef {
+  id: 'normal' | 'rare' | 'uberfest' | 'platinum';
+  name: string;
+  subtitle: string;
+  currency: 'normalTicket' | 'catfood';
+  ticketType?: 'rareTicket';
+  singleCost: number;
+  multiCost: number;
+  multiCount: number;
+  guaranteedUber?: boolean;
+  rates: Record<string, number>;
+  pools: Record<string, number[]>;
+}

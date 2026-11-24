@@ -249,3 +249,37 @@ export const IMG006_EXT = {
   proceedBtnText: r(A6, 1, 51, 254, 55),
   arrowLeft: r(A6, 251, 158, 62, 97),
 };
+
+const A22 = { atlas: '/assets/ui/img022_tw.png', atlasW: 1024, atlasH: 971 };
+const A29 = { atlas: '/assets/ui/img029_tw.png', atlasW: 1053, atlasH: 492 };
+const A50 = { atlas: '/assets/ui/img050_01.png', atlasW: 898, atlasH: 192 };
+const A60T = { atlas: '/assets/ui/img060_03.png', atlasW: 585, atlasH: 129 };
+
+export const IMG022 = {
+  powerUpBtn: r(A22, 640, 190, 329, 85),
+  powerUpText: r(A22, 731, 343, 292, 62),
+  evolveBtn: r(A22, 639, 279, 91, 129),
+  evolveText: r(A22, 399, 279, 52, 95),
+};
+
+export const IMG029 = {
+  deploySlotsText: r(A29, 876, 294, 147, 36),
+};
+
+export const IMG050 = {
+  normalGacha: r(A50, 1, 1, 297, 46),
+  rareGacha: r(A50, 300, 1, 297, 46),
+  platinumGacha: r(A50, 599, 49, 297, 46),
+  legendGacha: r(A50, 1, 145, 297, 46),
+};
+
+export const IMG060_TRAITS: { key: string; label: string; cut: CutRect }[] = [
+  { key: '红', label: '紅', cut: r(A60T, 458, 2, 30, 30) },
+  { key: '浮', label: '浮', cut: r(A60T, 490, 2, 30, 30) },
+  { key: '黑', label: '黑', cut: r(A60T, 458, 34, 30, 30) },
+  { key: '钢', label: '鋼', cut: r(A60T, 490, 34, 30, 30) },
+  { key: '天', label: '天', cut: r(A60T, 458, 66, 30, 30) },
+  { key: '异星', label: '異星', cut: r(A60T, 490, 66, 30, 30) },
+  { key: '僵尸', label: '殭屍', cut: r(A60T, 458, 98, 30, 30) },
+  { key: '古代', label: '古代', cut: r(A60T, 490, 98, 30, 30) },
+];

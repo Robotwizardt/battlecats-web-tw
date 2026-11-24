@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getTreasureSummary, isStageUnlocked, type SaveData } from '../game/saveStore';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
-import { IMG006, IMG007, IMG010, IMG011 } from './ponos/cuts';
+import { IMG006, IMG007, IMG010, IMG011, IMG050 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -11,6 +11,7 @@ interface Props {
   onEnterMap: () => void;
   onOpenLineup: () => void;
   onOpenUpgrade: () => void;
+  onOpenGacha: () => void;
   onOpenDev: () => void;
   onBackTitle: () => void;
 }
@@ -32,6 +33,7 @@ export function BaseMenuScreen({
   onEnterMap,
   onOpenLineup,
   onOpenUpgrade,
+  onOpenGacha,
   onOpenDev,
   onBackTitle,
 }: Props) {
@@ -94,6 +96,11 @@ export function BaseMenuScreen({
             <span className="bc-img10-label">
               <SpriteCut cut={IMG010.powerUpText} scale={1.15} />
             </span>
+          </button>
+
+          <button type="button" className="bc-img10-btn gacha" onClick={onOpenGacha}>
+            <SpriteCut cut={IMG050.rareGacha} scale={1.18} />
+            <span className="bc-gacha-pill-mini">🥫 {save.catfood} · 🎟 {save.rareTickets}</span>
           </button>
 
           <div className="bc-base-chapter-row">

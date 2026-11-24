@@ -6,13 +6,14 @@ import { AtlasView } from './ui/AtlasView';
 import { BaseMenuScreen } from './ui/BaseMenuScreen';
 import { BattleView } from './ui/BattleView';
 import { DataView } from './ui/DataView';
+import { GachaScreen } from './ui/GachaScreen';
 import { LineupView } from './ui/LineupView';
 import { Stage } from './ui/Stage';
 import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
 import { WorldMapScreen } from './ui/WorldMapScreen';
 
-type Screen = 'title' | 'base' | 'map' | 'battle' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim';
+type Screen = 'title' | 'base' | 'map' | 'battle' | 'gacha' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim';
 
 function readInitialScreen(): Screen {
   const h = window.location.hash.replace(/^#/, '');
@@ -21,6 +22,7 @@ function readInitialScreen(): Screen {
     h === 'base' ||
     h === 'map' ||
     h === 'battle' ||
+    h === 'gacha' ||
     h === 'lineup' ||
     h === 'upgrade' ||
     h === 'data' ||
@@ -35,6 +37,7 @@ function readInitialScreen(): Screen {
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>(readInitialScreen);
+  const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map'>('base');
   const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
   const { save, updateSave } = useSaveStore();
@@ -44,13 +47,12 @@ export default function App() {
     menuSndRef.current = new SoundManager();
   }
 
-  // Play official Title/Menu BGM (000.ogg) on title/base/map screens, stop when entering battle
   useEffect(() => {
     const snd = menuSndRef.current;
     if (!snd) return;
     if (screen === 'battle') {
       snd.stopBgm();
-    } else if (screen === 'base' || screen === 'map') {
+    } else if (screen !== 'title') {
       snd.playBgm(0);
     }
   }, [screen]);
@@ -58,6 +60,9 @@ export default function App() {
   const go = (next: Screen, sfx: number = UI_SFX.confirm) => {
     menuSndRef.current?.unlockFromGesture();
     menuSndRef.current?.playSfxId(sfx);
+    if (screen === 'base' || screen === 'map') {
+      setPrevGameScreen(screen);
+    }
     setScreen(next);
     window.location.hash = next === 'title' ? '' : next;
   };
@@ -91,6 +96,7 @@ export default function App() {
           onEnterMap={() => go('map', UI_SFX.confirm)}
           onOpenLineup={() => go('lineup', UI_SFX.tap)}
           onOpenUpgrade={() => go('upgrade', UI_SFX.tap)}
+          onOpenGacha={() => go('gacha', UI_SFX.confirm)}
           onOpenDev={() => go('data', UI_SFX.tap)}
           onBackTitle={() => go('title', UI_SFX.cancel)}
         />
@@ -118,6 +124,43 @@ export default function App() {
     );
   }
 
+  if (screen === 'gacha') {
+    return (
+      <Stage>
+        <GachaScreen
+          save={save}
+          updateSave={updateSave}
+          onBack={() => go('base', UI_SFX.cancel)}
+          onPlaySfx={(id) => menuSndRef.current?.playSfxId(id)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'lineup') {
+    return (
+      <Stage>
+        <LineupView
+          save={save}
+          updateSave={updateSave}
+          onBack={() => go(prevGameScreen, UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'upgrade') {
+    return (
+      <Stage>
+        <UpgradeView
+          save={save}
+          updateSave={updateSave}
+          onBack={() => go(prevGameScreen, UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
   if (screen === 'battle') {
     return (
       <Stage>
@@ -137,6 +180,7 @@ export default function App() {
     );
   }
 
+  // Dev Lab (#dev / #data / #atlas / #anim)
   return (
     <Stage>
       <div className="app">
@@ -144,23 +188,13 @@ export default function App() {
           <div className="brand">
             <span className="brand-mark">猫</span>
             <span>
-              NYANKO <b>WEB</b>
+              NYANKO <b>DEV</b>
             </span>
           </div>
           <nav className="tabs">
             <button type="button" onClick={() => go('base', UI_SFX.cancel)}>
-              ← 貓咪基地
+              ← 返回遊戲
             </button>
-            <button type="button" onClick={() => go('map', UI_SFX.tap)}>
-              世界地圖
-            </button>
-            <button type="button" className={screen === 'lineup' ? 'active' : ''} onClick={() => go('lineup', UI_SFX.tap)}>
-              編隊
-            </button>
-            <button type="button" className={screen === 'upgrade' ? 'active' : ''} onClick={() => go('upgrade', UI_SFX.tap)}>
-              升級
-            </button>
-            <span className="tab-divider" />
             <button type="button" className={screen === 'data' ? 'active' : ''} onClick={() => go('data', UI_SFX.tap)}>
               數據
             </button>
@@ -172,24 +206,12 @@ export default function App() {
             </button>
           </nav>
           <div className="header-meta">
-            <span className="header-xp">XP {save.xp.toLocaleString('zh-TW')}</span>
-            {save.sandboxMode ? <span className="sandbox-badge">SANDBOX</span> : null}
             <div className="build-tag">TW 15.7.0</div>
           </div>
         </div>
 
         <main className="app-main">
-          {screen === 'lineup' ? (
-            <LineupView save={save} updateSave={updateSave} />
-          ) : screen === 'upgrade' ? (
-            <UpgradeView save={save} updateSave={updateSave} />
-          ) : screen === 'data' ? (
-            <DataView />
-          ) : screen === 'atlas' ? (
-            <AtlasView />
-          ) : (
-            <AnimView />
-          )}
+          {screen === 'data' ? <DataView /> : screen === 'atlas' ? <AtlasView /> : <AnimView />}
         </main>
       </div>
     </Stage>

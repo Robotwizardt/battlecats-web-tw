@@ -14,6 +14,7 @@ import {
 import { aggregateBonuses, matchActiveCombos } from '../game/combos';
 import {
   applyStageVictoryToSave,
+  getEffectiveCatLevel,
   getTreasureSummary,
   isStageUnlocked,
   type SaveData,
@@ -38,7 +39,7 @@ interface Props {
   stageIdx: number;
   onChangeStage: (chapterIdx: number, stageIdx: number) => void;
   onExitToMap: () => void;
-  onNavigate: (screen: 'title' | 'base' | 'map' | 'battle' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim') => void;
+  onNavigate: (screen: 'title' | 'base' | 'map' | 'battle' | 'gacha' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim') => void;
 }
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
@@ -149,11 +150,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
       const u = unitByAsset.get(aid);
       if (!u) continue;
       const fi = Math.min(save.catForms[aid] ?? 0, u.forms.length - 1);
-      const lv = save.catLevels[aid] ?? 1;
+      const lv = getEffectiveCatLevel(save, aid);
       list.push({ unit: u, formIndex: fi, level: lv });
     }
     return list;
-  }, [save.lineup, save.catForms, save.catLevels, unitByAsset]);
+  }, [save, unitByAsset]);
 
   const activeCombos = useMemo(() => {
     if (!combosReq.data) return [];
@@ -634,6 +635,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
                 <SpriteCut cut={IMG004.xpLabel} scale={0.85} />
                 <SpriteNumber value={String(lastReward.xpEarned)} font="xp" scale={0.82} gap={-2} />
                 <SpriteCut cut={IMG004.getLabel} scale={0.85} />
+              </div>
+            ) : null}
+            {lastReward && lastReward.catfoodEarned > 0 ? (
+              <div className="bc-result-cf">
+                🥫 +{lastReward.catfoodEarned} 貓罐頭{lastReward.ticketEarned ? ' · 🎫 +1 貓咪轉蛋券' : ''}
               </div>
             ) : null}
             {lastReward && lastReward.treasureDropped > 0 ? (
