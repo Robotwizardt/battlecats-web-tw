@@ -664,6 +664,103 @@ def build_stages_eoc1(raw: Path) -> list[dict]:
     return stages
 
 
+
+def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
+    data_dir = raw / "DataLocal"
+    normal_rows = read_csv_rows(data_dir / "stageNormal0.csv") if (data_dir / "stageNormal0.csv").exists() else []
+
+    def parse_moon_override(csv_name: str, normal_row_idx: int, name: str) -> dict | None:
+        csv_path = data_dir / csv_name
+        if not csv_path.exists():
+            return None
+        rows = read_csv_rows(csv_path)
+        if not rows:
+            return None
+        hdr = [cell_int(c) or 0 for c in rows[0]]
+        while len(hdr) < 9:
+            hdr.append(0)
+        energy, bgm_id, boss_hp, boss_bgm = 50, 4, 0, 4
+        if normal_row_idx < len(normal_rows):
+            nrow = [cell_int(c) or 0 for c in normal_rows[normal_row_idx]]
+            if len(nrow) >= 5:
+                energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+        waves: list[dict] = []
+        for row in rows[1:]:
+            if not row:
+                continue
+            t_unit_row = cell_int(row[0]) or 0
+            if t_unit_row < 2:
+                continue
+            vals = [cell_int(c) or 0 for c in row]
+            while len(vals) < 10:
+                vals.append(0)
+            waves.append(
+                {
+                    "enemyId": t_unit_row - 2,
+                    "tUnitRow": t_unit_row,
+                    "count": vals[1],
+                    "startFrame": vals[2] * 2,
+                    "minRespawn": vals[3] * 2,
+                    "maxRespawn": vals[4] * 2,
+                    "baseHpPercent": vals[5],
+                    "zMin": vals[6],
+                    "zMax": vals[7],
+                    "bossType": vals[8],
+                    "magnification": vals[9] if vals[9] > 0 else 100,
+                }
+            )
+        return {
+            "id": 47,
+            "code": f"{csv_name[:-4]}",
+            "name": name,
+            "energy": energy,
+            "width": hdr[0],
+            "baseHp": hdr[1],
+            "minSpawnInterval": hdr[2],
+            "maxSpawnInterval": hdr[3],
+            "bgId": hdr[4],
+            "maxEnemies": hdr[5],
+            "castleId": hdr[6],
+            "bgmId": bgm_id,
+            "bossBgmHpPercent": boss_hp,
+            "bossBgmId": boss_bgm,
+            "waves": waves,
+        }
+
+    ch2_stages = [dict(st, code=f"eoc2-{st['id']:02d}") for st in stages_eoc1]
+    moon2 = parse_moon_override("stage49.csv", 51, "月球（第2章·黑暗帝王）")
+    if moon2 and len(ch2_stages) == 48:
+        ch2_stages[47] = moon2
+
+    ch3_stages = [dict(st, code=f"eoc3-{st['id']:02d}") for st in stages_eoc1]
+    moon3 = parse_moon_override("stage50.csv", 52, "月球（第3章·噴噴老師）")
+    if moon3 and len(ch3_stages) == 48:
+        ch3_stages[47] = moon3
+
+    return [
+        {"chapter": 1, "name": "世界篇 第1章", "costMult": 1.0, "enemyMult": 1.0, "stages": stages_eoc1},
+        {"chapter": 2, "name": "世界篇 第2章", "costMult": 1.5, "enemyMult": 1.5, "stages": ch2_stages},
+        {"chapter": 3, "name": "世界篇 第3章", "costMult": 2.0, "enemyMult": 4.0, "stages": ch3_stages},
+    ]
+
+
+def export_core_audio(raw: Path, assets: Path) -> list[str]:
+    audio_dirs = [raw / "Server" / "Audio", raw / "BaseAssets"]
+    out_dir = assets / "audio"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    exported: list[str] = []
+    for bgm_id in (0, 1, 2, 3, 4, 30, 31, 32, 33):
+        name = f"{bgm_id:03d}.ogg"
+        src_path = resolve_first(audio_dirs, [name, f"snd{name}"])
+        if not src_path:
+            continue
+        dest = out_dir / name
+        if not dest.exists() or dest.stat().st_size != src_path.stat().st_size:
+            shutil.copy2(src_path, dest)
+        exported.append(name)
+    return exported
+
+
 def parse_imgcut(path: Path, keep_all: bool = False) -> tuple[str, list[dict]] | None:
     lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     if len(lines) < 4 or lines[0].strip() != "[imgcut]":
@@ -1037,9 +1134,12 @@ def main() -> None:
     units = build_units(raw, assets)
     enemies = build_enemies(raw)
     stages_eoc1 = build_stages_eoc1(raw)
+    eoc_chapters = build_eoc_chapters(raw, stages_eoc1)
+    all_eoc_stages = [st for ch in eoc_chapters for st in ch["stages"]]
     bgs = build_bgs(raw)
     atlases = build_atlases(raw, assets)
-    anim_catalog = export_anim_bundles(raw, assets, units, enemies, stages_eoc1)
+    anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages)
+    core_audio = export_core_audio(raw, assets)
     coverage = audit_coverage(raw, units, assets, anim_catalog, stages_eoc1)
 
     combos_path = raw / "DataLocal" / "NyancomboData.csv"
@@ -1059,6 +1159,7 @@ def main() -> None:
             "atlases": len(atlases),
             "stagesEoc1": len(stages_eoc1),
             "animBundles": len(anim_catalog),
+            "audioTracks": len(core_audio),
         },
         "coverage": coverage,
         "rarities": {
@@ -1075,6 +1176,7 @@ def main() -> None:
     dump("units.json", units)
     dump("enemies.json", enemies)
     dump("stages_eoc1.json", stages_eoc1)
+    dump("stages_eoc.json", eoc_chapters)
     dump("bgs.json", bgs)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)

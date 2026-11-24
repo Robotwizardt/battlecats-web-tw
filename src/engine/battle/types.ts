@@ -4,12 +4,32 @@ export type Side = 'cat' | 'enemy';
 export type EntityState = 'walk' | 'idle' | 'attack' | 'kb' | 'dead';
 export type BattleOutcome = 'playing' | 'victory' | 'defeat';
 
+export type BattleAudioEvent =
+  | 'spawn'
+  | 'hit'
+  | 'crit'
+  | 'wave'
+  | 'cannon'
+  | 'baseHit'
+  | 'wallet'
+  | 'boss'
+  | 'victory'
+  | 'defeat';
+
 export interface BgGradient {
   id: number;
   skyTop: [number, number, number];
   skyBottom: [number, number, number];
   groundTop: [number, number, number];
   groundBottom: [number, number, number];
+}
+
+export interface EoCChapterData {
+  chapter: 1 | 2 | 3;
+  name: string;
+  costMult: number;
+  enemyMult: number;
+  stages: StageDef[];
 }
 
 export interface LineupSlotConfig {
@@ -36,25 +56,25 @@ export interface LineupSlotState {
 export interface BattleEntity {
   uid: number;
   side: Side;
-  entityId: number; // catId (1-based) or enemyId (0-based)
+  entityId: number;
   assetId: number;
   formIndex: number;
   animKey: string;
   name: string;
   x: number;
-  dir: -1 | 1; // -1 = cat walking left, +1 = enemy walking right
-  zLayer: number; // 0..9 depth lane
+  dir: -1 | 1;
+  zLayer: number;
   hp: number;
   maxHp: number;
   kbs: number;
   kbRemaining: number;
-  speed: number; // CSV speed (0.5 game units per 30Hz frame)
+  speed: number;
   range: number;
   width: number;
   areaAttack: boolean;
   attacks: AttackSpec[];
-  attackInterval: number; // TBA frames
-  attackAnimDuration: number; // frames for attack animation cycle
+  attackInterval: number;
+  attackAnimDuration: number;
   moneyDrop: number;
   traits: string[];
   targets: string[];
@@ -74,6 +94,44 @@ export interface BattleEntity {
 
   deadTimer: number;
   hitFlashTimer: number;
+
+  // Status effect timers (in 30Hz frames)
+  freezeTimer: number;
+  slowTimer: number;
+  weakenTimer: number;
+  weakenMultiplier: number; // e.g. 50 = 50% damage
+  curseTimer: number;
+  strengthenActive: boolean;
+  survivedUsed: boolean;
+}
+
+export interface WaveProjectile {
+  id: number;
+  side: Side;
+  dir: -1 | 1;
+  originX: number;
+  currentLevel: number;
+  maxLevel: number;
+  stepTimer: number;
+  damage: number;
+  isMini: boolean;
+  attackerAbilities: CombatAbilities;
+  attackerTargets: string[];
+  attackerCursed: boolean;
+  hitUids: Set<number>;
+  blocked: boolean;
+}
+
+export interface SurgeField {
+  id: number;
+  side: Side;
+  x: number;
+  remainingFrames: number;
+  tickTimer: number;
+  damage: number;
+  attackerAbilities: CombatAbilities;
+  attackerTargets: string[];
+  attackerCursed: boolean;
 }
 
 export interface HitEffect {
@@ -82,7 +140,7 @@ export interface HitEffect {
   yOffset: number;
   life: number;
   maxLife: number;
-  kind: 'hit' | 'crit' | 'base' | 'boss';
+  kind: 'hit' | 'crit' | 'savage' | 'base' | 'boss' | 'waveBlock' | 'survive';
   damage?: number;
 }
 
@@ -105,12 +163,13 @@ export interface BattleConfig {
   stage: StageDef;
   lineup: LineupSlotConfig[];
   enemies: Map<number, Enemy>;
-  animDurations?: Map<string, number>; // animKey -> attack ('02') duration in frames
+  animDurations?: Map<string, number>;
   seed?: number;
-  chapterCostMult?: number; // 1.0 EoC1, 1.5 EoC2, 2.0 EoC3
-  chapterEnemyMult?: number; // 1.0 EoC1, 1.5 EoC2, 4.0 EoC3
+  chapterCostMult?: number;
+  chapterEnemyMult?: number;
   catBaseHp?: number;
   walletStartLevel?: number;
+  onEvent?: (ev: BattleAudioEvent) => void;
 }
 
 export interface BattleSnapshot {
@@ -135,6 +194,7 @@ export interface BattleSnapshot {
   enemyCount: number;
   maxEnemies: number;
   bossShockwaveTimer: number;
+  bossBgmActive: boolean;
   kills: number;
   totalSpent: number;
 }

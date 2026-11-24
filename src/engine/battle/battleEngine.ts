@@ -1,4 +1,10 @@
 import type { Enemy, StageDef } from '../../game/types';
+import {
+  applyDefenderResistance,
+  applyOnHitProcs,
+  calculateHitDamage,
+  canEntityTargetOpponent,
+} from './abilities.ts';
 import { SeededRng } from './rng.ts';
 import {
   WALLET_UPGRADE_COSTS,
@@ -8,6 +14,7 @@ import {
   getWalletMax,
 } from './stats.ts';
 import type {
+  BattleAudioEvent,
   BattleConfig,
   BattleEntity,
   BattleOutcome,
@@ -15,17 +22,23 @@ import type {
   CannonBeamState,
   HitEffect,
   LineupSlotState,
+  SurgeField,
+  WaveProjectile,
   WaveTracker,
 } from './types';
 
 const FORM_LETTERS = ['f', 'c', 's', 'u'] as const;
-const BASE_MARGIN = 800; // BCU StageBasis standard base offset from map edge
-const BACK_HIT_MARGIN = 320; // BCU Entity back-range collision margin
+const BASE_MARGIN = 800;
+const BACK_HIT_MARGIN = 320;
 const MAX_CATS = 50;
-const CANNON_CHARGE_MAX = 900; // 30s at 30Hz
+const CANNON_CHARGE_MAX = 900;
 const CANNON_DAMAGE = 150;
 const CANNON_RANGE = 1700;
 const CANNON_DURATION = 24;
+const WAVE_STEP_WIDTH = 200;
+const WAVE_STEP_FRAMES = 10;
+const SURGE_TICK_FRAMES = 20;
+const SURGE_HALF_WIDTH = 150;
 
 export class BattleEngine {
   readonly stage: StageDef;
@@ -34,6 +47,7 @@ export class BattleEngine {
   readonly chapterCostMult: number;
   readonly chapterEnemyMult: number;
   readonly rng: SeededRng;
+  private readonly onEvent?: (ev: BattleAudioEvent) => void;
 
   readonly stageWidth: number;
   readonly enemyBaseX: number;
@@ -59,12 +73,15 @@ export class BattleEngine {
   };
 
   bossShockwaveTimer = 0;
+  bossBgmActive = false;
   kills = 0;
   totalSpent = 0;
 
   readonly slots: LineupSlotState[] = [];
   private readonly slotConfigs: BattleConfig['lineup'];
   readonly entities: BattleEntity[] = [];
+  readonly waves: WaveProjectile[] = [];
+  readonly surges: SurgeField[] = [];
   readonly effects: HitEffect[] = [];
   private readonly waveTrackers: WaveTracker[] = [];
   private nextUid = 1;
@@ -77,6 +94,7 @@ export class BattleEngine {
     this.chapterCostMult = config.chapterCostMult ?? 1.0;
     this.chapterEnemyMult = config.chapterEnemyMult ?? 1.0;
     this.rng = new SeededRng(config.seed ?? 157001);
+    this.onEvent = config.onEvent;
     this.slotConfigs = config.lineup;
 
     this.stageWidth = Math.max(2200, config.stage.width || 3000);
@@ -92,7 +110,6 @@ export class BattleEngine {
     this.money = 0;
     this.cannonCharge = 0;
 
-    // Initialize 10-slot lineup
     config.lineup.slice(0, 10).forEach((cfg, idx) => {
       const fi = Math.max(0, Math.min(cfg.unit.forms.length - 1, cfg.formIndex));
       const form = cfg.unit.forms[fi];
@@ -114,7 +131,6 @@ export class BattleEngine {
       });
     });
 
-    // Initialize stage wave trackers
     config.stage.waves.forEach((w, idx) => {
       this.waveTrackers.push({
         waveIndex: idx,
@@ -123,6 +139,10 @@ export class BattleEngine {
         triggered: w.baseHpPercent >= 100,
       });
     });
+  }
+
+  private emit(ev: BattleAudioEvent): void {
+    this.onEvent?.(ev);
   }
 
   get walletMax(): number {
@@ -173,6 +193,7 @@ export class BattleEngine {
       enemyCount: this.enemyCount,
       maxEnemies: Math.max(1, this.stage.maxEnemies || 10),
       bossShockwaveTimer: this.bossShockwaveTimer,
+      bossBgmActive: this.bossBgmActive,
       kills: this.kills,
       totalSpent: this.totalSpent,
     };
@@ -239,8 +260,16 @@ export class BattleEngine {
       kbJumpY: 0,
       deadTimer: 0,
       hitFlashTimer: 0,
+      freezeTimer: 0,
+      slowTimer: 0,
+      weakenTimer: 0,
+      weakenMultiplier: 100,
+      curseTimer: 0,
+      strengthenActive: false,
+      survivedUsed: false,
     };
     this.entities.push(entity);
+    this.emit('spawn');
     return true;
   }
 
@@ -256,6 +285,7 @@ export class BattleEngine {
     this.money -= cost;
     this.totalSpent += cost;
     this.walletLevel += 1;
+    this.emit('wallet');
     return true;
   }
 
@@ -273,6 +303,7 @@ export class BattleEngine {
       duration: CANNON_DURATION,
       hitUids: new Set(),
     };
+    this.emit('cannon');
     return true;
   }
 
@@ -285,13 +316,11 @@ export class BattleEngine {
 
     this.frame += 1;
 
-    // 1. Passive income & Cat Cannon charge
     this.money = Math.min(this.walletMax, this.money + getWalletIncomePerFrame(this.walletLevel));
     if (this.cannonCharge < CANNON_CHARGE_MAX && !this.cannonBeam.active) {
       this.cannonCharge += 1;
     }
 
-    // 2. Slot cooldowns
     for (const slot of this.slots) {
       if (slot.cooldownLeft > 0) slot.cooldownLeft -= 1;
     }
@@ -300,41 +329,46 @@ export class BattleEngine {
       this.bossShockwaveTimer -= 1;
     }
 
-    // 3. Stage wave spawner
+    // Check Boss BGM threshold
+    if (
+      !this.bossBgmActive &&
+      this.stage.bossBgmHpPercent > 0 &&
+      (this.enemyBaseHp / this.enemyBaseMaxHp) * 100 <= this.stage.bossBgmHpPercent
+    ) {
+      this.bossBgmActive = true;
+    }
+
     this.stepSpawner();
-
-    // 4. Cat Cannon beam sweep
     this.stepCannon();
+    this.stepWaves();
+    this.stepSurges();
 
-    // 5. Update all entities (BCU order: timers, movement, attack checks, death cleanup)
     for (const ent of this.entities) {
       this.stepEntity(ent);
     }
 
-    // Remove finished dead entities
     for (let i = this.entities.length - 1; i >= 0; i--) {
       if (this.entities[i].state === 'dead' && this.entities[i].deadTimer >= 24) {
         this.entities.splice(i, 1);
       }
     }
 
-    // 6. Effects decay
     this.stepEffectsOnly();
 
-    // 7. Victory / Defeat check
     if (this.enemyBaseHp <= 0) {
       this.enemyBaseHp = 0;
       this.outcome = 'victory';
-      // Knock back surviving enemies on base destruction
+      this.emit('victory');
       for (const e of this.entities) {
         if (e.side === 'enemy' && e.state !== 'dead') {
           e.hp = 0;
-          this.triggerKnockback(e, 18, 16, 70);
+          this.triggerKnockback(e, 18, 16);
         }
       }
     } else if (this.catBaseHp <= 0) {
       this.catBaseHp = 0;
       this.outcome = 'defeat';
+      this.emit('defeat');
     }
   }
 
@@ -355,10 +389,8 @@ export class BattleEngine {
       const wave = this.stage.waves[tracker.waveIndex];
       if (!wave) continue;
 
-      // Finite count exhausted
       if (wave.count > 0 && tracker.spawnedCount >= wave.count) continue;
 
-      // Check base HP trigger threshold
       if (!tracker.triggered) {
         if (enemyBaseHpPct <= wave.baseHpPercent) {
           tracker.triggered = true;
@@ -369,8 +401,6 @@ export class BattleEngine {
       }
 
       if (this.frame < tracker.nextSpawnFrame) continue;
-
-      // Respect max active enemies cap (bosses still wait if full except bossType > 0)
       if (this.enemyCount >= maxEnemies && wave.bossType === 0) continue;
 
       this.spawnEnemy(wave.enemyId, wave.magnification, wave.zMin, wave.zMax, wave.bossType);
@@ -436,12 +466,20 @@ export class BattleEngine {
       kbJumpY: 0,
       deadTimer: 0,
       hitFlashTimer: 0,
+      freezeTimer: 0,
+      slowTimer: 0,
+      weakenTimer: 0,
+      weakenMultiplier: 100,
+      curseTimer: 0,
+      strengthenActive: false,
+      survivedUsed: false,
     };
     this.entities.push(entity);
 
-    // Boss shockwave knocks back all cats!
     if (bossType >= 1) {
       this.bossShockwaveTimer = 24;
+      this.bossBgmActive = true;
+      this.emit('boss');
       this.effects.push({
         id: this.nextEffectId++,
         x: this.enemyBaseX,
@@ -452,7 +490,7 @@ export class BattleEngine {
       });
       for (const e of this.entities) {
         if (e.side === 'cat' && e.state !== 'dead') {
-          this.triggerKnockback(e, 22, 18, 85);
+          this.triggerKnockback(e, 22, 18);
         }
       }
     }
@@ -470,7 +508,7 @@ export class BattleEngine {
       if (this.cannonBeam.hitUids.has(ent.uid)) continue;
       if (ent.x >= this.cannonBeam.x && ent.x <= this.catBaseX) {
         this.cannonBeam.hitUids.add(ent.uid);
-        this.applyDamage(ent, CANNON_DAMAGE, true);
+        this.applyDirectDamage(ent, CANNON_DAMAGE, true, false, 'hit', false);
       }
     }
 
@@ -479,9 +517,154 @@ export class BattleEngine {
     }
   }
 
+  private stepWaves(): void {
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const wave = this.waves[i];
+      if (wave.blocked) {
+        this.waves.splice(i, 1);
+        continue;
+      }
+
+      if (wave.stepTimer === 0) {
+        const segX = wave.originX + wave.dir * (wave.currentLevel * WAVE_STEP_WIDTH);
+        const oppSide = wave.side === 'cat' ? 'enemy' : 'cat';
+
+        // Check wave blockers first (BCU exact: wave blocker cancels wave in its segment)
+        let blocked = false;
+        for (const other of this.entities) {
+          if (other.side !== oppSide || other.state === 'dead') continue;
+          if (other.abilities.waveBlocker && Math.abs(other.x - segX) <= 180) {
+            blocked = true;
+            this.effects.push({
+              id: this.nextEffectId++,
+              x: other.x,
+              yOffset: -60,
+              life: 14,
+              maxLife: 14,
+              kind: 'waveBlock',
+            });
+            break;
+          }
+        }
+
+        if (blocked) {
+          wave.blocked = true;
+          this.waves.splice(i, 1);
+          continue;
+        }
+
+        // Hit opponents in this wave segment
+        for (const other of this.entities) {
+          if (other.side !== oppSide || other.state === 'dead' || other.state === 'kb') continue;
+          if (other.abilities.waveImmunity) continue;
+          if (wave.hitUids.has(other.uid)) continue;
+          if (Math.abs(other.x - segX) <= 160) {
+            wave.hitUids.add(other.uid);
+            const calc = calculateHitDamage(
+              wave.damage,
+              wave.side,
+              wave.attackerAbilities,
+              wave.attackerTargets,
+              wave.attackerCursed,
+              false,
+              null,
+              other,
+              this.rng,
+              true,
+            );
+            const proc = applyOnHitProcs(
+              wave.side,
+              wave.attackerAbilities,
+              wave.attackerTargets,
+              wave.attackerCursed,
+              other,
+              this.rng,
+            );
+            this.applyDirectDamage(
+              other,
+              calc.damage,
+              proc.triggeredKb,
+              Boolean(wave.attackerAbilities.extraMoney),
+              calc.isCrit ? 'crit' : 'hit',
+              calc.isCrit,
+            );
+          }
+        }
+
+        // Hit opponent base if segment reaches it
+        const oppBaseX = wave.side === 'cat' ? this.enemyBaseX : this.catBaseX;
+        if (Math.abs(oppBaseX - segX) <= 160) {
+          const baseDmg = wave.attackerAbilities.baseDestroyer ? wave.damage * 4 : wave.damage;
+          this.damageBase(oppSide, baseDmg);
+        }
+      }
+
+      wave.stepTimer += 1;
+      if (wave.stepTimer >= WAVE_STEP_FRAMES) {
+        wave.stepTimer = 0;
+        wave.currentLevel += 1;
+        if (wave.currentLevel >= wave.maxLevel) {
+          this.waves.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  private stepSurges(): void {
+    for (let i = this.surges.length - 1; i >= 0; i--) {
+      const surge = this.surges[i];
+      if (surge.tickTimer === 0) {
+        const oppSide = surge.side === 'cat' ? 'enemy' : 'cat';
+        for (const other of this.entities) {
+          if (other.side !== oppSide || other.state === 'dead' || other.state === 'kb') continue;
+          if (other.abilities.surgeImmunity) continue;
+          if (Math.abs(other.x - surge.x) <= SURGE_HALF_WIDTH) {
+            const calc = calculateHitDamage(
+              surge.damage,
+              surge.side,
+              surge.attackerAbilities,
+              surge.attackerTargets,
+              surge.attackerCursed,
+              false,
+              null,
+              other,
+              this.rng,
+              true,
+            );
+            const proc = applyOnHitProcs(
+              surge.side,
+              surge.attackerAbilities,
+              surge.attackerTargets,
+              surge.attackerCursed,
+              other,
+              this.rng,
+            );
+            this.applyDirectDamage(
+              other,
+              calc.damage,
+              proc.triggeredKb,
+              Boolean(surge.attackerAbilities.extraMoney),
+              calc.isCrit ? 'crit' : 'hit',
+              calc.isCrit,
+            );
+          }
+        }
+      }
+
+      surge.tickTimer = (surge.tickTimer + 1) % SURGE_TICK_FRAMES;
+      surge.remainingFrames -= 1;
+      if (surge.remainingFrames <= 0) {
+        this.surges.splice(i, 1);
+      }
+    }
+  }
+
   private stepEntity(ent: BattleEntity): void {
     if (ent.hitFlashTimer > 0) ent.hitFlashTimer -= 1;
     if (ent.attackCooldown > 0) ent.attackCooldown -= 1;
+    if (ent.slowTimer > 0) ent.slowTimer -= 1;
+    if (ent.weakenTimer > 0) ent.weakenTimer -= 1;
+    if (ent.curseTimer > 0) ent.curseTimer -= 1;
 
     if (ent.state === 'dead') {
       ent.deadTimer += 1;
@@ -489,6 +672,7 @@ export class BattleEngine {
     }
 
     if (ent.state === 'kb') {
+      if (ent.freezeTimer > 0) ent.freezeTimer -= 1;
       ent.kbTimer += 1;
       ent.animId = '03';
       ent.animFrame += 1;
@@ -500,13 +684,19 @@ export class BattleEngine {
       if (ent.kbTimer >= ent.kbDuration) {
         ent.kbJumpY = 0;
         if (ent.hp <= 0) {
-          this.killEntity(ent);
+          this.killEntity(ent, false);
         } else {
           ent.state = 'walk';
           ent.animId = '00';
           ent.animFrame = 0;
         }
       }
+      return;
+    }
+
+    // Frozen entities cannot move or advance attacks!
+    if (ent.freezeTimer > 0) {
+      ent.freezeTimer -= 1;
       return;
     }
 
@@ -519,7 +709,7 @@ export class BattleEngine {
         const atk = ent.attacks[i];
         if (!ent.attackHitsDone[i] && ent.attackElapsed >= Math.max(1, atk.foreswing)) {
           ent.attackHitsDone[i] = true;
-          this.resolveAttackHit(ent, atk.damage, atk.longDistance, atk.lds, atk.ldr);
+          this.resolveAttackHit(ent, atk.damage, atk.useAbility, atk.longDistance, atk.lds, atk.ldr);
         }
       }
 
@@ -534,7 +724,6 @@ export class BattleEngine {
       return;
     }
 
-    // state === 'walk' or 'idle'
     const hasTarget = this.hasTargetInStandingRange(ent);
     if (hasTarget) {
       if (ent.attackCooldown <= 0) {
@@ -554,8 +743,9 @@ export class BattleEngine {
     ent.state = 'walk';
     ent.animId = '00';
     ent.animFrame += 1;
-    // BCU exact speed unit: 0.5 px per 30Hz frame per CSV speed point
-    ent.x += ent.dir * ent.speed * 0.5;
+    // Slow status drops speed to 1 (BCU exact rule!)
+    const effectiveSpeed = ent.slowTimer > 0 ? 1 : ent.speed;
+    ent.x += ent.dir * effectiveSpeed * 0.5;
     if (ent.side === 'cat') {
       ent.x = Math.max(this.enemyBaseX, ent.x);
     } else {
@@ -568,6 +758,7 @@ export class BattleEngine {
       if (ent.x - ent.range <= this.enemyBaseX) return true;
       for (const other of this.entities) {
         if (other.side !== 'enemy' || other.state === 'dead' || other.state === 'kb') continue;
+        if (!canEntityTargetOpponent(ent, other)) continue;
         if (other.x >= ent.x - ent.range && other.x <= ent.x + BACK_HIT_MARGIN) {
           return true;
         }
@@ -588,6 +779,7 @@ export class BattleEngine {
   private resolveAttackHit(
     attacker: BattleEntity,
     rawDamage: number,
+    useAbility: boolean,
     longDistance: boolean,
     lds: number,
     ldr: number,
@@ -613,6 +805,7 @@ export class BattleEngine {
     const candidates: BattleEntity[] = [];
     for (const other of this.entities) {
       if (other.side !== oppSide || other.state === 'dead' || other.state === 'kb') continue;
+      if (!canEntityTargetOpponent(attacker, other)) continue;
       if (other.x >= minX && other.x <= maxX) {
         candidates.push(other);
       }
@@ -621,25 +814,123 @@ export class BattleEngine {
     const oppBaseX = attacker.side === 'cat' ? this.enemyBaseX : this.catBaseX;
     const baseInRange = oppBaseX >= minX && oppBaseX <= maxX;
 
+    let hitSomething = false;
+    const targetsToHit: BattleEntity[] = [];
+
     if (attacker.areaAttack) {
-      for (const target of candidates) {
-        this.applyDamage(target, rawDamage, false);
-      }
+      targetsToHit.push(...candidates);
       if (baseInRange) {
-        this.damageBase(oppSide, rawDamage);
+        this.applyBaseAttack(attacker, oppSide, rawDamage);
+        hitSomething = true;
       }
-    } else {
-      // Single target: hit closest opponent in front; if none, hit base if in range
-      if (candidates.length > 0) {
-        candidates.sort((a, b) => Math.abs(a.x - attacker.x) - Math.abs(b.x - attacker.x));
-        this.applyDamage(candidates[0], rawDamage, false);
-      } else if (baseInRange) {
-        this.damageBase(oppSide, rawDamage);
+    } else if (candidates.length > 0) {
+      candidates.sort((a, b) => Math.abs(a.x - attacker.x) - Math.abs(b.x - attacker.x));
+      targetsToHit.push(candidates[0]);
+    } else if (baseInRange) {
+      this.applyBaseAttack(attacker, oppSide, rawDamage);
+      hitSomething = true;
+    }
+
+    for (const target of targetsToHit) {
+      hitSomething = true;
+      const weakenMult = attacker.weakenTimer > 0 ? attacker.weakenMultiplier : null;
+      const calc = calculateHitDamage(
+        rawDamage,
+        attacker.side,
+        attacker.abilities,
+        attacker.targets,
+        attacker.curseTimer > 0,
+        attacker.strengthenActive,
+        weakenMult,
+        target,
+        this.rng,
+        useAbility,
+      );
+      let finalDmg = calc.damage;
+      if (target.side === 'cat' && !calc.isMetalReduced) {
+        finalDmg = applyDefenderResistance(finalDmg, attacker.traits, target);
+      }
+      const proc = useAbility
+        ? applyOnHitProcs(
+            attacker.side,
+            attacker.abilities,
+            attacker.targets,
+            attacker.curseTimer > 0,
+            target,
+            this.rng,
+          )
+        : { triggeredKb: false };
+
+      this.applyDirectDamage(
+        target,
+        finalDmg,
+        proc.triggeredKb,
+        Boolean(attacker.abilities.extraMoney),
+        calc.isCrit ? 'crit' : calc.isSavage ? 'savage' : 'hit',
+        calc.isCrit,
+      );
+    }
+
+    // Wave / Mini-Wave & Surge spawn on hit (when useAbility is true)
+    if (hitSomething && useAbility) {
+      if (attacker.abilities.wave && this.rng.chance(attacker.abilities.wave.prob)) {
+        const w = attacker.abilities.wave;
+        const baseWaveDmg = w.isMini ? Math.max(1, Math.round(rawDamage * 0.2)) : rawDamage;
+        this.waves.push({
+          id: this.nextEffectId++,
+          side: attacker.side,
+          dir: attacker.dir,
+          originX: attacker.x + attacker.dir * 180,
+          currentLevel: 0,
+          maxLevel: Math.max(1, w.level),
+          stepTimer: 0,
+          damage: baseWaveDmg,
+          isMini: w.isMini,
+          attackerAbilities: attacker.abilities,
+          attackerTargets: attacker.targets,
+          attackerCursed: attacker.curseTimer > 0,
+          hitUids: new Set(),
+          blocked: false,
+        });
+        this.emit('wave');
+      }
+
+      if (attacker.abilities.surge && this.rng.chance(attacker.abilities.surge.prob)) {
+        const s = attacker.abilities.surge;
+        const offset = this.rng.nextInt(s.start, s.start + Math.max(0, s.range));
+        const surgeX = Math.max(this.enemyBaseX, Math.min(this.catBaseX, attacker.x + attacker.dir * offset));
+        this.surges.push({
+          id: this.nextEffectId++,
+          side: attacker.side,
+          x: surgeX,
+          remainingFrames: Math.max(1, s.level) * SURGE_TICK_FRAMES,
+          tickTimer: 0,
+          damage: rawDamage,
+          attackerAbilities: attacker.abilities,
+          attackerTargets: attacker.targets,
+          attackerCursed: attacker.curseTimer > 0,
+        });
+        this.emit('wave');
       }
     }
   }
 
+  private applyBaseAttack(attacker: BattleEntity, oppSide: 'cat' | 'enemy', rawDamage: number): void {
+    let dmg = rawDamage;
+    if (attacker.strengthenActive && attacker.abilities.strengthen) {
+      dmg *= (100 + attacker.abilities.strengthen.multiplier) / 100;
+    }
+    if (attacker.weakenTimer > 0) {
+      dmg *= attacker.weakenMultiplier / 100;
+    }
+    if (attacker.abilities.baseDestroyer) {
+      dmg *= 4.0;
+    }
+    this.damageBase(oppSide, Math.max(1, Math.round(dmg)));
+  }
+
   private damageBase(targetSide: 'cat' | 'enemy', dmg: number): void {
+    this.emit('baseHit');
     if (targetSide === 'enemy') {
       this.enemyBaseHp = Math.max(0, this.enemyBaseHp - dmg);
       this.effects.push({
@@ -665,36 +956,76 @@ export class BattleEngine {
     }
   }
 
-  private applyDamage(target: BattleEntity, dmg: number, forceKb: boolean): void {
+  private applyDirectDamage(
+    target: BattleEntity,
+    dmg: number,
+    forceKb: boolean,
+    extraMoney: boolean,
+    fxKind: HitEffect['kind'],
+    isCrit: boolean,
+  ): void {
     target.hp -= dmg;
     target.hitFlashTimer = 5;
+    this.emit(isCrit ? 'crit' : 'hit');
 
     this.effects.push({
       id: this.nextEffectId++,
       x: target.x,
-      yOffset: -36 - (target.zLayer % 3) * 8,
-      life: 10,
-      maxLife: 10,
-      kind: 'hit',
+      yOffset: -40 - (target.zLayer % 3) * 8,
+      life: isCrit ? 16 : 11,
+      maxLife: isCrit ? 16 : 11,
+      kind: fxKind,
       damage: dmg,
     });
 
+    // Check Survive Lethal Strike (once per unit)
+    if (target.hp <= 0 && !target.survivedUsed && target.abilities.survive) {
+      if (this.rng.chance(target.abilities.survive.prob)) {
+        target.survivedUsed = true;
+        target.hp = 1;
+        this.effects.push({
+          id: this.nextEffectId++,
+          x: target.x,
+          yOffset: -70,
+          life: 18,
+          maxLife: 18,
+          kind: 'survive',
+        });
+        this.checkStrengthen(target);
+        this.triggerKnockback(target, 12, 10);
+        return;
+      }
+    }
+
     if (target.hp <= 0) {
       target.hp = 0;
-      this.triggerKnockback(target, 12, 10, 44);
+      if (target.side === 'enemy' && extraMoney) {
+        // Mark doubled drop right on the dying enemy before KB finishes
+        target.moneyDrop *= 2;
+      }
+      this.triggerKnockback(target, 12, 10);
       return;
     }
+
+    this.checkStrengthen(target);
 
     const nextKbBuckets = Math.ceil((target.hp / target.maxHp) * target.kbs);
     if (nextKbBuckets < target.kbRemaining) {
       target.kbRemaining = nextKbBuckets;
-      this.triggerKnockback(target, 12, 10, 44);
+      this.triggerKnockback(target, 12, 10);
     } else if (forceKb && !target.abilities.knockbackImmunity) {
-      this.triggerKnockback(target, 12, 10, 44);
+      this.triggerKnockback(target, 12, 10);
     }
   }
 
-  private triggerKnockback(target: BattleEntity, duration: number, speed: number, _height: number): void {
+  private checkStrengthen(ent: BattleEntity): void {
+    if (!ent.abilities.strengthen || ent.strengthenActive) return;
+    if ((ent.hp / ent.maxHp) * 100 <= ent.abilities.strengthen.hpPercent) {
+      ent.strengthenActive = true;
+    }
+  }
+
+  private triggerKnockback(target: BattleEntity, duration: number, speed: number): void {
     target.state = 'kb';
     target.animId = '03';
     target.animFrame = 0;
@@ -705,13 +1036,14 @@ export class BattleEngine {
     target.attackCooldown = 0;
   }
 
-  private killEntity(ent: BattleEntity): void {
+  private killEntity(ent: BattleEntity, extraMoney: boolean): void {
     ent.state = 'dead';
     ent.deadTimer = 0;
     if (ent.side === 'enemy') {
       this.kills += 1;
-      if (ent.moneyDrop > 0) {
-        this.money = Math.min(this.walletMax, this.money + ent.moneyDrop);
+      const reward = extraMoney ? ent.moneyDrop * 2 : ent.moneyDrop;
+      if (reward > 0) {
+        this.money = Math.min(this.walletMax, this.money + reward);
       }
     }
   }

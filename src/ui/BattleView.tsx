@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadAnimBundle, type AnimCatalogEntry, type LoadedAnimBundle } from '../engine/anim';
+import { SoundManager } from '../engine/audio/soundManager';
 import {
   BattleEngine,
   renderBattleCanvas,
@@ -7,9 +8,10 @@ import {
   type BattleRenderAssets,
   type BattleSnapshot,
   type BgGradient,
+  type EoCChapterData,
   type LineupSlotState,
 } from '../engine/battle';
-import type { Enemy, StageDef, Unit } from '../game/types';
+import type { Enemy, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 
 const STEP_MS = 1000 / 30;
@@ -28,14 +30,16 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
 export function BattleView() {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
-  const stagesReq = useJson<StageDef[]>('/data/stages_eoc1.json');
+  const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
   const bgsReq = useJson<BgGradient[]>('/data/bgs.json');
   const animsReq = useJson<AnimCatalogEntry[]>('/data/anims.json');
 
+  const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
   const [catLevel, setCatLevel] = useState(5);
   const [formIndex, setFormIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [speedMult, setSpeedMult] = useState<1 | 2 | 3>(1);
   const [runToken, setRunToken] = useState(0);
 
@@ -44,6 +48,13 @@ export function BattleView() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<BattleEngine | null>(null);
+  const soundRef = useRef<SoundManager | null>(null);
+  const lastBossBgmRef = useRef(false);
+
+  if (!soundRef.current) {
+    soundRef.current = new SoundManager();
+  }
+
   const assetsRef = useRef<BattleRenderAssets>({
     bgGradient: null,
     bgImage: null,
@@ -57,6 +68,17 @@ export function BattleView() {
     startX: 0,
     startOffset: 0,
   });
+
+  useEffect(() => {
+    soundRef.current?.setMuted(muted);
+  }, [muted]);
+
+  useEffect(() => {
+    const snd = soundRef.current;
+    return () => {
+      snd?.stopBgm();
+    };
+  }, []);
 
   const enemiesMap = useMemo(() => {
     const m = new Map<number, Enemy>();
@@ -76,20 +98,25 @@ export function BattleView() {
 
   const lineupUnits = useMemo(() => {
     if (!unitsReq.data) return [];
-    // Basic 10 cats (assetId 0..9)
     return unitsReq.data.filter((u) => u.assetId >= 0 && u.assetId <= 9).sort((a, b) => a.assetId - b.assetId);
   }, [unitsReq.data]);
 
-  const currentStage = stagesReq.data?.[stageIdx] ?? null;
+  const currentChapter = chaptersReq.data?.[chapterIdx] ?? null;
+  const currentStage = currentChapter?.stages[stageIdx] ?? null;
 
   const syncHud = useCallback((eng: BattleEngine) => {
-    setSnapshot(eng.getSnapshot());
+    const snap = eng.getSnapshot();
+    setSnapshot(snap);
     setSlots(eng.slots.map((s) => ({ ...s })));
+    if (snap.bossBgmActive && !lastBossBgmRef.current && eng.stage.bossBgmId >= 0) {
+      lastBossBgmRef.current = true;
+      soundRef.current?.playBgm(eng.stage.bossBgmId);
+    }
   }, []);
 
-  // Initialize battle engine & load stage/entity assets whenever stage/level/form/restart changes
+  // Initialize battle engine & load assets
   useEffect(() => {
-    if (!currentStage || lineupUnits.length === 0 || enemiesMap.size === 0) return;
+    if (!currentChapter || !currentStage || lineupUnits.length === 0 || enemiesMap.size === 0) return;
 
     let alive = true;
     const animDurations = new Map<string, number>();
@@ -105,21 +132,23 @@ export function BattleView() {
       lineup: lineupCfg,
       enemies: enemiesMap,
       animDurations,
-      seed: 157000 + currentStage.id * 31 + runToken,
-      chapterCostMult: 1.0,
-      chapterEnemyMult: 1.0,
+      seed: 157000 + currentChapter.chapter * 1000 + currentStage.id * 31 + runToken,
+      chapterCostMult: currentChapter.costMult,
+      chapterEnemyMult: currentChapter.enemyMult,
       catBaseHp: 1000 + catLevel * 200,
+      onEvent: (ev) => soundRef.current?.playEvent(ev),
     });
     engineRef.current = engine;
+    lastBossBgmRef.current = false;
     setPaused(false);
     syncHud(engine);
 
-    // Position camera showing the right-to-center battle lane cleanly
+    soundRef.current?.playBgm(currentStage.bgmId || 3);
+
     const visibleWorld = CANVAS_W / cameraRef.current.scale;
     const maxOffset = Math.max(0, engine.stageWidth - visibleWorld);
     cameraRef.current.offsetX = Math.max(0, Math.min(maxOffset, engine.catBaseX - visibleWorld + 220));
 
-    // Prepare background gradient & async images/anims
     const bgGrad = bgsReq.data?.find((b) => b.id === currentStage.bgId) ?? bgsReq.data?.[0] ?? null;
     assetsRef.current.bgGradient = bgGrad;
 
@@ -138,7 +167,6 @@ export function BattleView() {
       assetsRef.current.catCastle = rcImg;
     });
 
-    // Collect all animation keys needed by lineup + stage waves
     const keys = new Set<string>();
     for (const s of engine.slots) keys.add(s.animKey);
     for (const w of currentStage.waves) {
@@ -163,9 +191,7 @@ export function BattleView() {
             const atkDur = loaded.bundle.anims['02']?.duration;
             if (atkDur) engine.animDurations.set(key, atkDur);
           })
-          .catch(() => {
-            // fallback circle renderer handles missing anim gracefully
-          }),
+          .catch(() => {}),
       );
     }
     void Promise.all(animPromises);
@@ -173,7 +199,18 @@ export function BattleView() {
     return () => {
       alive = false;
     };
-  }, [currentStage, lineupUnits, enemiesMap, bgsReq.data, animCatalogMap, catLevel, formIndex, runToken, syncHud]);
+  }, [
+    currentChapter,
+    currentStage,
+    lineupUnits,
+    enemiesMap,
+    bgsReq.data,
+    animCatalogMap,
+    catLevel,
+    formIndex,
+    runToken,
+    syncHud,
+  ]);
 
   // Fixed-timestep 30Hz loop + Canvas render
   useEffect(() => {
@@ -221,10 +258,11 @@ export function BattleView() {
     return () => cancelAnimationFrame(rafId);
   }, [paused, speedMult, syncHud]);
 
-  // Keyboard shortcuts: 1-9/0 deploy, Q wallet, Space cannon, P pause, R restart
+  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      soundRef.current?.unlockFromGesture();
       const engine = engineRef.current;
       if (!engine) return;
 
@@ -241,6 +279,8 @@ export function BattleView() {
         setPaused((v) => !v);
       } else if (e.key === 'r' || e.key === 'R') {
         setRunToken((n) => n + 1);
+      } else if (e.key === 'm' || e.key === 'M') {
+        setMuted((v) => !v);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -248,6 +288,7 @@ export function BattleView() {
   }, [syncHud]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    soundRef.current?.unlockFromGesture();
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = {
       active: true,
@@ -269,19 +310,19 @@ export function BattleView() {
     dragRef.current.active = false;
   };
 
-  if (unitsReq.error || enemiesReq.error || stagesReq.error) {
+  if (unitsReq.error || enemiesReq.error || chaptersReq.error) {
     return (
       <div className="view">
         <div className="error-box">
           <b>战斗数据加载失败</b>
-          <p>{unitsReq.error ?? enemiesReq.error ?? stagesReq.error}</p>
+          <p>{unitsReq.error ?? enemiesReq.error ?? chaptersReq.error}</p>
           <code>npm run data:build</code>
         </div>
       </div>
     );
   }
 
-  if (!unitsReq.data || !enemiesReq.data || !stagesReq.data || !snapshot) {
+  if (!unitsReq.data || !enemiesReq.data || !chaptersReq.data || !currentChapter || !snapshot) {
     return <div className="view loading">正在初始化世界篇战斗引擎…</div>;
   }
 
@@ -293,15 +334,28 @@ export function BattleView() {
   const elapsedSec = (snapshot.frame / 30).toFixed(1);
 
   return (
-    <div className="view battle-view">
+    <div className="view battle-view" onPointerDown={() => soundRef.current?.unlockFromGesture()}>
       <div className="battle-topbar">
+        <select
+          value={chapterIdx}
+          onChange={(e) => setChapterIdx(Number(e.target.value))}
+          aria-label="选择章节"
+          className="battle-select small"
+        >
+          {chaptersReq.data.map((ch, idx) => (
+            <option key={ch.chapter} value={idx}>
+              世界{ch.chapter}章
+            </option>
+          ))}
+        </select>
+
         <select
           value={stageIdx}
           onChange={(e) => setStageIdx(Number(e.target.value))}
           aria-label="选择关卡"
           className="battle-select"
         >
-          {stagesReq.data.map((st) => (
+          {currentChapter.stages.map((st) => (
             <option key={st.id} value={st.id}>
               #{String(st.id + 1).padStart(2, '0')} {st.name} (城HP {st.baseHp})
             </option>
@@ -343,6 +397,9 @@ export function BattleView() {
           >
             {speedMult}x
           </button>
+          <button type="button" className={muted ? 'active' : ''} onClick={() => setMuted((v) => !v)}>
+            {muted ? '静音' : '音效'}
+          </button>
           <button type="button" onClick={() => setRunToken((n) => n + 1)}>
             重开
           </button>
@@ -369,20 +426,21 @@ export function BattleView() {
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
         />
-        <div className="battle-hint">拖拽画面平移视角 · 快捷键 1-0 出兵 / Q 升钱包 / Space 猫咪炮</div>
+        <div className="battle-hint">拖拽画面平移视角 · 1-0 出兵 / Q 升钱包 / Space 猫咪炮 / M 静音</div>
 
         {snapshot.outcome !== 'playing' ? (
           <div className="battle-overlay">
             <div className={`battle-result-card ${snapshot.outcome}`}>
               <h2>{snapshot.outcome === 'victory' ? 'VICTORY · 胜利！' : 'DEFEAT · 战败'}</h2>
               <p>
-                {currentStage?.name} · 用时 {elapsedSec}s · 击杀 {snapshot.kills} · 消费 {snapshot.totalSpent}¢
+                {currentChapter.name} · {currentStage?.name} · 用时 {elapsedSec}s · 击杀 {snapshot.kills} · 消费{' '}
+                {snapshot.totalSpent}¢
               </p>
               <div className="battle-result-actions">
                 <button type="button" onClick={() => setRunToken((n) => n + 1)}>
                   再打一次
                 </button>
-                {snapshot.outcome === 'victory' && stageIdx + 1 < stagesReq.data.length ? (
+                {snapshot.outcome === 'victory' && stageIdx + 1 < currentChapter.stages.length ? (
                   <button type="button" className="primary" onClick={() => setStageIdx((i) => i + 1)}>
                     下一关 →
                   </button>

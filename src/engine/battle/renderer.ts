@@ -11,9 +11,7 @@ export interface BattleRenderAssets {
 }
 
 export interface BattleCamera {
-  /** World X coordinate at the left edge of the viewport. */
   offsetX: number;
-  /** Pixels per world unit (default ~0.55 so ~2300 world units fit 1280px). */
   scale: number;
 }
 
@@ -57,10 +55,9 @@ export function renderBattleCanvas(
   ctx.fillStyle = gndGrad;
   ctx.fillRect(0, groundY, w, h - groundY);
 
-  // 2. Parallax tiled background scenery (bgXXX.png, 1024x512)
+  // 2. Parallax tiled background scenery
   if (assets.bgImage && assets.bgImage.complete && assets.bgImage.naturalWidth > 1) {
     const img = assets.bgImage;
-    // Upper horizon strip (~768x266 in standard PONOS bgXXX.png)
     const srcHorizonW = Math.min(768, img.naturalWidth);
     const srcHorizonH = Math.min(266, Math.floor(img.naturalHeight * 0.52));
     const dstHorizonW = srcHorizonW * scale * 1.35;
@@ -80,7 +77,6 @@ export function renderBattleCanvas(
       );
     }
 
-    // Ground strip (lower half of bgXXX.png)
     const srcGndY = srcHorizonH;
     const srcGndH = Math.min(130, img.naturalHeight - srcGndY);
     if (srcGndH > 8) {
@@ -93,7 +89,6 @@ export function renderBattleCanvas(
     }
   }
 
-  // Subtle horizon line
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -113,13 +108,11 @@ export function renderBattleCanvas(
     const baseW = 128 * scale * 1.35;
     const baseH = 256 * scale * 1.35;
     if (img && img.complete && img.naturalWidth > 1) {
-      ctx.save();
       if (side === 'cat') {
         ctx.drawImage(img, sx - baseW * 0.2, groundY - baseH + 18, baseW, baseH);
       } else {
         ctx.drawImage(img, sx - baseW * 0.8, groundY - baseH + 18, baseW, baseH);
       }
-      ctx.restore();
     } else {
       ctx.fillStyle = side === 'cat' ? '#f59e0b' : '#b91c1c';
       ctx.fillRect(sx - 44, groundY - 140, 88, 140);
@@ -128,7 +121,6 @@ export function renderBattleCanvas(
       ctx.strokeRect(sx - 44, groundY - 140, 88, 140);
     }
 
-    // Base HP bar
     const barW = 116;
     const barH = 12;
     const barX = sx - barW / 2;
@@ -147,7 +139,21 @@ export function renderBattleCanvas(
   drawBase(engine.enemyBaseX, assets.enemyCastle, engine.enemyBaseHp, engine.enemyBaseMaxHp, 'enemy');
   drawBase(engine.catBaseX, assets.catCastle, engine.catBaseHp, engine.catBaseMaxHp, 'cat');
 
-  // 4. Draw entities sorted by zLayer (back to front)
+  // 4. Draw Surge fields (behind/around units)
+  for (const surge of engine.surges) {
+    const sx = worldToScreenX(surge.x);
+    const halfW = 110 * scale;
+    const pulse = 0.65 + 0.35 * Math.sin(engine.frame * 0.6);
+    ctx.save();
+    ctx.fillStyle = surge.side === 'cat' ? `rgba(56, 189, 248, ${0.42 * pulse})` : `rgba(244, 63, 94, ${0.42 * pulse})`;
+    ctx.fillRect(sx - halfW, groundY - 150, halfW * 2, 160);
+    ctx.strokeStyle = surge.side === 'cat' ? '#e0f2fe' : '#fecdd3';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(sx - halfW, groundY - 150, halfW * 2, 160);
+    ctx.restore();
+  }
+
+  // 5. Draw entities sorted by zLayer
   const sorted = [...engine.entities].sort((a, b) =>
     a.zLayer !== b.zLayer ? a.zLayer - b.zLayer : a.uid - b.uid,
   );
@@ -159,7 +165,6 @@ export function renderBattleCanvas(
     const sy = groundY + laneOffset - ent.kbJumpY * scale;
 
     if (ent.state === 'dead') {
-      // Rising soul spirit
       const t = ent.deadTimer / 24;
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - t);
@@ -179,7 +184,6 @@ export function renderBattleCanvas(
         ent.state === 'attack' || ent.state === 'kb'
           ? Math.min(ent.animFrame, dur)
           : ent.animFrame % (dur + 1);
-      // PONOS native sprites: cats face LEFT by default, enemies face RIGHT by default!
       drawAnimFrame(ctx, loaded, anim, frame, {
         x: sx,
         y: sy,
@@ -196,9 +200,56 @@ export function renderBattleCanvas(
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+
+    // Status visual indicators (Freeze / Slow / Weaken / Curse / Strengthen)
+    const badges: { color: string; label: string }[] = [];
+    if (ent.freezeTimer > 0) badges.push({ color: '#38bdf8', label: '冻' });
+    if (ent.slowTimer > 0) badges.push({ color: '#a855f7', label: '缓' });
+    if (ent.weakenTimer > 0) badges.push({ color: '#f97316', label: '弱' });
+    if (ent.curseTimer > 0) badges.push({ color: '#10b981', label: '咒' });
+    if (ent.strengthenActive) badges.push({ color: '#ef4444', label: '怒' });
+
+    if (badges.length > 0) {
+      ctx.save();
+      const startX = sx - ((badges.length - 1) * 16) / 2;
+      badges.forEach((b, idx) => {
+        const bx = startX + idx * 16;
+        const by = sy - 66;
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(bx, by, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 9px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.label, bx, by + 0.5);
+      });
+      ctx.restore();
+    }
   }
 
-  // 5. Cat Cannon beam sweep
+  // 6. Draw active Wave projectiles
+  for (const wave of engine.waves) {
+    const segX = wave.originX + wave.dir * (wave.currentLevel * 200);
+    const sx = worldToScreenX(segX);
+    const colW = (wave.isMini ? 70 : 110) * scale;
+    const colH = wave.isMini ? 88 : 135;
+    ctx.save();
+    const grad = ctx.createLinearGradient(0, groundY - colH, 0, groundY + 10);
+    if (wave.side === 'cat') {
+      grad.addColorStop(0, 'rgba(125, 211, 252, 0.92)');
+      grad.addColorStop(1, 'rgba(37, 99, 235, 0.55)');
+    } else {
+      grad.addColorStop(0, 'rgba(253, 164, 175, 0.92)');
+      grad.addColorStop(1, 'rgba(190, 18, 60, 0.55)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx - colW / 2, groundY - colH, colW, colH + 10);
+    ctx.restore();
+  }
+
+  // 7. Cat Cannon beam sweep
   if (engine.cannonBeam.active) {
     const frontX = worldToScreenX(engine.cannonBeam.x);
     const baseX = worldToScreenX(engine.catBaseX);
@@ -216,7 +267,7 @@ export function renderBattleCanvas(
     ctx.restore();
   }
 
-  // 6. Hit & Boss shockwave effects
+  // 8. Hit / Crit / Savage / WaveBlock / Survive / Boss effects
   for (const fx of engine.effects) {
     const sx = worldToScreenX(fx.x);
     const t = 1 - fx.life / fx.maxLife;
@@ -228,6 +279,26 @@ export function renderBattleCanvas(
       ctx.beginPath();
       ctx.arc(sx, groundY - 60, 40 + t * 480, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (fx.kind === 'crit' || fx.kind === 'savage') {
+      ctx.fillStyle = fx.kind === 'crit' ? '#facc15' : '#f43f5e';
+      ctx.font = '900 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#1f160f';
+      ctx.lineWidth = 3;
+      const label = fx.kind === 'crit' ? `CRIT! ${fx.damage ?? ''}` : `浑身! ${fx.damage ?? ''}`;
+      ctx.strokeText(label, sx, groundY + fx.yOffset - t * 28);
+      ctx.fillText(label, sx, groundY + fx.yOffset - t * 28);
+    } else if (fx.kind === 'waveBlock') {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sx, groundY - 55, 22 + t * 30, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fx.kind === 'survive') {
+      ctx.fillStyle = '#fef08a';
+      ctx.font = '900 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SURVIVE!', sx, groundY + fx.yOffset - t * 22);
     } else {
       ctx.fillStyle = fx.kind === 'base' ? '#fb923c' : '#fef08a';
       ctx.beginPath();
