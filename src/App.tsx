@@ -21,6 +21,7 @@ import { Stage } from './ui/Stage';
 import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
 import { OtotoScreen } from './ui/OtotoScreen';
+import { AkuRealmsScreen } from './ui/AkuRealmsScreen';
 import { EventStagesScreen } from './ui/EventStagesScreen';
 import { GamatotoScreen } from './ui/GamatotoScreen';
 import { GuideScreen } from './ui/GuideScreen';
@@ -35,6 +36,7 @@ type Screen =
   | 'catfruit'
   | 'sol'
   | 'events'
+  | 'aku'
   | 'userrank'
   | 'ototo'
   | 'gamatoto'
@@ -56,6 +58,7 @@ function readInitialScreen(): Screen {
     h === 'catfruit' ||
     h === 'sol' ||
     h === 'events' ||
+    h === 'aku' ||
     h === 'userrank' ||
     h === 'ototo' ||
     h === 'gamatoto' ||
@@ -83,6 +86,7 @@ export default function App() {
   const [activeCatfruitStage, setActiveCatfruitStage] = useState<CatfruitStageDef | null>(null);
   const [activeSolRun, setActiveSolRun] = useState<{ sub: SolSubChapterDef; stage: StageDef; crown: number } | null>(null);
   const [activeEventStage, setActiveEventStage] = useState<EventStageDef | null>(null);
+  const [activeAkuStage, setActiveAkuStage] = useState<StageDef | null>(null);
   const [activeBattleLoadout, setActiveBattleLoadout] = useState<BattleItemsLoadout>({ ...EMPTY_BATTLE_LOADOUT });
   const [battleError, setBattleError] = useState<string | null>(null);
   const { save, updateSave } = useSaveStore();
@@ -126,6 +130,7 @@ export default function App() {
     cfStage: CatfruitStageDef | null,
     solRun: { sub: SolSubChapterDef; stage: StageDef; crown: number } | null = null,
     evStage: EventStageDef | null = null,
+    akuSt: StageDef | null = null,
   ) => {
     const res = spendEnergyAndItemsForStage(save, energyCost);
     if (!res.ok) {
@@ -138,6 +143,7 @@ export default function App() {
     setActiveCatfruitStage(cfStage);
     setActiveSolRun(solRun);
     setActiveEventStage(evStage);
+    setActiveAkuStage(akuSt);
     go('battle', UI_SFX.confirm);
   };
 
@@ -200,6 +206,7 @@ export default function App() {
           onOpenCatfruit={() => go('catfruit', UI_SFX.confirm)}
           onOpenSol={() => go('sol', UI_SFX.confirm)}
           onOpenEvents={() => go('events', UI_SFX.confirm)}
+          onOpenAku={() => go('aku', UI_SFX.confirm)}
           onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
           onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
           onOpenGamatoto={() => go('gamatoto', UI_SFX.confirm)}
@@ -327,6 +334,21 @@ export default function App() {
     );
   }
 
+  if (screen === 'aku') {
+    return (
+      <Stage>
+        <AkuRealmsScreen
+          save={save}
+          onSelectStage={(st) => launchBattle(st.energy || 0, null, null, null, st)}
+          onToggleBattleItem={handleToggleBattleItem}
+          onUseLeadership={handleUseLeadership}
+          battleError={battleError}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
   if (screen === 'userrank') {
     return (
       <Stage>
@@ -382,6 +404,7 @@ export default function App() {
           catfruitStage={activeCatfruitStage}
           solRun={activeSolRun}
           eventStage={activeEventStage}
+          akuStage={activeAkuStage}
           battleItems={activeBattleLoadout}
           onChangeStage={(ch, st) => {
             setActiveCatfruitStage(null);

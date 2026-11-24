@@ -1324,3 +1324,82 @@ export function applyEventVictoryToSave(
     },
   };
 }
+
+// ==================== R11: Aku Realms (魔界篇) Altar Seal & Rewards ====================
+
+export function getAkuClearedCount(save: SaveData): number {
+  let count = 0;
+  for (let i = 0; i < 49; i++) {
+    const code = `aku-${String(i).padStart(2, '0')}`;
+    if ((save.clearedStages[code] ?? 0) > 0) count++;
+  }
+  return count;
+}
+
+/**
+ * Returns the Aku Altar cat level cap (1..49), or null once Mount Aku (aku-48) is cleared (seal broken) or in sandbox mode.
+ */
+export function getAkuAltarCap(save: SaveData): number | null {
+  if (save.sandboxMode) return null;
+  if ((save.clearedStages['aku-48'] ?? 0) > 0) return null;
+  return Math.min(49, 1 + getAkuClearedCount(save));
+}
+
+export function getAkuEffectiveCatLevel(save: SaveData, assetId: number): number {
+  const base = getEffectiveCatLevel(save, assetId);
+  const cap = getAkuAltarCap(save);
+  return cap === null ? base : Math.min(base, cap);
+}
+
+export function isAkuStageUnlocked(save: SaveData, stageId: number): boolean {
+  if (save.sandboxMode || stageId === 0) return true;
+  const prevCode = `aku-${String(stageId - 1).padStart(2, '0')}`;
+  return (save.clearedStages[prevCode] ?? 0) > 0;
+}
+
+export function applyAkuVictoryToSave(
+  save: SaveData,
+  stage: StageDef,
+  xpMult: number,
+  rollFn: () => number = Math.random,
+  loadout?: BattleItemsLoadout,
+): { next: SaveData; reward: StageRewardResult } {
+  const prevClears = save.clearedStages[stage.code] ?? 0;
+  const firstClear = prevClears === 0;
+  const jobMult = loadout?.catJobs ? 1.5 : 1.0;
+  const xpEarned = Math.round((15000 + stage.id * 2200) * (firstClear ? 1.4 : 1.0) * xpMult * jobMult);
+  const catfoodEarned = firstClear ? 30 : 0;
+  const leadershipBonus = firstClear ? 1 : 0;
+
+  const droppedItemIds: number[] = [];
+  const nextItems = { ...save.items };
+  // Drop Aku Catfruit (161) or Aku Catfruit Seed (160)
+  const akuDrop = loadout?.treasureRadar || rollFn() < 0.35 ? 161 : 160;
+  droppedItemIds.push(akuDrop);
+  nextItems[akuDrop] = (nextItems[akuDrop] ?? 0) + 1;
+
+  // Bonus Ototo material
+  const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
+  droppedItemIds.push(matId);
+  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
+
+  return {
+    reward: {
+      xpEarned,
+      catfoodEarned,
+      ticketEarned: false,
+      firstClear,
+      treasureDropped: 0,
+      treasureUpgraded: false,
+      droppedItemIds,
+    },
+    next: {
+      ...save,
+      xp: save.xp + xpEarned,
+      catfood: save.catfood + catfoodEarned,
+      leadership: save.leadership + leadershipBonus,
+      items: nextItems,
+      clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
+    },
+  };
+}

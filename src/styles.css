@@ -4191,3 +4191,62 @@ button {
   background: rgba(88, 28, 135, 0.35);
   border-color: rgba(216, 180, 254, 0.55);
 }
+
+/* ==================== R11: Aku Realms & Zero Legends ==================== */
+.bc-mini-dev.aku { background: linear-gradient(180deg, #9333ea, #3b0764); color: #f3e8ff; border-color: #d8b4fe; }
+.pill-aku {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #581c87, #3b0764);
+  border: 1px solid #d8b4fe;
+  color: #f3e8ff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.bc-aku-seal-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 20px;
+  background: linear-gradient(90deg, rgba(88, 28, 135, 0.55), rgba(15, 23, 42, 0.9));
+  border-bottom: 1px solid rgba(216, 180, 254, 0.35);
+}
+.bc-aku-seal-text { font-size: 12px; color: #f3e8ff; font-weight: 700; }
+.bc-aku-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.bc-aku-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #a855f7, #ec4899, #fde047);
+  transition: width 0.25s ease;
+}
+.bc-aku-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 20px 28px;
+}
+.bc-aku-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(30, 14, 52, 0.88);
+  border: 1px solid rgba(192, 132, 252, 0.4);
+  color: #f3e8ff;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.1s, border-color 0.15s;
+}
+.bc-aku-card:hover:not(:disabled) { transform: translateY(-2px); border-color: #fde047; }
+.bc-aku-card:disabled { opacity: 0.45; cursor: not-allowed; }
+.bc-aku-card.cleared { border-color: #22c55e; background: rgba(22, 46, 38, 0.84); }
+.bc-aku-card.final { border-color: #f43f5e; box-shadow: 0 0 14px rgba(244, 63, 94, 0.35); }
+.bc-aku-head { display: flex; align-items: center; gap: 8px; }
+.bc-aku-num { font-weight: 900; color: #c084fc; font-size: 12px; }
+.bc-aku-head b { font-size: 14px; color: #fef08a; flex: 1; }
+.bc-aku-lock { font-size: 13px; }

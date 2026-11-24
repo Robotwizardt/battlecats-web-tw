@@ -37,8 +37,9 @@ export function SolStagesScreen({
 }: Props) {
   const solReq = useJson<SolSubChapterDef[]>('/data/stages_sol.json');
   const ulReq = useJson<SolSubChapterDef[]>('/data/stages_ul.json');
+  const zlReq = useJson<SolSubChapterDef[]>('/data/stages_zl.json');
   const unitsReq = useJson<Unit[]>('/data/units.json');
-  const [saga, setSaga] = useState<'sol' | 'ul'>('sol');
+  const [saga, setSaga] = useState<'sol' | 'ul' | 'zl'>('sol');
   const [selectedSubIdx, setSelectedSubIdx] = useState(0);
   const [selectedCrown, setSelectedCrown] = useState(1);
 
@@ -48,11 +49,11 @@ export function SolStagesScreen({
     return m;
   }, [unitsReq.data]);
 
-  if (!solReq.data || !ulReq.data || !unitsReq.data) {
+  if (!solReq.data || !ulReq.data || !zlReq.data || !unitsReq.data) {
     return <div className="bc-screen-center loading">載入傳奇關卡（49 大章）資料中…</div>;
   }
 
-  const subchapters = saga === 'ul' ? ulReq.data : solReq.data;
+  const subchapters = saga === 'zl' ? zlReq.data : saga === 'ul' ? ulReq.data : solReq.data;
   const sub = subchapters[selectedSubIdx] ?? subchapters[0];
   const crown = Math.max(1, Math.min(sub.maxCrowns, selectedCrown));
   const activeRestriction = crown === 4 ? sub.fourStarRestriction : null;
@@ -96,6 +97,17 @@ export function SolStagesScreen({
             }}
           >
             🌌 真・傳奇關卡 (UL · {ulReq.data.length}章)
+          </button>
+          <button
+            type="button"
+            className={saga === 'zl' ? 'active' : ''}
+            onClick={() => {
+              setSaga('zl');
+              setSelectedSubIdx(0);
+              setSelectedCrown(1);
+            }}
+          >
+            🌀 零・傳奇 (ZL · {zlReq.data.length}章)
           </button>
         </div>
 

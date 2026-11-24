@@ -15,6 +15,7 @@ interface Props {
   onOpenCatfruit: () => void;
   onOpenSol: () => void;
   onOpenEvents: () => void;
+  onOpenAku: () => void;
   onOpenUserRank: () => void;
   onOpenOtoto: () => void;
   onOpenGamatoto: () => void;
@@ -45,6 +46,7 @@ export function BaseMenuScreen({
   onOpenCatfruit,
   onOpenSol,
   onOpenEvents,
+  onOpenAku,
   onOpenUserRank,
   onOpenOtoto,
   onOpenGamatoto,
@@ -161,6 +163,9 @@ export function BaseMenuScreen({
             </button>
             <button type="button" className="bc-mini-dev ev" onClick={onOpenEvents}>
               🔥 狂亂/XP
+            </button>
+            <button type="button" className="bc-mini-dev aku" onClick={onOpenAku}>
+              😈 魔界篇
             </button>
             <button type="button" className="bc-mini-dev cf" onClick={onOpenCatfruit}>
               🌿 貓薄荷
