@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
-import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, SolSubChapterDef, StageDef, TalentDef, Unit, UserRankRewardDef } from './types';
+import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
 
@@ -32,6 +32,7 @@ export interface SaveData {
   claimedRankRewards: number[];
   equippedCannon: number;
   cannonLevels: Record<number, number>;
+  gamatoto: GamatotoState;
 }
 
 export const SAVE_STORAGE_KEY = 'nyanko_web_tw_1570_save_v1';
@@ -126,7 +127,7 @@ export function createDefaultSave(): SaveData {
     catForms[id] = 0;
   }
   return {
-    version: 4,
+    version: 5,
     xp: 5000,
     np: 50,
     catfood: 1500,
@@ -191,6 +192,15 @@ export function createDefaultSave(): SaveData {
     claimedRankRewards: [],
     equippedCannon: 0,
     cannonLevels: { 0: 1 },
+    gamatoto: {
+      level: 1,
+      xp: 0,
+      helpers: 0,
+      activeAreaId: null,
+      durationHours: 1,
+      startedAt: null,
+      endsAt: null,
+    },
   };
 }
 
@@ -202,7 +212,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 4,
+    version: 5,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -258,6 +268,18 @@ export function normalizeSave(raw: unknown): SaveData {
       r.cannonLevels && typeof r.cannonLevels === 'object'
         ? { 0: 1, ...r.cannonLevels }
         : { 0: 1 },
+    gamatoto:
+      r.gamatoto && typeof r.gamatoto === 'object'
+        ? {
+            level: Math.max(1, Math.floor(r.gamatoto.level ?? 1)),
+            xp: Math.max(0, Math.floor(r.gamatoto.xp ?? 0)),
+            helpers: Math.max(0, Math.min(10, Math.floor(r.gamatoto.helpers ?? 0))),
+            activeAreaId: typeof r.gamatoto.activeAreaId === 'number' ? r.gamatoto.activeAreaId : null,
+            durationHours: r.gamatoto.durationHours === 3 || r.gamatoto.durationHours === 6 ? r.gamatoto.durationHours : 1,
+            startedAt: typeof r.gamatoto.startedAt === 'number' ? r.gamatoto.startedAt : null,
+            endsAt: typeof r.gamatoto.endsAt === 'number' ? r.gamatoto.endsAt : null,
+          }
+        : def.gamatoto,
   };
 }
 
@@ -1019,5 +1041,154 @@ export function applySolVictoryToSave(
       items: nextItems,
       clearedStages: { ...save.clearedStages, [clearKey]: prevClears + 1 },
     },
+  };
+}
+
+// ==================== R8: Gamatoto Expedition & Cat God Miracles ====================
+
+export interface GamatotoClaimReport {
+  areaName: string;
+  xpEarned: number;
+  catfoodEarned: number;
+  gamatotoXpEarned: number;
+  leveledUp: boolean;
+  newLevel: number;
+  helperFound: boolean;
+  droppedItems: { itemId: number; count: number }[];
+  logs: string[];
+}
+
+export function startGamatotoExpeditionInSave(
+  save: SaveData,
+  area: GamatotoAreaDef,
+  durationHours: 1 | 3 | 6,
+  nowMs: number = Date.now(),
+): { next: SaveData; ok: boolean; error?: string } {
+  if (save.gamatoto.activeAreaId !== null) {
+    return { next: save, ok: false, error: '探險隊目前正在出勤中' };
+  }
+  if (!save.sandboxMode && save.gamatoto.level < area.unlockLevel) {
+    return { next: save, ok: false, error: `需達探險隊 Lv.${area.unlockLevel} 解鎖此區域` };
+  }
+  return {
+    ok: true,
+    next: {
+      ...save,
+      gamatoto: {
+        ...save.gamatoto,
+        activeAreaId: area.id,
+        durationHours,
+        startedAt: nowMs,
+        endsAt: nowMs + durationHours * 3_600_000,
+      },
+    },
+  };
+}
+
+export function claimGamatotoExpeditionInSave(
+  save: SaveData,
+  data: GamatotoData,
+  nowMs: number = Date.now(),
+  forceInstant: boolean = false,
+  rng: () => number = Math.random,
+): { next: SaveData; ok: boolean; error?: string; report?: GamatotoClaimReport } {
+  const g = save.gamatoto;
+  if (g.activeAreaId === null || g.endsAt === null) {
+    return { next: save, ok: false, error: '目前沒有出勤中的探險隊' };
+  }
+  if (!forceInstant && !save.sandboxMode && nowMs < g.endsAt) {
+    return { next: save, ok: false, error: '探險隊尚未歸來' };
+  }
+
+  const area = data.areas.find((a) => a.id === g.activeAreaId) ?? data.areas[0];
+  const durMult = g.durationHours === 6 ? 4.2 : g.durationHours === 3 ? 2.4 : 1.0;
+  const helperMult = 1 + g.helpers * 0.08;
+
+  const xpBase = area.xpMin + Math.round((area.xpMax - area.xpMin) * rng());
+  const xpEarned = Math.round(xpBase * durMult * helperMult);
+  const catfoodEarned = Math.max(1, Math.round((1 + rng() * 3) * (g.durationHours === 6 ? 2.5 : g.durationHours === 3 ? 1.6 : 1)));
+  const gamatotoXpEarned = Math.round(area.gamatotoXp * durMult);
+
+  let nextLevel = g.level;
+  const nextGXp = g.xp + gamatotoXpEarned;
+  const maxLv = Math.max(1, data.levelXp.length);
+  while (nextLevel < maxLv && nextGXp >= (data.levelXp[nextLevel - 1] ?? Infinity)) {
+    nextLevel++;
+  }
+  const leveledUp = nextLevel > g.level;
+
+  // Helper recruitment chance (up to 10 helpers)
+  const helperFound = g.helpers < 10 && rng() < (area.id === 15 ? 0.45 : 0.16);
+  const nextHelpers = helperFound ? g.helpers + 1 : g.helpers;
+
+  // Item drops from area's real dropItemIds (filter out 22=catfood since handled above)
+  const nextItems = { ...save.items };
+  const dropCounts = new Map<number, number>();
+  const validPool = area.dropItemIds.filter((id) => id !== 22 && id >= 0);
+  const rolls = g.durationHours === 6 ? 3 : g.durationHours === 3 ? 2 : 1;
+  for (let i = 0; i < rolls; i++) {
+    if (validPool.length > 0 && rng() < 0.72) {
+      const iid = validPool[Math.floor(rng() * validPool.length) % validPool.length];
+      nextItems[iid] = (nextItems[iid] ?? 0) + 1;
+      dropCounts.set(iid, (dropCounts.get(iid) ?? 0) + 1);
+    }
+  }
+  // Always find 1 Ototo material along the way!
+  const matId = OTOTO_MATERIAL_IDS[Math.floor(rng() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
+  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
+  dropCounts.set(matId, (dropCounts.get(matId) ?? 0) + 1);
+
+  const droppedItems = Array.from(dropCounts.entries()).map(([itemId, count]) => ({ itemId, count }));
+
+  // Generate 3 authentic TW mad-libs adventure log entries
+  const logs: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const p = data.logPrefixes[Math.floor(rng() * data.logPrefixes.length) % Math.max(1, data.logPrefixes.length)] ?? '在神秘草叢中';
+    const a = data.logActions[Math.floor(rng() * data.logActions.length) % Math.max(1, data.logActions.length)] ?? '發現了閃亮寶物';
+    logs.push(`探險隊${p}${a}！`);
+  }
+
+  return {
+    ok: true,
+    report: {
+      areaName: area.name,
+      xpEarned,
+      catfoodEarned,
+      gamatotoXpEarned,
+      leveledUp,
+      newLevel: nextLevel,
+      helperFound,
+      droppedItems,
+      logs,
+    },
+    next: {
+      ...save,
+      xp: save.xp + xpEarned,
+      catfood: save.catfood + catfoodEarned,
+      items: nextItems,
+      gamatoto: {
+        level: nextLevel,
+        xp: nextGXp,
+        helpers: nextHelpers,
+        activeAreaId: null,
+        durationHours: g.durationHours,
+        startedAt: null,
+        endsAt: null,
+      },
+    },
+  };
+}
+
+export function spendCatfoodForMiracleInSave(
+  save: SaveData,
+  cost: number,
+): { next: SaveData; ok: boolean; error?: string } {
+  if (save.sandboxMode) return { ok: true, next: save };
+  if (save.catfood < cost) {
+    return { ok: false, next: save, error: `貓罐頭不足（需要 ${cost}，目前 ${save.catfood}）` };
+  }
+  return {
+    ok: true,
+    next: { ...save, catfood: save.catfood - cost },
   };
 }

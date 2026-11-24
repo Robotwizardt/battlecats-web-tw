@@ -174,7 +174,8 @@ export interface HitEffect {
     | 'warp'
     | 'dodge'
     | 'sniper'
-    | 'ironWall';
+    | 'ironWall'
+    | 'god';
   damage?: number;
 }
 
@@ -259,4 +260,5 @@ export interface BattleSnapshot {
   catCpuEnabled: boolean;
   sniperEnabled: boolean;
   sniperCooldown: number;
+  babyBoomTimer: number;
 }

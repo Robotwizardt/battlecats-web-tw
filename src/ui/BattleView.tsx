@@ -19,6 +19,7 @@ import {
   getEffectiveCatLevel,
   getTreasureSummary,
   isStageUnlocked,
+  spendCatfoodForMiracleInSave,
   type SaveData,
   type StageRewardResult,
 } from '../game/saveStore';
@@ -68,6 +69,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   const cannonsReq = useJson<CannonDef[]>('/data/cannons.json');
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [godOpen, setGodOpen] = useState(false);
+  const [godToast, setGodToast] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [speedMult, setSpeedMult] = useState<1 | 2 | 3>(battleItems?.speedUp ? 2 : 1);
   const [runToken, setRunToken] = useState(0);
@@ -332,7 +335,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
 
       const engine = engineRef.current;
       if (engine) {
-        if (!menuOpen) {
+        if (!menuOpen && !godOpen) {
           acc += dt * speedMult;
           let steps = 0;
           while (acc >= STEP_MS && steps < 6) {
@@ -363,7 +366,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [menuOpen, speedMult, syncHud]);
+  }, [menuOpen, godOpen, speedMult, syncHud]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -535,6 +538,26 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         {battleItems?.richCat ? <span className="bc-hud-active-chip">💰土豪貓</span> : null}
         {battleItems?.treasureRadar ? <span className="bc-hud-active-chip">📡雷達</span> : null}
         {battleItems?.catJobs ? <span className="bc-hud-active-chip">📘XP×1.5</span> : null}
+
+        {!solRun && !catfruitStage ? (
+          <button
+            type="button"
+            className="bc-hud-god-btn"
+            title="召喚貓咪神奇蹟（消耗貓罐頭）"
+            onClick={() => {
+              soundRef.current?.playSfxId(UI_SFX.tap);
+              setGodOpen(true);
+            }}
+          >
+            ⚡ 貓咪神
+          </button>
+        ) : null}
+
+        {snapshot.babyBoomTimer > 0 ? (
+          <span className="bc-hud-babyboom-pill">
+            🔥 神速出擊 {Math.ceil(snapshot.babyBoomTimer / 30)}s（0円/0CD）
+          </span>
+        ) : null}
 
         <div className="bc-stage-pill">
           {solRun ? `傳奇 ${solRun.sub.name} (${solRun.crown}★)` : catfruitStage ? '貓薄荷關卡' : currentChapter.name} · {currentStage.name}
@@ -768,6 +791,57 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
       ) : null}
 
       {/* PAUSE / OPTIONS MODAL (Stage select, Lineup, Upgrade, Audio, Dev Tools) */}
+      {godToast ? <div className="bc-toast">{godToast}</div> : null}
+
+      {godOpen && snapshot.outcome === 'playing' ? (
+        <div className="bc-battle-overlay" onClick={() => setGodOpen(false)}>
+          <div className="bc-god-modal" onClick={(e) => e.stopPropagation()}>
+            <h2>⚡ 貓咪神（CAT GOD）· 奇蹟召喚</h2>
+            <p className="bc-god-sub">
+              持有貓罐頭：🥫 {save.sandboxMode ? '∞（沙盒免費）' : save.catfood}
+            </p>
+            <div className="bc-god-grid">
+              {(
+                [
+                  { id: 'money', title: '💰 金錢滿溢', cost: 10, desc: '立即將戰鬥錢包補滿至上限！' },
+                  { id: 'heal', title: '💚 治癒之光', cost: 10, desc: '全體己方貓咪回滿 HP 並解除所有負面狀態！' },
+                  { id: 'wrath', title: '⚡ 神之憤怒', cost: 20, desc: '對全場敵人降下天雷傷害並強力擊退！' },
+                  { id: 'babyBoom', title: '🔥 神速出擊', cost: 90, desc: '60 秒內全體貓咪 0円 且 0 冷卻無限召喚！' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className="bc-god-miracle-btn"
+                  onClick={() => {
+                    const spend = spendCatfoodForMiracleInSave(save, m.cost);
+                    if (!spend.ok) {
+                      setGodToast(spend.error ?? '貓罐頭不足');
+                      window.setTimeout(() => setGodToast(null), 2200);
+                      return;
+                    }
+                    updateSave(() => spend.next);
+                    if (engine && engine.castCatGodMiracle(m.id)) {
+                      syncHud(engine);
+                    }
+                    setGodOpen(false);
+                  }}
+                >
+                  <div className="bc-god-m-head">
+                    <b>{m.title}</b>
+                    <span>🥫 {save.sandboxMode ? 0 : m.cost}</span>
+                  </div>
+                  <p>{m.desc}</p>
+                </button>
+              ))}
+            </div>
+            <button type="button" className="bc-mini-dev" onClick={() => setGodOpen(false)}>
+              關閉返回戰場
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {menuOpen ? (
         <div className="bc-modal-backdrop" onClick={() => setMenuOpen(false)}>
           <div className="bc-pause-dialog" onClick={(e) => e.stopPropagation()}>

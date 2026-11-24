@@ -83,6 +83,8 @@ export class BattleEngine {
   catCpuEnabled = false;
   sniperEnabled = false;
   sniperCooldown = 180;
+  babyBoomTimer = 0;
+  godFlashTimer = 0;
   private cpuCooldown = 12;
   private ironWallTimers = new Map<number, number>();
 
@@ -256,6 +258,7 @@ export class BattleEngine {
       catCpuEnabled: this.catCpuEnabled,
       sniperEnabled: this.sniperEnabled,
       sniperCooldown: this.sniperCooldown,
+      babyBoomTimer: this.babyBoomTimer,
     };
   }
 
@@ -263,8 +266,10 @@ export class BattleEngine {
     if (this.outcome !== 'playing') return false;
     const slot = this.slots[slotIndex];
     if (!slot) return false;
-    if (slot.cooldownLeft > 0) return false;
-    if (this.money < slot.cost) return false;
+    if (this.babyBoomTimer <= 0) {
+      if (slot.cooldownLeft > 0) return false;
+      if (this.money < slot.cost) return false;
+    }
     const maxCatsAllowed = this.stage.restriction?.maxDeploy ? Math.min(MAX_CATS, this.stage.restriction.maxDeploy) : MAX_CATS;
     if (this.catCount >= maxCatsAllowed) return false;
     return true;
@@ -282,9 +287,13 @@ export class BattleEngine {
       damage: Math.max(0, Math.round(a.damage * this.bonuses.attackMult)),
     }));
 
-    this.money -= slot.cost;
-    this.totalSpent += slot.cost;
-    slot.cooldownLeft = slot.cooldownMax;
+    if (this.babyBoomTimer <= 0) {
+      this.money -= slot.cost;
+      this.totalSpent += slot.cost;
+      slot.cooldownLeft = slot.cooldownMax;
+    } else {
+      slot.cooldownLeft = 0;
+    }
 
     const animDur = this.animDurations.get(slot.animKey) ?? Math.max(16, (computed.attacks[0]?.foreswing ?? 8) + 8);
     const zLayer = this.rng.nextInt(1, 8);
@@ -377,6 +386,71 @@ export class BattleEngine {
 
   setSniperEnabled(enabled: boolean): void {
     this.sniperEnabled = enabled;
+  }
+
+  castCatGodMiracle(miracle: 'money' | 'heal' | 'wrath' | 'babyBoom'): boolean {
+    if (this.outcome !== 'playing') return false;
+    this.godFlashTimer = 26;
+    if (miracle === 'money') {
+      this.money = this.walletMax;
+      this.effects.push({
+        id: this.nextEffectId++,
+        x: this.catBaseX - 120,
+        yOffset: -90,
+        life: 28,
+        maxLife: 28,
+        kind: 'god',
+      });
+      this.emit('wallet');
+      return true;
+    }
+    if (miracle === 'heal') {
+      for (const e of this.entities) {
+        if (e.side === 'cat' && e.state !== 'dead') {
+          e.hp = e.maxHp;
+          e.freezeTimer = 0;
+          e.slowTimer = 0;
+          e.weakenTimer = 0;
+          e.curseTimer = 0;
+          this.effects.push({
+            id: this.nextEffectId++,
+            x: e.x,
+            yOffset: -60,
+            life: 24,
+            maxLife: 24,
+            kind: 'god',
+          });
+        }
+      }
+      this.emit('cannon');
+      return true;
+    }
+    if (miracle === 'wrath') {
+      for (const e of this.entities) {
+        if (e.side === 'enemy' && isTargetable(e)) {
+          const dmg = 2000 + Math.round(e.maxHp * 0.15);
+          this.applyDirectDamage(e, dmg, true, false, 'god', false, false, false, false);
+          this.triggerKnockback(e, 24, 18);
+        }
+      }
+      this.emit('boss');
+      return true;
+    }
+    if (miracle === 'babyBoom') {
+      this.babyBoomTimer = 1800; // 60 seconds @ 30Hz
+      for (const s of this.slots) s.cooldownLeft = 0;
+      this.effects.push({
+        id: this.nextEffectId++,
+        x: this.catBaseX - 180,
+        yOffset: -100,
+        life: 32,
+        maxLife: 32,
+        kind: 'god',
+      });
+      this.emit('cannon');
+      return true;
+    }
+    return false;
   }
 
   private getFrontlineX(): number {
@@ -514,6 +588,12 @@ export class BattleEngine {
 
     if (this.bossShockwaveTimer > 0) {
       this.bossShockwaveTimer -= 1;
+    }
+    if (this.babyBoomTimer > 0) {
+      this.babyBoomTimer -= 1;
+    }
+    if (this.godFlashTimer > 0) {
+      this.godFlashTimer -= 1;
     }
 
     if (

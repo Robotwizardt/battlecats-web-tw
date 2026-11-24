@@ -533,6 +533,14 @@ def build_enemies(raw: Path) -> list[dict]:
     # t_unit.csv rows 0 and 1 are empty placeholder rows.
     # Row 2 corresponds to 0-based enemy_id 0 (狗仔 / 000_e), and stage CSV enemy_id == t_unit row index.
     enemies: list[dict] = []
+    enemy_descs: list[str] = []
+    epb_path = raw / "resLocal" / "EnemyPictureBook_tw.csv"
+    if epb_path.exists():
+        for line in epb_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            parts = [x.strip() for x in line.split("|")]
+            body = "".join(x for x in parts[1:] if x and x != "＠")
+            enemy_descs.append(body)
+
     for row_idx in range(2, len(rows)):
         enemy_id = row_idx - 2
         try:
@@ -561,6 +569,7 @@ def build_enemies(raw: Path) -> list[dict]:
                 else None,
                 "attackInterval": es.attack_interval.frames if es.attack_interval else None,
                 "attacks": extract_attacks(es),
+                "description": enemy_descs[row_idx - 2] if 0 <= (row_idx - 2) < len(enemy_descs) else "",
                 "traits": traits,
                 "combatAbilities": extract_enemy_combat_abilities(es),
             }
@@ -736,6 +745,71 @@ def build_cannons(raw: Path, assets: Path) -> list[dict]:
             }
         )
     return cannons
+
+
+def build_gamatoto(raw: Path) -> dict:
+    """Export official TW Gamatoto Expedition areas (16 zones), level XP curve, and mad-lib logs."""
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+
+    names: list[str] = []
+    np_path = res_dir / "GamatotoExpedition_Stage_name_tw.csv"
+    if np_path.exists():
+        for line in np_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            nm = line.split("|")[0].strip()
+            if nm:
+                names.append(nm)
+
+    level_xp: list[int] = []
+    lv_path = data_dir / "GamatotoExpedition.csv"
+    if lv_path.exists():
+        for row in read_csv_rows(lv_path):
+            v = cell_int(row[0]) if row else None
+            if v is not None and v > 0:
+                level_xp.append(v)
+
+    def read_log_list(fn: str) -> list[str]:
+        lp = res_dir / fn
+        out_l: list[str] = []
+        if lp.exists():
+            for line in lp.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+                txt = line.split("|")[0].strip()
+                if txt and txt != "＠" and not txt.startswith("//"):
+                    out_l.append(txt)
+        return out_l
+
+    log_prefixes = read_log_list("GamatotoExpedition_Log_2_tw.csv")[:50]
+    log_actions = read_log_list("GamatotoExpedition_Log_3_tw.csv")[:50]
+
+    areas: list[dict] = []
+    st_path = data_dir / "GamatotoExpedition_Stage.csv"
+    if st_path.exists():
+        for idx, row in enumerate(read_csv_rows(st_path)):
+            vals = [cell_int(c) for c in row]
+            if len(vals) < 35 or vals[2] is None:
+                continue
+            drop_ids: list[int] = []
+            for col in (15, 21, 27, 33):
+                if col < len(vals) and vals[col] is not None and vals[col] >= 0:
+                    if vals[col] not in drop_ids:
+                        drop_ids.append(vals[col])
+            areas.append(
+                {
+                    "id": idx,
+                    "name": names[idx] if idx < len(names) else f"探險區域 #{idx + 1}",
+                    "unlockLevel": 1 if idx == 0 else min(50, idx * 3),
+                    "gamatotoXp": vals[4] or 500,
+                    "xpMin": (vals[10] or 100) * 12,
+                    "xpMax": (vals[11] or 150) * 18,
+                    "dropItemIds": drop_ids,
+                }
+            )
+    return {
+        "areas": areas,
+        "levelXp": level_xp[:130],
+        "logPrefixes": log_prefixes,
+        "logActions": log_actions,
+    }
 
 
 def build_talents(raw: Path) -> dict[str, list[dict]]:
@@ -2084,6 +2158,7 @@ def main() -> None:
     user_rank_data = build_user_rank(raw)
     cannons_data = build_cannons(raw, assets)
     sol_chapters = build_stages_sol(raw)
+    gamatoto_data = build_gamatoto(raw)
     ui_dir = assets / "ui"
     ui_dir.mkdir(parents=True, exist_ok=True)
     for src_img in (
@@ -2142,6 +2217,7 @@ def main() -> None:
     dump("user_rank.json", user_rank_data)
     dump("cannons.json", cannons_data)
     dump("stages_sol.json", sol_chapters)
+    dump("gamatoto.json", gamatoto_data)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

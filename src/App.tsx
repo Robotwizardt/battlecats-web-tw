@@ -21,6 +21,8 @@ import { Stage } from './ui/Stage';
 import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
 import { OtotoScreen } from './ui/OtotoScreen';
+import { GamatotoScreen } from './ui/GamatotoScreen';
+import { GuideScreen } from './ui/GuideScreen';
 import { SolStagesScreen } from './ui/SolStagesScreen';
 import { UserRankScreen } from './ui/UserRankScreen';
 import { WorldMapScreen } from './ui/WorldMapScreen';
@@ -33,6 +35,8 @@ type Screen =
   | 'sol'
   | 'userrank'
   | 'ototo'
+  | 'gamatoto'
+  | 'guide'
   | 'battle'
   | 'gacha'
   | 'lineup'
@@ -51,6 +55,8 @@ function readInitialScreen(): Screen {
     h === 'sol' ||
     h === 'userrank' ||
     h === 'ototo' ||
+    h === 'gamatoto' ||
+    h === 'guide' ||
     h === 'battle' ||
     h === 'gacha' ||
     h === 'lineup' ||
@@ -189,6 +195,8 @@ export default function App() {
           onOpenSol={() => go('sol', UI_SFX.confirm)}
           onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
           onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
+          onOpenGamatoto={() => go('gamatoto', UI_SFX.confirm)}
+          onOpenGuide={() => go('guide', UI_SFX.tap)}
           onUseLeadership={handleUseLeadership}
           onOpenDev={() => go('data', UI_SFX.tap)}
           onBackTitle={() => go('title', UI_SFX.cancel)}
@@ -317,6 +325,26 @@ export default function App() {
           onUpdateSave={updateSave}
           onBack={() => go('base', UI_SFX.cancel)}
         />
+      </Stage>
+    );
+  }
+
+  if (screen === 'gamatoto') {
+    return (
+      <Stage>
+        <GamatotoScreen
+          save={save}
+          onUpdateSave={updateSave}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'guide') {
+    return (
+      <Stage>
+        <GuideScreen save={save} onBack={() => go('base', UI_SFX.cancel)} />
       </Stage>
     );
   }

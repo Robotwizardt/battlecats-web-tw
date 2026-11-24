@@ -16,6 +16,8 @@ interface Props {
   onOpenSol: () => void;
   onOpenUserRank: () => void;
   onOpenOtoto: () => void;
+  onOpenGamatoto: () => void;
+  onOpenGuide: () => void;
   onUseLeadership: () => void;
   onOpenDev: () => void;
   onBackTitle: () => void;
@@ -43,6 +45,8 @@ export function BaseMenuScreen({
   onOpenSol,
   onOpenUserRank,
   onOpenOtoto,
+  onOpenGamatoto,
+  onOpenGuide,
   onUseLeadership,
   onOpenDev,
   onBackTitle,
@@ -161,6 +165,12 @@ export function BaseMenuScreen({
             </button>
             <button type="button" className="bc-mini-dev ototo" onClick={onOpenOtoto}>
               🔧 開發隊
+            </button>
+            <button type="button" className="bc-mini-dev gama" onClick={onOpenGamatoto}>
+              🧭 探險隊
+            </button>
+            <button type="button" className="bc-mini-dev guide" onClick={onOpenGuide}>
+              📖 圖鑑
             </button>
             <button type="button" className="bc-mini-dev" onClick={onOpenDev}>
               圖鑑 / Dev

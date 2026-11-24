@@ -101,6 +101,7 @@ export interface Enemy {
   foreswing: number | null;
   attackInterval: number | null;
   attacks: AttackSpec[];
+  description?: string;
   traits: string[];
   combatAbilities: CombatAbilities;
 }
@@ -314,3 +315,32 @@ export interface SolSubChapterDef {
   fourStarRestriction: StageRestriction;
   stages: StageDef[];
 }
+
+export interface GamatotoAreaDef {
+  id: number;
+  name: string;
+  unlockLevel: number;
+  gamatotoXp: number;
+  xpMin: number;
+  xpMax: number;
+  dropItemIds: number[];
+}
+
+export interface GamatotoData {
+  areas: GamatotoAreaDef[];
+  levelXp: number[];
+  logPrefixes: string[];
+  logActions: string[];
+}
+
+export interface GamatotoState {
+  level: number;
+  xp: number;
+  helpers: number;
+  activeAreaId: number | null;
+  durationHours: 1 | 3 | 6;
+  startedAt: number | null;
+  endsAt: number | null;
+}
+
+export type CatGodMiracleId = 'money' | 'heal' | 'wrath' | 'babyBoom';

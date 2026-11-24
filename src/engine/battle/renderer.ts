@@ -428,6 +428,14 @@ export function renderBattleCanvas(
     ctx.restore();
   }
 
+  // 8.5 Cat God Miracle golden flash
+  if (engine.godFlashTimer > 0) {
+    ctx.save();
+    ctx.fillStyle = `rgba(254, 240, 138, ${(engine.godFlashTimer / 26) * 0.45})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
   // 9. Crisp impact flashes, crits & boss shockwave
   for (const fx of engine.effects) {
     const sx = worldToScreenX(fx.x);
@@ -472,7 +480,8 @@ export function renderBattleCanvas(
       fx.kind === 'warp' ||
       fx.kind === 'dodge' ||
       fx.kind === 'sniper' ||
-      fx.kind === 'ironWall'
+      fx.kind === 'ironWall' ||
+      fx.kind === 'god'
     ) {
       const labelMap: Record<string, [string, string]> = {
         zombieKill: ['Z-KILL!', '#c084fc'],
@@ -483,6 +492,7 @@ export function renderBattleCanvas(
         dodge: ['DODGE!', '#fef08a'],
         sniper: ['SNIPE!', '#ef4444'],
         ironWall: ['WALL!', '#cbd5e1'],
+        god: ['⚡ GOD MIRACLE!', '#fde047'],
       };
       const [txt, col] = labelMap[fx.kind];
       ctx.font = '900 14px system-ui, sans-serif';
