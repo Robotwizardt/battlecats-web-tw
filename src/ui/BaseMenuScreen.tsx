@@ -14,6 +14,7 @@ interface Props {
   onOpenGacha: () => void;
   onOpenCatfruit: () => void;
   onOpenSol: () => void;
+  onOpenEvents: () => void;
   onOpenUserRank: () => void;
   onOpenOtoto: () => void;
   onOpenGamatoto: () => void;
@@ -43,6 +44,7 @@ export function BaseMenuScreen({
   onOpenGacha,
   onOpenCatfruit,
   onOpenSol,
+  onOpenEvents,
   onOpenUserRank,
   onOpenOtoto,
   onOpenGamatoto,
@@ -155,7 +157,10 @@ export function BaseMenuScreen({
           <div className="bc-base-sub-row">
             <span>通關 {clearedCount} 關 · 寶物 {treas.pct}% (金{treas.goldCount} 銀{treas.silverCount} 銅{treas.bronzeCount})</span>
             <button type="button" className="bc-mini-dev sol" onClick={onOpenSol}>
-              📜 傳奇關卡
+              📜 傳奇
+            </button>
+            <button type="button" className="bc-mini-dev ev" onClick={onOpenEvents}>
+              🔥 狂亂/XP
             </button>
             <button type="button" className="bc-mini-dev cf" onClick={onOpenCatfruit}>
               🌿 貓薄荷

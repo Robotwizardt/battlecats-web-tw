@@ -62,6 +62,19 @@ export function calculateHitDamage(
     }
   }
 
+  // 3b. Modern BCU Sub-Trait Slayers (Behemoth 2.5x, Colossus 1.6x, Sage 1.2x)
+  if (attackerSide === 'cat') {
+    if (attackerAbilities.behemothSlayer && target.traits.includes('超兽')) {
+      dmg *= 2.5;
+    }
+    if (attackerAbilities.colossusSlayer && target.traits.includes('超生命体')) {
+      dmg *= 1.6;
+    }
+    if (attackerAbilities.sageSlayer && target.traits.includes('超贤者')) {
+      dmg *= 1.2;
+    }
+  }
+
   // 4. Defensive trait resistance (enemy -> cat)
   if (target.side === 'cat' && attackerSide === 'enemy') {
     const defCursed = target.curseTimer > 0;
@@ -104,13 +117,23 @@ export function calculateHitDamage(
 /** Apply defender's trait-based damage reduction (strong / resistant / insanelyTough) for cat defenders. */
 export function applyDefenderResistance(dmg: number, attackerTraits: string[], defender: BattleEntity): number {
   if (defender.side !== 'cat') return dmg;
-  if (!matchesTrait(defender.targets, attackerTraits, defender.curseTimer > 0)) return dmg;
   let out = dmg;
-  if (defender.abilities.insanelyTough) {
-    out /= 6;
-  } else if (defender.abilities.resistant) {
-    out *= 0.25;
-  } else if (defender.abilities.strong) {
+  if (matchesTrait(defender.targets, attackerTraits, defender.curseTimer > 0)) {
+    if (defender.abilities.insanelyTough) {
+      out /= 6;
+    } else if (defender.abilities.resistant) {
+      out *= 0.25;
+    } else if (defender.abilities.strong) {
+      out *= 0.5;
+    }
+  }
+  if (defender.abilities.behemothSlayer && attackerTraits.includes('超兽')) {
+    out *= 0.6;
+  }
+  if (defender.abilities.colossusSlayer && attackerTraits.includes('超生命体')) {
+    out *= 0.7;
+  }
+  if (defender.abilities.sageSlayer && attackerTraits.includes('超贤者')) {
     out *= 0.5;
   }
   return Math.max(1, Math.round(out));

@@ -28,6 +28,12 @@ export interface CombatAbilities {
   surgeImmunity?: boolean;
   warpBlocker?: boolean;
   counterSurge?: boolean;
+  toxicImmunity?: boolean;
+  colossusSlayer?: boolean;
+  behemothSlayer?: boolean;
+  sageSlayer?: boolean;
+  behemothDodge?: { prob: number; duration: number };
+  toxic?: { prob: number; hpPercent: number };
   knockback?: { prob: number };
   freeze?: { prob: number; duration: number };
   slow?: { prob: number; duration: number };
@@ -344,3 +350,13 @@ export interface GamatotoState {
 }
 
 export type CatGodMiracleId = 'money' | 'heal' | 'wrath' | 'babyBoom';
+
+export interface EventStageDef extends StageDef {
+  category: 'crazed' | 'manic' | 'xp';
+  stageSubtitle: string;
+  difficulty: string;
+  color: string;
+  bonusXp: number;
+  unlockUnitAssetId?: number;
+  unlockTrueFormAssetId?: number;
+}

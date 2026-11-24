@@ -481,7 +481,8 @@ export function renderBattleCanvas(
       fx.kind === 'dodge' ||
       fx.kind === 'sniper' ||
       fx.kind === 'ironWall' ||
-      fx.kind === 'god'
+      fx.kind === 'god' ||
+      fx.kind === 'toxic'
     ) {
       const labelMap: Record<string, [string, string]> = {
         zombieKill: ['Z-KILL!', '#c084fc'],
@@ -493,6 +494,7 @@ export function renderBattleCanvas(
         sniper: ['SNIPE!', '#ef4444'],
         ironWall: ['WALL!', '#cbd5e1'],
         god: ['⚡ GOD MIRACLE!', '#fde047'],
+        toxic: ['☠ TOXIC!', '#c084fc'],
       };
       const [txt, col] = labelMap[fx.kind];
       ctx.font = '900 14px system-ui, sans-serif';

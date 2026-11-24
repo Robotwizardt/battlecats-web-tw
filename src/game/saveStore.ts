@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
-import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, Unit, UserRankRewardDef } from './types';
+import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
 
@@ -317,7 +317,7 @@ export function getCatLevelCap(save: SaveData, unit: Unit): number {
 export function hasTrueFormUnlocked(save: SaveData, unit: Unit): boolean {
   if (unit.forms.length < 3) return false;
   if (save.sandboxMode) return true;
-  if (unit.trueFormEvolve) {
+  if (unit.trueFormEvolve || (unit.assetId >= 91 && unit.assetId <= 99)) {
     return Boolean(save.evolvedTrueForms[unit.assetId]);
   }
   // Basic cats & non-catfruit cats unlock True Form at effective Lv 30 (20+10) or Lv 20 for early play
@@ -601,6 +601,8 @@ export interface StageRewardResult {
   treasureDropped: TreasureGrade;
   treasureUpgraded: boolean;
   droppedItemIds?: number[];
+  unlockedCatAssetId?: number;
+  unlockedTrueFormAssetId?: number;
 }
 
 export function applyStageVictoryToSave(
@@ -1190,5 +1192,85 @@ export function spendCatfoodForMiracleInSave(
   return {
     ok: true,
     next: { ...save, catfood: save.catfood - cost },
+  };
+}
+
+// ==================== R9: Event Stages (Crazed / Manic / XP) Rewards ====================
+
+export function applyEventVictoryToSave(
+  save: SaveData,
+  ev: EventStageDef,
+  xpMult: number,
+  rollFn: () => number = Math.random,
+  loadout?: BattleItemsLoadout,
+): { next: SaveData; reward: StageRewardResult } {
+  const prevClears = save.clearedStages[ev.code] ?? 0;
+  const firstClear = prevClears === 0;
+  const jobMult = loadout?.catJobs ? 1.5 : 1.0;
+  const xpEarned = Math.round(ev.bonusXp * (firstClear ? 1.25 : 1.0) * xpMult * jobMult);
+  const catfoodEarned = firstClear ? 30 : 0;
+  const leadershipBonus = firstClear ? 1 : 0;
+
+  let unlockedAssetIds = save.unlockedAssetIds;
+  let catLevels = save.catLevels;
+  let catPlusLevels = save.catPlusLevels;
+  let catForms = save.catForms;
+  let evolvedTrueForms = save.evolvedTrueForms;
+  let unlockedCatAssetId: number | undefined;
+  let unlockedTrueFormAssetId: number | undefined;
+
+  if (typeof ev.unlockUnitAssetId === 'number') {
+    const aid = ev.unlockUnitAssetId;
+    if (!unlockedAssetIds.includes(aid)) {
+      unlockedAssetIds = [...unlockedAssetIds, aid];
+      catLevels = { ...catLevels, [aid]: 1 };
+      catPlusLevels = { ...catPlusLevels, [aid]: 0 };
+      catForms = { ...catForms, [aid]: 0 };
+      unlockedCatAssetId = aid;
+    }
+  }
+
+  if (typeof ev.unlockTrueFormAssetId === 'number') {
+    const aid = ev.unlockTrueFormAssetId;
+    if (!evolvedTrueForms[aid]) {
+      evolvedTrueForms = { ...evolvedTrueForms, [aid]: true };
+      unlockedTrueFormAssetId = aid;
+      if (unlockedAssetIds.includes(aid)) {
+        catForms = { ...catForms, [aid]: 2 };
+      }
+    }
+  }
+
+  const droppedItemIds: number[] = [];
+  const nextItems = { ...save.items };
+  const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
+  droppedItemIds.push(matId);
+  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
+
+  return {
+    reward: {
+      xpEarned,
+      catfoodEarned,
+      ticketEarned: false,
+      firstClear,
+      treasureDropped: 0,
+      treasureUpgraded: false,
+      droppedItemIds,
+      unlockedCatAssetId,
+      unlockedTrueFormAssetId,
+    },
+    next: {
+      ...save,
+      xp: save.xp + xpEarned,
+      catfood: save.catfood + catfoodEarned,
+      leadership: save.leadership + leadershipBonus,
+      items: nextItems,
+      unlockedAssetIds,
+      catLevels,
+      catPlusLevels,
+      catForms,
+      evolvedTrueForms,
+      clearedStages: { ...save.clearedStages, [ev.code]: prevClears + 1 },
+    },
   };
 }

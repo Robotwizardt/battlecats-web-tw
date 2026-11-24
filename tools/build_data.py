@@ -249,6 +249,9 @@ def extract_cat_combat_abilities(cs: CatStats) -> dict[str, Any]:
         ("surgeImmunity", "surge_immunity"),
         ("warpBlocker", "warp_blocker"),
         ("counterSurge", "counter_surge"),
+        ("toxicImmunity", "toxic_immunity"),
+        ("colossusSlayer", "collossus_slayer"),
+        ("behemothSlayer", "behemoth_slayer"),
     ):
         if getattr(cs, attr, False):
             ab[key] = True
@@ -300,6 +303,9 @@ def extract_cat_combat_abilities(cs: CatStats) -> dict[str, Any]:
         ab["dodge"] = {"prob": prob_percent(cs.dodge), "duration": frames_val(cs.dodge.time)}
     if prob_percent(cs.curse) > 0:
         ab["curse"] = {"prob": prob_percent(cs.curse), "duration": frames_val(cs.curse.time)}
+    bd = getattr(cs, "behemoth_dodge", None)
+    if bd is not None and prob_percent(bd) > 0:
+        ab["behemothDodge"] = {"prob": prob_percent(bd), "duration": frames_val(getattr(bd, "time", None)) or 30}
     return ab
 
 
@@ -379,6 +385,9 @@ def extract_enemy_combat_abilities(es: EnemyStats) -> dict[str, Any]:
             "minDist": int(getattr(es.warp, "min_distance", 0) or 0),
             "maxDist": int(getattr(es.warp, "max_distance", 0) or 0),
         }
+    tx = getattr(es, "toxic", None)
+    if tx is not None and prob_percent(tx) > 0:
+        ab["toxic"] = {"prob": prob_percent(tx), "hpPercent": int(getattr(tx, "hp_percent", 0) or 0)}
     return ab
 
 
@@ -550,6 +559,12 @@ def build_enemies(raw: Path) -> list[dict]:
             continue
         name = names[enemy_id] if enemy_id < len(names) and names[enemy_id] else f"敌人 {enemy_id}"
         traits = [label for attr, label in ENEMY_TRAITS if getattr(es, attr, False)]
+        if getattr(es, "baron", False) and "超生命体" not in traits:
+            traits.append("超生命体")
+        if getattr(es, "behemoth", False) and "超兽" not in traits:
+            traits.append("超兽")
+        if len(rows[row_idx]) > 104 and (cell_int(rows[row_idx][104]) or 0) > 0 and "超贤者" not in traits:
+            traits.append("超贤者")
         enemies.append(
             {
                 "id": enemy_id,
@@ -1194,6 +1209,142 @@ def load_stage_options(raw: Path) -> dict[tuple[int, int, int], dict]:
                 "maxCost": max_cost,
                 "groupId": group_id,
             }
+    return out
+
+
+def build_event_stages(raw: Path) -> list[dict]:
+    """Export official Crazed 9, Manic 9, and XP 4 event stages with authentic drop unlocks."""
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+
+    sn_rs: list[list[str]] = []
+    sn_path = res_dir / "StageName_RS_tw.csv"
+    if sn_path.exists():
+        for line in sn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            sn_rs.append([x.strip() for x in line.split("|") if x.strip() and x.strip() != "＠"])
+
+    crazed_names = [
+        ("狂亂貓降臨", 91),
+        ("狂亂坦克貓降臨", 92),
+        ("狂亂戰鬥貓降臨", 93),
+        ("狂亂噁心貓降臨", 94),
+        ("狂亂牛貓降臨", 95),
+        ("狂亂鳥貓降臨", 96),
+        ("狂亂魚貓降臨", 97),
+        ("狂亂蜥蜴貓降臨", 98),
+        ("狂亂巨神貓降臨", 99),
+    ]
+    manic_names = [
+        ("大狂亂貓降臨", 91),
+        ("大狂亂坦克貓降臨", 92),
+        ("大狂亂戰鬥貓降臨", 93),
+        ("大狂亂噁心貓降臨", 94),
+        ("大狂亂牛貓降臨", 95),
+        ("大狂亂鳥貓降臨", 96),
+        ("大狂亂魚貓降臨", 97),
+        ("大狂亂蜥蜴貓降臨", 98),
+        ("大狂亂巨神貓降臨", 99),
+    ]
+    xp_specs = [
+        (28, 5, "游擊經驗值（超級難）", "超級難", 120000),
+        (59, 0, "超游擊經驗值（上等好味）", "超級難", 280000),
+        (124, 0, "極游擊經驗值（終極美味）", "極難", 520000),
+        (155, 0, "超極游擊經驗值（超極難）", "超極難", 950000),
+    ]
+
+    specs: list[dict] = []
+    for i, (title, aid) in enumerate(crazed_names):
+        specs.append({
+            "rs": 17 + i, "sub": 0, "category": "crazed", "title": title,
+            "difficulty": "極難", "unlockUnitAssetId": aid, "bonusXp": 35000, "color": "#ef4444",
+        })
+    for i, (title, aid) in enumerate(manic_names):
+        specs.append({
+            "rs": 102 + i, "sub": 0, "category": "manic", "title": title,
+            "difficulty": "超極難", "unlockTrueFormAssetId": aid, "bonusXp": 65000, "color": "#a855f7",
+        })
+    for rs, sub, title, diff, bonus_xp in xp_specs:
+        specs.append({
+            "rs": rs, "sub": sub, "category": "xp", "title": title,
+            "difficulty": diff, "bonusXp": bonus_xp, "color": "#22c55e",
+        })
+
+    out: list[dict] = []
+    for idx, sp in enumerate(specs):
+        rs = sp["rs"]
+        sub = sp["sub"]
+        csv_path = data_dir / f"stageRS{rs:03d}_{sub:02d}.csv"
+        if not csv_path.exists():
+            continue
+        rows = read_csv_rows(csv_path)
+        if len(rows) < 2:
+            continue
+        meta = [cell_int(c) or 0 for c in rows[0]]
+        hdr = [cell_int(c) or 0 for c in rows[1]]
+        while len(hdr) < 9:
+            hdr.append(0)
+
+        msd_path = data_dir / f"MapStageDataS_{rs:03d}.csv"
+        msd_rows = read_csv_rows(msd_path) if msd_path.exists() else []
+        energy, bgm_id, boss_hp, boss_bgm = 200, 4, 99, 4
+        if sub + 2 < len(msd_rows):
+            nrow = [cell_int(c) or 0 for c in msd_rows[sub + 2]]
+            if len(nrow) >= 5:
+                energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+
+        waves: list[dict] = []
+        for row in rows[2:]:
+            if not row:
+                continue
+            t_unit_row = cell_int(row[0]) or 0
+            if t_unit_row < 2:
+                continue
+            vals = [cell_int(c) or 0 for c in row]
+            while len(vals) < 10:
+                vals.append(0)
+            waves.append(
+                {
+                    "enemyId": t_unit_row - 2,
+                    "tUnitRow": t_unit_row,
+                    "count": vals[1],
+                    "startFrame": vals[2] * 2,
+                    "minRespawn": vals[3] * 2,
+                    "maxRespawn": vals[4] * 2,
+                    "baseHpPercent": vals[5],
+                    "zMin": vals[6],
+                    "zMax": vals[7],
+                    "bossType": vals[8],
+                    "magnification": vals[9] if vals[9] > 0 else 100,
+                }
+            )
+        sub_name = sn_rs[rs][sub] if rs < len(sn_rs) and sub < len(sn_rs[rs]) else ""
+        ev_obj: dict[str, Any] = {
+            "id": idx,
+            "code": f"ev-{sp['category']}-{rs}-{sub}",
+            "category": sp["category"],
+            "name": sp["title"],
+            "stageSubtitle": sub_name,
+            "difficulty": sp["difficulty"],
+            "color": sp["color"],
+            "bonusXp": sp["bonusXp"],
+            "energy": energy or 200,
+            "width": hdr[0] or 4800,
+            "baseHp": hdr[1] or 200000,
+            "minSpawnInterval": hdr[2],
+            "maxSpawnInterval": hdr[3],
+            "bgId": hdr[4],
+            "maxEnemies": hdr[5] or 10,
+            "castleId": meta[0] if meta else hdr[6],
+            "bgmId": bgm_id,
+            "bossBgmHpPercent": boss_hp,
+            "bossBgmId": boss_bgm,
+            "waves": waves,
+        }
+        if "unlockUnitAssetId" in sp:
+            ev_obj["unlockUnitAssetId"] = sp["unlockUnitAssetId"]
+        if "unlockTrueFormAssetId" in sp:
+            ev_obj["unlockTrueFormAssetId"] = sp["unlockTrueFormAssetId"]
+        out.append(ev_obj)
     return out
 
 
@@ -2159,6 +2310,7 @@ def main() -> None:
     cannons_data = build_cannons(raw, assets)
     sol_chapters = build_stages_sol(raw)
     gamatoto_data = build_gamatoto(raw)
+    event_stages = build_event_stages(raw)
     ui_dir = assets / "ui"
     ui_dir.mkdir(parents=True, exist_ok=True)
     for src_img in (
@@ -2218,6 +2370,7 @@ def main() -> None:
     dump("cannons.json", cannons_data)
     dump("stages_sol.json", sol_chapters)
     dump("gamatoto.json", gamatoto_data)
+    dump("stages_events.json", event_stages)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

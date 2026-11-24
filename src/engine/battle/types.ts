@@ -175,7 +175,8 @@ export interface HitEffect {
     | 'dodge'
     | 'sniper'
     | 'ironWall'
-    | 'god';
+    | 'god'
+    | 'toxic';
   damage?: number;
 }
 

@@ -1353,6 +1353,16 @@ export class BattleEngine {
         this.effects.push({ id: this.nextEffectId++, x: target.x, yOffset: -55, life: 12, maxLife: 12, kind: 'dodge' });
         continue;
       }
+      // Behemoth Slayer Dodge (e.g. Courier Cat 5% 1s dodge vs Behemoth enemies)
+      if (
+        target.abilities.behemothDodge &&
+        attacker.traits.includes('超兽') &&
+        this.rng.chance(target.abilities.behemothDodge.prob)
+      ) {
+        target.dodgeTimer = Math.max(target.dodgeTimer, target.abilities.behemothDodge.duration || 30);
+        this.effects.push({ id: this.nextEffectId++, x: target.x, yOffset: -55, life: 14, maxLife: 14, kind: 'dodge' });
+        continue;
+      }
       if (target.abilities.dodge && target.curseTimer <= 0) {
         const traitOk = target.side === 'enemy' || matchesTrait(target.targets, attacker.traits, false);
         if (traitOk && this.rng.chance(target.abilities.dodge.prob)) {
@@ -1414,6 +1424,20 @@ export class BattleEngine {
         breaksBarrier,
         piercesShield,
       );
+
+      // Toxic proc (% target maxHp true damage unless target has toxicImmunity)
+      if (
+        useAbility &&
+        !blockedByDefense &&
+        target.hp > 0 &&
+        attacker.curseTimer <= 0 &&
+        attacker.abilities.toxic &&
+        !target.abilities.toxicImmunity &&
+        this.rng.chance(attacker.abilities.toxic.prob)
+      ) {
+        const toxicDmg = Math.max(1, Math.round(target.maxHp * (attacker.abilities.toxic.hpPercent / 100)));
+        this.applyDirectDamage(target, toxicDmg, false, false, 'toxic', false, false, false, false);
+      }
 
       // Warp proc (if target still alive and not warp-immune)
       if (
