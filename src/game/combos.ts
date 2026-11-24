@@ -1,4 +1,5 @@
 import type { BattleBonuses } from '../engine/battle/types';
+import type { TreasureBonuses } from './progression';
 import type { CatCombo } from './types';
 
 export interface LineupRef {
@@ -56,19 +57,30 @@ export interface AggregatedBonuses {
 export function aggregateBonuses(
   activeCombos: CatCombo[],
   tech: TechLevels,
-  treasurePct = 0, // 0..100 overall EoC treasure completion
+  treasurePct = 0, // 0..100 fallback overall EoC treasure completion
+  treasureSets?: TreasureBonuses | null,
+  techPlus?: Partial<TechLevels> | null,
 ): AggregatedBonuses {
-  // Base tech scaling
-  const tEff = 1 + (Math.max(1, tech.efficiency) - 1) * 0.08;
-  const tWallet = 1 + (Math.max(1, tech.wallet) - 1) * 0.1;
-  const tBaseHp = 1 + (Math.max(1, tech.baseHp) - 1) * 0.2;
-  const tCannonDmg = 1 + (Math.max(1, tech.cannonPower) - 1) * 0.15;
-  const tCannonCharge = 1 + (Math.max(1, tech.cannonCharge) - 1) * 0.06;
-  const tStudy = 1 + (Math.max(1, tech.study) - 1) * 0.05;
-  const tAccounting = 1 + (Math.max(1, tech.accounting) - 1) * 0.05;
+  // Effective tech level = XP level (1..20) + Normal Gacha Blue Orb +level (0..+10)
+  const effLv = (k: keyof TechLevels) => Math.max(1, (tech[k] ?? 1) + (techPlus?.[k] ?? 0));
+  const tEff = 1 + (effLv('efficiency') - 1) * 0.08;
+  const tWallet = 1 + (effLv('wallet') - 1) * 0.1;
+  const tBaseHp = 1 + (effLv('baseHp') - 1) * 0.2;
+  const tCannonDmg = 1 + (effLv('cannonPower') - 1) * 0.15;
+  const tCannonCharge = 1 + (effLv('cannonCharge') - 1) * 0.06;
+  const tStudy = 1 + (effLv('study') - 1) * 0.05;
+  const tAccounting = 1 + (effLv('accounting') - 1) * 0.05;
 
-  // Treasure global boost (up to +50% stats / income at 100% EoC treasures)
-  const treasStatMult = 1 + (Math.max(0, Math.min(100, treasurePct)) / 100) * 0.5;
+  // Prefer authentic 99 Treasure Set bonuses when loaded; fallback to smooth global treasurePct
+  const treasAtkMult = treasureSets ? treasureSets.attackMult : 1 + (Math.max(0, Math.min(100, treasurePct)) / 100) * 0.5;
+  const treasHpMult = treasureSets ? treasureSets.hpMult : 1 + (Math.max(0, Math.min(100, treasurePct)) / 100) * 0.5;
+  const treasIncomeMult = treasureSets ? treasureSets.walletIncomeMult : 1;
+  const treasWalletMult = treasureSets ? treasureSets.walletMaxMult : 1;
+  const treasRechargeMult = treasureSets ? treasureSets.rechargeMult : 1;
+  const treasXpMult = treasureSets ? treasureSets.xpMult : 1;
+  const treasKillMoneyMult = treasureSets ? treasureSets.killMoneyMult : 1;
+  const treasCannonDmgMult = treasureSets ? treasureSets.cannonDamageMult : 1;
+  const treasCannonChargeMult = treasureSets ? treasureSets.cannonChargeMult : 1;
 
   let attackPct = 0;
   let hpPct = 0;
@@ -140,21 +152,21 @@ export function aggregateBonuses(
 
   return {
     battle: {
-      attackMult: treasStatMult * (1 + attackPct / 100),
-      hpMult: treasStatMult * (1 + hpPct / 100),
+      attackMult: treasAtkMult * (1 + attackPct / 100),
+      hpMult: treasHpMult * (1 + hpPct / 100),
       speedMult: 1 + speedPct / 100,
       startMoney,
       startWalletLevel,
-      walletMaxMult: tWallet * (1 + walletMaxPct / 100),
-      walletIncomeMult: tEff * (1 + walletIncomePct / 100),
+      walletMaxMult: tWallet * treasWalletMult * (1 + walletMaxPct / 100),
+      walletIncomeMult: tEff * treasIncomeMult * (1 + walletIncomePct / 100),
       baseHpMult: tBaseHp * (1 + baseHpPct / 100),
-      cannonDamageMult: tCannonDmg * (1 + cannonDmgPct / 100),
+      cannonDamageMult: tCannonDmg * treasCannonDmgMult * (1 + cannonDmgPct / 100),
       cannonStartPct: Math.min(100, cannonStartPct),
-      cannonChargeMult: tCannonCharge * (1 + cannonChargePct / 100),
-      rechargeMult: Math.max(0.4, 1 - rechargePct / 150),
-      killMoneyMult: tAccounting * (1 + killMoneyPct / 100),
+      cannonChargeMult: tCannonCharge * treasCannonChargeMult * (1 + cannonChargePct / 100),
+      rechargeMult: Math.max(0.35, treasRechargeMult * (1 - rechargePct / 150)),
+      killMoneyMult: tAccounting * treasKillMoneyMult * (1 + killMoneyPct / 100),
       costMult: Math.max(0.5, 1 - costDiscountPct / 100),
     },
-    xpMult: tStudy * (1 + xpPct / 100),
+    xpMult: tStudy * treasXpMult * (1 + xpPct / 100),
   };
 }

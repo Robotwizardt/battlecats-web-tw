@@ -1,4 +1,5 @@
-import type { SaveData } from './saveStore';
+import type { TechLevels } from './combos';
+import { TECH_META, type SaveData } from './saveStore';
 import type { GachaPoolDef, Unit } from './types';
 
 export interface GachaPullItem {
@@ -11,6 +12,7 @@ export interface GachaPullItem {
   isNew: boolean;
   newPlusLevel: number;
   sentToStorage: boolean;
+  blueOrbTechKey?: keyof TechLevels;
 }
 
 export interface GachaRollResult {
@@ -71,9 +73,29 @@ export function executeGachaRoll(
   const nextPlus = { ...save.catPlusLevels };
   const nextForms = { ...save.catForms };
   const nextStorage = [...save.storage];
+  const nextBlueOrbs = [...save.blueOrbStorage];
   const items: GachaPullItem[] = [];
 
   for (let i = 0; i < count; i++) {
+    // Authentic Normal Gacha: 50% Basic Cat (0..8) / 50% Blue Orb Base Tech Upgrade!
+    if (pool.id === 'normal' && rng() < 0.5) {
+      const techItem = TECH_META[Math.floor(rng() * TECH_META.length) % TECH_META.length];
+      nextBlueOrbs.push(techItem.key);
+      items.push({
+        assetId: -1,
+        unitId: 0,
+        name: `🔵 ${techItem.label} 藍球`,
+        rarity: 'blue_orb',
+        rarityLabel: '基礎科技 (+1 / 5換1金券)',
+        icon: null,
+        isNew: false,
+        newPlusLevel: (save.techPlus[techItem.key] ?? 0) + 1,
+        sentToStorage: true,
+        blueOrbTechKey: techItem.key,
+      });
+      continue;
+    }
+
     let rarity = pickRarity(pool.rates, rng());
     if (mode === 'multi' && pool.guaranteedUber && i === count - 1 && (pool.pools.uber_rare?.length ?? 0) > 0) {
       rarity = 'uber_rare';
@@ -116,6 +138,7 @@ export function executeGachaRoll(
       normalTickets: nextNormalTickets,
       rareTickets: nextRareTickets,
       storage: nextStorage,
+      blueOrbStorage: nextBlueOrbs,
       unlockedAssetIds: [...unlockedSet].sort((a, b) => a - b),
       catLevels: nextLevels,
       catPlusLevels: nextPlus,

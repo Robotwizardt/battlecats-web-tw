@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
+import { getAuthenticCatLevelCap, getEoc1ClearedCount } from './progression';
 import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatfruitStageDef, DojoStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
@@ -14,6 +15,7 @@ export interface SaveData {
   sandboxMode: boolean;
   unlockedAssetIds: number[];
   storage: number[]; // Pulled cats waiting in Cat Storage (assetId list)
+  blueOrbStorage: (keyof TechLevels)[]; // Normal Gacha Blue Orbs waiting in Storage (+1 base tech / 5 -> 1 Rare Ticket)
   items: Record<number, number>; // itemId (30..44 Catfruits, 50..58 Catseyes) -> count
   catLevels: Record<number, number>; // assetId -> 1..cap
   catPlusLevels: Record<number, number>; // assetId -> +0..+90
@@ -27,6 +29,7 @@ export interface SaveData {
   lineupSlots: (number | null)[][];
   lineupNames: string[];
   tech: TechLevels;
+  techPlus: TechLevels; // Normal Gacha Blue Orb +0..+10 bonus per base tech
   clearedStages: Record<string, number>;
   treasures: Record<string, TreasureGrade>;
   energy: number;
@@ -125,68 +128,43 @@ export const TECH_META: { key: keyof TechLevels; label: string; desc: string; ba
   { key: 'study', label: '學習力', desc: '每級 +5% 結算 XP', baseCost: 650 },
 ];
 
+export const MAX_TECH_PLUS = 10;
+
+export const EMPTY_TECH_PLUS: TechLevels = {
+  efficiency: 0,
+  wallet: 0,
+  baseHp: 0,
+  cannonPower: 0,
+  cannonCharge: 0,
+  study: 0,
+  accounting: 0,
+};
+
+/** Authentic Day-1 zero-start save: begins with only Lv.1 Cat (#000) and progresses step-by-step like the real game! */
 export function createDefaultSave(): SaveData {
-  const basicIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-  const catLevels: Record<number, number> = {};
-  const catPlusLevels: Record<number, number> = {};
-  const catForms: Record<number, number> = {};
-  for (const id of basicIds) {
-    catLevels[id] = id === 0 ? 3 : 1;
-    catPlusLevels[id] = 0;
-    catForms[id] = 0;
-  }
   return {
-    version: 8,
-    xp: 5000,
-    np: 50,
-    catfood: 1500,
-    normalTickets: 5,
-    rareTickets: 3,
+    version: 9,
+    xp: 0,
+    np: 0,
+    catfood: 30,
+    normalTickets: 1,
+    rareTickets: 0,
     sandboxMode: false,
-    unlockedAssetIds: basicIds,
+    unlockedAssetIds: [0],
     storage: [],
-    items: {
-      0: 5,
-      1: 5,
-      2: 5,
-      3: 5,
-      4: 5,
-      5: 5,
-      30: 3,
-      31: 3,
-      32: 3,
-      33: 3,
-      34: 3,
-      35: 1,
-      36: 1,
-      37: 1,
-      38: 1,
-      39: 1,
-      40: 1,
-      50: 2,
-      51: 3,
-      52: 2,
-      53: 2,
-      58: 1,
-      85: 15,
-      86: 15,
-      87: 15,
-      88: 15,
-      89: 15,
-      90: 15,
-      91: 15,
-    },
-    catLevels,
-    catPlusLevels,
+    blueOrbStorage: [],
+    items: {},
+    catLevels: { 0: 1 },
+    catPlusLevels: { 0: 0 },
     catLevelCaps: {},
-    catForms,
+    catForms: { 0: 0 },
     evolvedTrueForms: {},
     evolvedUltraForms: {},
     catTalents: {},
-    lineup: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    lineup: [0, null, null, null, null, null, null, null, null, null],
     activeLineupSlot: 0,
     lineupSlots: [
-      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      [0, null, null, null, null, null, null, null, null, null],
       ...Array.from({ length: 9 }, () => Array(10).fill(null) as (number | null)[]),
     ],
     lineupNames: ['主力編隊', '4★傳奇隊', '宇宙星際隊', '鋼鐵爆擊隊', '魔界破盾隊', '編隊 6', '編隊 7', '編隊 8', '編隊 9', '編隊 10'],
@@ -199,11 +177,12 @@ export function createDefaultSave(): SaveData {
       study: 1,
       accounting: 1,
     },
+    techPlus: { ...EMPTY_TECH_PLUS },
     clearedStages: {},
     treasures: {},
-    energy: 200,
+    energy: 100,
     energyUpdatedAt: Date.now(),
-    leadership: 5,
+    leadership: 1,
     activeBattleItems: { ...EMPTY_BATTLE_LOADOUT },
     claimedRankRewards: [],
     equippedCannon: 0,
@@ -225,6 +204,47 @@ export function createDefaultSave(): SaveData {
   };
 }
 
+/** Optional instant Sandbox preset for testing endgame content freely. */
+export function createSandboxSave(): SaveData {
+  const base = createDefaultSave();
+  const basicIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const catLevels: Record<number, number> = {};
+  const catPlusLevels: Record<number, number> = {};
+  const catForms: Record<number, number> = {};
+  for (const id of basicIds) {
+    catLevels[id] = 20;
+    catPlusLevels[id] = 0;
+    catForms[id] = 1;
+  }
+  return {
+    ...base,
+    xp: 500000,
+    np: 200,
+    catfood: 3000,
+    normalTickets: 20,
+    rareTickets: 10,
+    sandboxMode: true,
+    unlockedAssetIds: basicIds,
+    items: {
+      0: 10, 1: 10, 2: 10, 3: 10, 4: 10, 5: 10,
+      30: 5, 31: 5, 32: 5, 33: 5, 34: 5,
+      35: 3, 36: 3, 37: 3, 38: 3, 39: 3, 40: 3,
+      50: 5, 51: 5, 52: 5, 53: 5, 58: 3,
+      85: 25, 86: 25, 87: 25, 88: 25, 89: 25, 90: 25, 91: 25,
+    },
+    catLevels,
+    catPlusLevels,
+    catForms,
+    lineup: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    lineupSlots: [
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      ...base.lineupSlots.slice(1),
+    ],
+    energy: 300,
+    leadership: 20,
+  };
+}
+
 export function normalizeSave(raw: unknown): SaveData {
   const def = createDefaultSave();
   if (!raw || typeof raw !== 'object') return def;
@@ -233,7 +253,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 8,
+    version: 9,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -251,7 +271,10 @@ export function normalizeSave(raw: unknown): SaveData {
         ? [...new Set(r.unlockedAssetIds.filter((n) => typeof n === 'number'))]
         : def.unlockedAssetIds,
     storage: Array.isArray(r.storage) ? r.storage.filter((n) => typeof n === 'number') : [],
-    items: r.items && typeof r.items === 'object' ? { ...((r.version ?? 0) < 4 ? def.items : {}), ...r.items } : def.items,
+    blueOrbStorage: Array.isArray(r.blueOrbStorage)
+      ? r.blueOrbStorage.filter((k): k is keyof TechLevels => typeof k === 'string' && k in EMPTY_TECH_PLUS)
+      : [],
+    items: r.items && typeof r.items === 'object' ? { ...r.items } : def.items,
     catLevels: r.catLevels && typeof r.catLevels === 'object' ? { ...def.catLevels, ...r.catLevels } : def.catLevels,
     catPlusLevels:
       r.catPlusLevels && typeof r.catPlusLevels === 'object'
@@ -280,6 +303,7 @@ export function normalizeSave(raw: unknown): SaveData {
         ? r.lineupNames.map((n, i) => (typeof n === 'string' && n.trim() ? n.trim() : def.lineupNames[i]))
         : def.lineupNames,
     tech: r.tech && typeof r.tech === 'object' ? { ...def.tech, ...r.tech } : def.tech,
+    techPlus: r.techPlus && typeof r.techPlus === 'object' ? { ...EMPTY_TECH_PLUS, ...r.techPlus } : { ...EMPTY_TECH_PLUS },
     clearedStages: r.clearedStages && typeof r.clearedStages === 'object' ? { ...r.clearedStages } : {},
     treasures: r.treasures && typeof r.treasures === 'object' ? { ...r.treasures } : {},
     energy: typeof r.energy === 'number' && Number.isFinite(r.energy) ? Math.max(0, Math.floor(r.energy)) : def.energy,
@@ -359,9 +383,7 @@ export function getEffectiveCatLevel(save: SaveData, assetId: number): number {
 }
 
 export function getCatLevelCap(save: SaveData, unit: Unit): number {
-  if (save.sandboxMode) return unit.rarity === 'uber_rare' ? MAX_DARK_CATSEYE_CAP : MAX_CATSEYE_CAP;
-  if (unit.rarity === 'normal') return 20;
-  return Math.max(BASE_CAT_LEVEL_CAP, save.catLevelCaps[unit.assetId] ?? BASE_CAT_LEVEL_CAP);
+  return getAuthenticCatLevelCap(save, unit, computeUserRank(save));
 }
 
 /** True if this cat has unlocked True Form (formIndex 2). */
@@ -743,6 +765,36 @@ export function applyStageVictoryToSave(
   droppedItemIds.push(matId);
   nextItems[matId] = (nextItems[matId] ?? 0) + 1;
 
+  // Authentic free story cat unlocks (Tank #1 after EoC1-00, Axe #2 after EoC1-02, Gross #3 after EoC1-04, Valkyrie #24 after EoC2 Moon, Bahamut #25 after EoC3 Moon)
+  const STORY_UNLOCK_BY_STAGE: Record<string, number> = {
+    'eoc1-00': 1,
+    'eoc1-02': 2,
+    'eoc1-04': 3,
+    stage49: 24,
+    stage50: 25,
+  };
+  let unlockedAssetIds = save.unlockedAssetIds;
+  let catLevels = save.catLevels;
+  let catPlusLevels = save.catPlusLevels;
+  let catForms = save.catForms;
+  let lineup = save.lineup;
+  let lineupSlots = save.lineupSlots;
+  let unlockedCatAssetId: number | undefined;
+
+  const storyCatId = STORY_UNLOCK_BY_STAGE[stage.code];
+  if (typeof storyCatId === 'number' && !unlockedAssetIds.includes(storyCatId)) {
+    unlockedAssetIds = [...unlockedAssetIds, storyCatId].sort((a, b) => a - b);
+    catLevels = { ...catLevels, [storyCatId]: 1 };
+    catPlusLevels = { ...catPlusLevels, [storyCatId]: 0 };
+    catForms = { ...catForms, [storyCatId]: 0 };
+    unlockedCatAssetId = storyCatId;
+    const emptyIdx = lineup.findIndex((x) => x === null);
+    if (emptyIdx >= 0) {
+      lineup = lineup.map((v, i) => (i === emptyIdx ? storyCatId : v));
+      lineupSlots = lineupSlots.map((slot, i) => (i === save.activeLineupSlot ? lineup : slot));
+    }
+  }
+
   return {
     reward: {
       xpEarned,
@@ -752,6 +804,7 @@ export function applyStageVictoryToSave(
       treasureDropped: dropped,
       treasureUpgraded,
       droppedItemIds,
+      unlockedCatAssetId,
     },
     next: {
       ...save,
@@ -759,6 +812,12 @@ export function applyStageVictoryToSave(
       catfood: save.catfood + catfoodEarned,
       normalTickets: save.normalTickets + (ticketEarned ? 1 : 0),
       items: nextItems,
+      unlockedAssetIds,
+      catLevels,
+      catPlusLevels,
+      catForms,
+      lineup,
+      lineupSlots,
       clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
       treasures: treasureUpgraded ? { ...save.treasures, [stage.code]: newGrade } : save.treasures,
     },
@@ -812,6 +871,7 @@ export function applyCatfruitVictoryToSave(
     },
   };
 }
+
 
 export function isStageUnlocked(save: SaveData, chapter: number, stageId: number): boolean {
   if (save.sandboxMode) return true;
@@ -880,15 +940,11 @@ export function getTotalOutbreakEnergyBonus(save: SaveData): number {
   return bonus;
 }
 
-export function getMaxEnergy(save: SaveData): number {
+export function getMaxEnergy(save: SaveData, treasureEnergyBonus?: number): number {
   const treasureCount = Object.values(save.treasures).filter((g) => g > 0).length;
-  return (
-    200 +
-    (save.tech.efficiency - 1) * 15 +
-    treasureCount * 3 +
-    save.claimedRankRewards.length * 5 +
-    getTotalOutbreakEnergyBonus(save)
-  );
+  const effLv = (save.tech.efficiency ?? 1) + (save.techPlus?.efficiency ?? 0);
+  const tBonus = typeof treasureEnergyBonus === 'number' ? treasureEnergyBonus : treasureCount * 3;
+  return 100 + (effLv - 1) * 15 + tBonus + save.claimedRankRewards.length * 5 + getTotalOutbreakEnergyBonus(save);
 }
 
 export function syncEnergyInSave(save: SaveData, nowMs: number = Date.now()): SaveData {
@@ -992,6 +1048,11 @@ export function computeUserRank(save: SaveData): number {
   }
   for (const v of Object.values(save.tech)) {
     total += v;
+  }
+  if (save.techPlus) {
+    for (const v of Object.values(save.techPlus)) {
+      total += v;
+    }
   }
   return total;
 }
@@ -1519,6 +1580,7 @@ export function applyAkuVictoryToSave(
   };
 }
 
+
 // ==================== R12/R15: All 12 Official Towers (260 Floors) ====================
 
 export function getTowerHighestFloor(save: SaveData, tower: string, maxFloors: number = 50): number {
@@ -1977,6 +2039,100 @@ export function applyArchiveVictoryToSave(
       catForms,
       storage,
       clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
+    },
+  };
+}
+
+// ==================== R16: Cat Shop (Basic XP & EX Catfood) + Blue Orb Storage (5 -> 1 Rare Ticket) ====================
+
+/** Purchase an unlocked Basic Cat (4..8, XP) or EX Catfood Shop Cat (13 official cats, Catfood). */
+export function buyCatFromShopInSave(
+  save: SaveData,
+  unit: Unit,
+): { next: SaveData; ok: boolean; error?: string } {
+  const aid = unit.assetId;
+  if (save.unlockedAssetIds.includes(aid)) {
+    return { next: save, ok: false, error: '已持有此貓咪' };
+  }
+  const reqStage = unit.unlockStage ?? 0;
+  const eoc1Cleared = getEoc1ClearedCount(save);
+  if (!save.sandboxMode && eoc1Cleared < reqStage) {
+    return { next: save, ok: false, error: `需先通關世界篇第1章第 ${reqStage} 關解鎖購買資格` };
+  }
+  const isCatfood = unit.unlockType === 1;
+  const price = Math.max(0, unit.buyPrice ?? 0);
+  if (!save.sandboxMode) {
+    if (isCatfood && save.catfood < price) {
+      return { next: save, ok: false, error: `貓罐頭不足（需要 ${price} 罐頭）` };
+    }
+    if (!isCatfood && save.xp < price) {
+      return { next: save, ok: false, error: `XP 不足（需要 ${price.toLocaleString()} XP）` };
+    }
+  }
+
+  let lineup = save.lineup;
+  let lineupSlots = save.lineupSlots;
+  const emptyIdx = lineup.findIndex((x) => x === null);
+  if (emptyIdx >= 0) {
+    lineup = lineup.map((v, i) => (i === emptyIdx ? aid : v));
+    lineupSlots = lineupSlots.map((slot, i) => (i === save.activeLineupSlot ? lineup : slot));
+  }
+
+  return {
+    ok: true,
+    next: {
+      ...save,
+      xp: !save.sandboxMode && !isCatfood ? save.xp - price : save.xp,
+      catfood: !save.sandboxMode && isCatfood ? save.catfood - price : save.catfood,
+      unlockedAssetIds: [...save.unlockedAssetIds, aid].sort((a, b) => a - b),
+      catLevels: { ...save.catLevels, [aid]: 1 },
+      catPlusLevels: { ...save.catPlusLevels, [aid]: 0 },
+      catForms: { ...save.catForms, [aid]: 0 },
+      lineup,
+      lineupSlots,
+    },
+  };
+}
+
+/** Use one Blue Orb from Storage to permanently raise that base tech by +1 (up to +10). */
+export function useBlueOrbInSave(
+  save: SaveData,
+  orbIdx: number,
+): { next: SaveData; ok: boolean; error?: string; techKey?: keyof TechLevels } {
+  if (orbIdx < 0 || orbIdx >= save.blueOrbStorage.length) {
+    return { next: save, ok: false, error: '找不到此藍球' };
+  }
+  const key = save.blueOrbStorage[orbIdx];
+  const curPlus = save.techPlus[key] ?? 0;
+  if (curPlus >= MAX_TECH_PLUS) {
+    return { next: save, ok: false, error: `此科技藍球已達上限 +${MAX_TECH_PLUS}，可改用「5 顆藍球換 1 張稀有券」！` };
+  }
+  const nextOrbs = save.blueOrbStorage.filter((_, i) => i !== orbIdx);
+  return {
+    ok: true,
+    techKey: key,
+    next: {
+      ...save,
+      blueOrbStorage: nextOrbs,
+      techPlus: { ...save.techPlus, [key]: curPlus + 1 },
+    },
+  };
+}
+
+/** Authentic Battle Cats Blue Orb exchange: trade 5 Blue Orbs from Storage -> +1 Rare Ticket! */
+export function exchangeBlueOrbsForRareTicketInSave(
+  save: SaveData,
+): { next: SaveData; ok: boolean; error?: string } {
+  if (!save.sandboxMode && save.blueOrbStorage.length < 5) {
+    return { next: save, ok: false, error: `藍球不足（需要 5 顆，目前 ${save.blueOrbStorage.length} 顆）` };
+  }
+  const nextOrbs = save.sandboxMode ? save.blueOrbStorage : save.blueOrbStorage.slice(5);
+  return {
+    ok: true,
+    next: {
+      ...save,
+      blueOrbStorage: nextOrbs,
+      rareTickets: save.rareTickets + 1,
     },
   };
 }

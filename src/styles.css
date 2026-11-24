@@ -4827,3 +4827,314 @@ button {
   height: 30px;
   object-fit: contain;
 }
+
+/* ==================== R16: Zero-to-Endgame Progression, Cat Shop, Blue Orbs & 99 Treasure Sets ==================== */
+
+.bc-goal-banner {
+  position: relative;
+  z-index: 6;
+  margin: 4px 20px 0;
+  padding: 7px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 3px solid #000;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(24, 18, 10, 0.92), rgba(45, 31, 14, 0.92));
+  color: #fff8e6;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55);
+}
+
+.bc-goal-banner .goal-step {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #f59e0b;
+  color: #1c1208;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.bc-goal-banner .goal-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bc-goal-banner .goal-text b {
+  font-size: 14px;
+  color: #ffd54f;
+}
+
+.bc-goal-banner .goal-text span {
+  font-size: 11px;
+  color: #fde68a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bc-goal-go-btn {
+  flex: none;
+  padding: 5px 12px;
+  border: 2px solid #000;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #4ade80, #16a34a);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.bc-mode-pill {
+  flex: none;
+  padding: 5px 11px;
+  border: 2px solid #000;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.bc-mode-pill.story {
+  background: #fef3c7;
+  color: #1c1208;
+}
+
+.bc-mode-pill.sandbox {
+  background: #a855f7;
+  color: #fff;
+}
+
+.bc-img10-btn.feature-locked,
+.bc-mini-dev:disabled {
+  opacity: 0.45;
+  filter: grayscale(0.7);
+  cursor: not-allowed;
+}
+
+.bc-mini-dev.treasure {
+  background: linear-gradient(180deg, #fde047, #eab308);
+  color: #1c1208;
+}
+
+.bc-treasure-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 18px;
+}
+
+.bc-treasure-card {
+  padding: 12px 14px;
+  border: 3px solid #000;
+  border-radius: 12px;
+  background: rgba(24, 17, 11, 0.9);
+  color: #fff8e6;
+}
+
+.bc-treasure-card.active {
+  border-color: #facc15;
+}
+
+.bc-treasure-card.perfect {
+  border-color: #4ade80;
+  box-shadow: 0 0 12px rgba(74, 222, 128, 0.28);
+}
+
+.bc-treasure-card .tr-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.bc-treasure-card .tr-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.bc-treasure-card .tr-badge.on {
+  background: #16a34a;
+  color: #fff;
+}
+
+.bc-treasure-card .tr-badge.off {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fde68a;
+}
+
+.bc-treasure-card .tr-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #fde68a;
+}
+
+.bc-treasure-card .tr-bar {
+  margin: 8px 0;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.bc-treasure-card .tr-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #4ade80);
+}
+
+.tr-stage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tr-stage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff8e6;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tr-stage-chip.g-3 {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.22);
+}
+
+.tr-stage-chip:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.bc-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.bc-shop-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(28, 20, 13, 0.92);
+  color: #fff8e6;
+}
+
+.bc-shop-card.owned {
+  border-color: #4ade80;
+  opacity: 0.8;
+}
+
+.bc-shop-card.locked {
+  opacity: 0.62;
+}
+
+.bc-shop-card .shop-art {
+  width: 64px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 8px;
+  flex: none;
+}
+
+.bc-shop-card .shop-art img {
+  max-width: 60px;
+  max-height: 44px;
+  object-fit: contain;
+}
+
+.bc-shop-card .shop-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bc-shop-card .shop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bc-shop-card .shop-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.bc-shop-card .shop-tag.basic {
+  background: #38bdf8;
+  color: #082f49;
+}
+
+.bc-shop-card .shop-tag.ex {
+  background: #f59e0b;
+  color: #1c1208;
+}
+
+.bc-shop-card .shop-req {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #fde68a;
+}
+
+.bc-blueorb-panel {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 2px solid #38bdf8;
+  border-radius: 12px;
+  background: rgba(8, 30, 52, 0.86);
+  color: #e0f2fe;
+}
+
+.bc-blueorb-panel .blueorb-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.bc-blueorb-panel p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: #bae6fd;
+}
+
+.blueorb-chips {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.blueorb-chip {
+  padding: 4px 10px;
+  border: 1px solid #38bdf8;
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.25);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.blue-orb-glyph {
+  font-size: 38px;
+  line-height: 1;
+}

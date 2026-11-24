@@ -12,6 +12,7 @@ import {
   type LineupSlotState,
 } from '../engine/battle';
 import { aggregateBonuses, matchActiveCombos } from '../game/combos';
+import { computeTreasureSetBonuses } from '../game/progression';
 import {
   applyAkuVictoryToSave,
   applyArchiveVictoryToSave,
@@ -31,7 +32,7 @@ import {
   type StageRewardResult,
 } from '../game/saveStore';
 import { applyTalentsToUnit } from '../game/talents';
-import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, DojoStageDef, Enemy, EventStageDef, GameItemDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit } from '../game/types';
+import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, DojoStageDef, Enemy, EventStageDef, GameItemDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, TreasureChapterDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -79,6 +80,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const cannonsReq = useJson<CannonDef[]>('/data/cannons.json');
+  const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [godOpen, setGodOpen] = useState(false);
@@ -189,10 +191,15 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     return matchActiveCombos(refs, combosReq.data);
   }, [save.lineup, save.catForms, combosReq.data]);
 
+  const treasureBonuses = useMemo(
+    () => (treasuresReq.data ? computeTreasureSetBonuses(save, treasuresReq.data) : null),
+    [save, treasuresReq.data],
+  );
+
   const aggregated = useMemo(() => {
     const treas = getTreasureSummary(save);
-    return aggregateBonuses(activeCombos, save.tech, treas.pct);
-  }, [activeCombos, save]);
+    return aggregateBonuses(activeCombos, save.tech, treas.pct, treasureBonuses, save.techPlus);
+  }, [activeCombos, save, treasureBonuses]);
 
   const currentChapter = chaptersReq.data?.[chapterIdx] ?? null;
   const currentStage = archiveStage ?? dojoStage ?? towerFloor ?? akuStage ?? eventStage ?? solRun?.stage ?? catfruitStage ?? currentChapter?.stages[stageIdx] ?? null;
@@ -267,7 +274,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         : archiveStage || dojoStage || towerFloor || akuStage || eventStage || catfruitStage
           ? 1.0
           : currentChapter.enemyMult,
-      catBaseHp: 1000 + ((save.cannonLevels[0] ?? 1) - 1) * 400,
+      catBaseHp: 1000 + ((save.cannonLevels[0] ?? 1) - 1) * 400 + (treasureBonuses?.baseHpBonus ?? 0),
       bonuses: aggregated.battle,
       battleItems,
       cannonType: save.equippedCannon ?? 0,

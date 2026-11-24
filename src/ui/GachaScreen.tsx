@@ -171,6 +171,7 @@ export function GachaScreen({ save, updateSave, onBack, onOpenStorage, onPlaySfx
           <span className="cur-pill cf">🥫 {save.catfood}</span>
           <span className="cur-pill nt">🎫 銀 {save.normalTickets}</span>
           <span className="cur-pill rt">🎟 金 {save.rareTickets}</span>
+          <span className="cur-pill nt">🔵 藍球 {save.blueOrbStorage.length}</span>
         </div>
       </div>
 
@@ -287,7 +288,13 @@ export function GachaScreen({ save, updateSave, onBack, onOpenStorage, onPlaySfx
                     {item.isNew ? 'NEW!' : `+${item.newPlusLevel}`}
                   </span>
                   <div className="pull-art">
-                    {item.icon ? <img src={item.icon} alt="" draggable={false} /> : <span>#{item.unitId}</span>}
+                    {item.blueOrbTechKey ? (
+                      <span className="blue-orb-glyph">🔵</span>
+                    ) : item.icon ? (
+                      <img src={item.icon} alt="" draggable={false} />
+                    ) : (
+                      <span>#{item.unitId}</span>
+                    )}
                   </div>
                   <div className="pull-name">{item.name}</div>
                   <div className="pull-rarity">{item.rarityLabel}</div>

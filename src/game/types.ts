@@ -85,6 +85,9 @@ export interface Unit {
   rarity: string;
   rarityLabel: string;
   icon: string | null;
+  unlockStage?: number;
+  buyPrice?: number;
+  unlockType?: number;
   upgradeCosts: number[];
   levelCurve: number[];
   trueFormEvolve?: TrueFormEvolveReq | null;
@@ -465,4 +468,28 @@ export interface StageCatalogData {
   };
   categories: { id: string; label: string; countMaps: number; countStages: number }[];
   maps: StageCatalogMap[];
+}
+
+export interface TreasureSetStageRef {
+  stageId: number;
+  stageCode: string;
+  stageName: string;
+}
+
+export interface TreasureSetDef {
+  id: number;
+  chapterIdx: number;
+  name: string;
+  description: string;
+  effectType: number;
+  effectValue: number;
+  stages: TreasureSetStageRef[];
+}
+
+export interface TreasureChapterDef {
+  chapterIdx: number;
+  chapter: number;
+  saga: 'eoc' | 'itf' | 'cotc';
+  name: string;
+  sets: TreasureSetDef[];
 }

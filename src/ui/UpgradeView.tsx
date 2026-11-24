@@ -1,15 +1,21 @@
 import { useMemo, useState } from 'react';
 import { computeCatStats } from '../engine/battle';
+import { getEoc1ClearedCount, getNextLevelCapHint } from '../game/progression';
 import {
   MAX_TECH_LEVEL,
+  MAX_TECH_PLUS,
   RARITY_CATSEYE_ID,
   RARITY_NP_VALUE,
   RARITY_XP_VALUE,
   SEED_TO_FRUIT,
   TECH_META,
+  buyCatFromShopInSave,
+  computeUserRank,
   createDefaultSave,
+  createSandboxSave,
   evolveTrueFormInSave,
   evolveUltraFormInSave,
+  exchangeBlueOrbsForRareTicketInSave,
   getCatLevelCap,
   getCatUpgradeCost,
   getEffectiveCatLevel,
@@ -24,6 +30,7 @@ import {
   upgradeCatInSave,
   upgradeTalentInSave,
   upgradeTechInSave,
+  useBlueOrbInSave,
   useCatseyeInSave,
   type SaveData,
 } from '../game/saveStore';
@@ -38,7 +45,7 @@ interface Props {
   updateSave: (updater: (prev: SaveData) => SaveData) => void;
   onBack: () => void;
   onOpenCatfruitStages: () => void;
-  initialSubTab?: 'cats' | 'catfruit' | 'storage' | 'tech';
+  initialSubTab?: 'cats' | 'shop' | 'catfruit' | 'storage' | 'tech';
 }
 
 const FORM_LABELS = ['一階', '二階', '三階', '四階'];
@@ -48,7 +55,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
 
-  const [subTab, setSubTab] = useState<'cats' | 'catfruit' | 'storage' | 'tech'>(initialSubTab);
+  const [subTab, setSubTab] = useState<'cats' | 'shop' | 'catfruit' | 'storage' | 'tech'>(initialSubTab);
   const [evolveModalUnit, setEvolveModalUnit] = useState<Unit | null>(null);
   const [ultraModalUnit, setUltraModalUnit] = useState<Unit | null>(null);
   const [talentModalUnit, setTalentModalUnit] = useState<Unit | null>(null);
@@ -85,7 +92,16 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     return list.sort((a, b) => a.assetId - b.assetId);
   }, [save.unlockedAssetIds, unitByAsset]);
 
+  const shopUnits = useMemo(() => {
+    const all = unitsReq.data ?? [];
+    const basicBuy = all.filter((u) => u.assetId >= 4 && u.assetId <= 8);
+    const exBuy = all.filter((u) => u.unlockType === 1 && (u.buyPrice ?? 0) > 0);
+    return [...basicBuy, ...exBuy].sort((a, b) => (a.unlockStage ?? 0) - (b.unlockStage ?? 0) || a.assetId - b.assetId);
+  }, [unitsReq.data]);
+
   const treas = useMemo(() => getTreasureSummary(save), [save]);
+  const userRank = useMemo(() => computeUserRank(save), [save]);
+  const eoc1Cleared = useMemo(() => getEoc1ClearedCount(save), [save]);
   const clearedCount = Object.keys(save.clearedStages).length;
 
   const handleExport = async () => {
@@ -132,6 +148,9 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
           <button type="button" className={subTab === 'cats' ? 'active' : ''} onClick={() => setSubTab('cats')}>
             貓咪強化
           </button>
+          <button type="button" className={subTab === 'shop' ? 'active' : ''} onClick={() => setSubTab('shop')}>
+            🛒 貓咪商店
+          </button>
           <button
             type="button"
             className={subTab === 'catfruit' ? 'active' : ''}
@@ -140,7 +159,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
             貓薄荷/貓眼石
           </button>
           <button type="button" className={subTab === 'storage' ? 'active' : ''} onClick={() => setSubTab('storage')}>
-            儲藏庫 ({save.storage.length})
+            儲藏庫 ({save.storage.length + save.blueOrbStorage.length})
           </button>
           <button type="button" className={subTab === 'tech' ? 'active' : ''} onClick={() => setSubTab('tech')}>
             科技與存檔
@@ -228,6 +247,10 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                     <div className="upgrade-stat-line">
                       HP {curStats.hp} · ATK {curStats.attacks[0]?.damage ?? 0} · 費用 {curStats.cost}¢
                       {spentTalentLvs > 0 ? ` · 本能已點 ${spentTalentLvs} 級` : ''}
+                      {(() => {
+                        const capHint = getNextLevelCapHint(save, unit, userRank);
+                        return capHint ? ` · 🔓 ${capHint}` : '';
+                      })()}
                     </div>
                   </div>
 
@@ -296,6 +319,59 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
         </div>
       ) : null}
 
+      {/* SUBTAB 1.5: AUTHENTIC CAT SHOP (BASIC XP & 13 EX CATFOOD CATS) */}
+      {subTab === 'shop' ? (
+        <div className="bc-ponos-content bc-warehouse-wrap">
+          <div className="bc-section-tag">
+            🛒 原版貓咪商店：基本貓（牛/鳥/魚/蜥蜴/巨神）隨世界1進度以 XP 購買，13 隻 EX 特別貓以貓罐頭解鎖（目前世界1通關 {eoc1Cleared}/48 · 持有 🥫 {save.catfood}）
+          </div>
+          <div className="bc-shop-grid">
+            {shopUnits.map((u) => {
+              const owned = save.unlockedAssetIds.includes(u.assetId);
+              const reqStage = u.unlockStage ?? 0;
+              const stageOk = save.sandboxMode || eoc1Cleared >= reqStage;
+              const isCf = u.unlockType === 1;
+              const price = u.buyPrice ?? 0;
+              const canAfford = save.sandboxMode || (isCf ? save.catfood >= price : save.xp >= price);
+              const canBuy = !owned && stageOk && canAfford;
+
+              return (
+                <div key={u.assetId} className={`bc-shop-card ${owned ? 'owned' : ''} ${!stageOk ? 'locked' : ''}`}>
+                  <div className="shop-art">
+                    {u.icon ? <img src={u.icon} alt={u.name} draggable={false} /> : <span>#{u.id}</span>}
+                  </div>
+                  <div className="shop-info">
+                    <div className="shop-head">
+                      <b>{u.name}</b>
+                      <span className={`shop-tag ${isCf ? 'ex' : 'basic'}`}>{isCf ? 'EX 特別貓' : '基本貓'}</span>
+                    </div>
+                    <div className="shop-req">
+                      {stageOk ? `✔ 已達解鎖條件（世界1 第${reqStage}關）` : `🔒 需先通關世界1 第${reqStage}關（目前 ${eoc1Cleared}）`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`upgrade-buy-btn compact ${canBuy ? 'ready' : ''}`}
+                    disabled={!canBuy}
+                    onClick={() => {
+                      const res = buyCatFromShopInSave(save, u);
+                      if (res.ok) {
+                        updateSave(() => res.next);
+                        flash(`🎉 購買成功！「${u.name}」已加入貓咪軍團！`);
+                      } else {
+                        flash(res.error ?? '無法購買');
+                      }
+                    }}
+                  >
+                    {owned ? '已持有' : save.sandboxMode ? '免費領取' : isCf ? `🥫 ${price}` : `${price.toLocaleString()} XP`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
       {/* SUBTAB 2: CATFRUIT & CATSEYE WAREHOUSE + SEED SYNTHESIS */}
       {subTab === 'catfruit' ? (
         <div className="bc-ponos-content bc-warehouse-wrap">
@@ -342,9 +418,60 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
         </div>
       ) : null}
 
-      {/* SUBTAB 3: CAT STORAGE (USE / XP / NP) */}
+      {/* SUBTAB 3: CAT STORAGE (USE / XP / NP) + NORMAL GACHA BLUE ORB EXCHANGE */}
       {subTab === 'storage' ? (
         <div className="bc-ponos-content bc-warehouse-wrap">
+          <div className="bc-blueorb-panel">
+            <div className="blueorb-head">
+              <div>
+                <b>🔵 普通轉蛋藍球倉庫（持有 {save.blueOrbStorage.length} 顆）</b>
+                <p>藍球可強化對應基礎科技至 +10，或集滿 5 顆兌換 1 張稀有轉蛋券（金券）！</p>
+              </div>
+              <button
+                type="button"
+                className="bc-gold-btn primary"
+                disabled={!save.sandboxMode && save.blueOrbStorage.length < 5}
+                onClick={() => {
+                  const res = exchangeBlueOrbsForRareTicketInSave(save);
+                  if (res.ok) {
+                    updateSave(() => res.next);
+                    flash('🎟 成功以 5 顆藍球兌換 1 張稀有轉蛋券！');
+                  } else {
+                    flash(res.error ?? '藍球不足');
+                  }
+                }}
+              >
+                🎟 5 藍球 → 1 稀有券 ({save.blueOrbStorage.length}/5)
+              </button>
+            </div>
+            {save.blueOrbStorage.length > 0 ? (
+              <div className="blueorb-chips">
+                {save.blueOrbStorage.map((key, idx) => {
+                  const meta = TECH_META.find((t) => t.key === key);
+                  const plus = save.techPlus[key] ?? 0;
+                  return (
+                    <button
+                      key={`${key}-${idx}`}
+                      type="button"
+                      className="blueorb-chip"
+                      onClick={() => {
+                        const res = useBlueOrbInSave(save, idx);
+                        if (res.ok) {
+                          updateSave(() => res.next);
+                          flash(`🔵 ${meta?.label ?? key} 強化至 +${plus + 1}！`);
+                        } else {
+                          flash(res.error ?? '已滿 +10');
+                        }
+                      }}
+                    >
+                      🔵 {meta?.label ?? key} ({plus >= MAX_TECH_PLUS ? '已滿+10' : `+${plus}→+${plus + 1}`})
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+
           <div className="bc-warehouse-head">
             <div className="bc-section-tag">
               貓咪儲藏庫（共 {save.storage.length} 隻 · 可選「使用 (+1)」、「換 XP」或「換 NP」）
@@ -459,13 +586,18 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
             <div className="tech-list">
               {TECH_META.map((t) => {
                 const lv = save.tech[t.key] ?? 1;
+                const plus = save.techPlus?.[t.key] ?? 0;
                 const cost = getTechUpgradeCost(t.key, lv);
                 const canBuy = cost !== null && (save.sandboxMode || save.xp >= cost);
                 return (
                   <div key={t.key} className="tech-card">
                     <div>
                       <div className="tech-name">
-                        {t.label} <span>Lv.{lv}/{MAX_TECH_LEVEL}</span>
+                        {t.label}{' '}
+                        <span>
+                          Lv.{lv}
+                          {plus > 0 ? `+${plus}` : ''}/{MAX_TECH_LEVEL}
+                        </span>
                       </div>
                       <div className="tech-desc">{t.desc}</div>
                     </div>
@@ -503,10 +635,19 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                   className="danger"
                   onClick={() => {
                     updateSave(() => createDefaultSave());
-                    flash('已重置為初始存檔');
+                    flash('🌱 已重置為「原版零起步開荒檔」（僅 Lv.1 貓咪）');
                   }}
                 >
-                  重置
+                  🌱 零起步開荒
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateSave(() => createSandboxSave());
+                    flash('🧪 已載入「沙盒滿配測試檔」');
+                  }}
+                >
+                  🧪 沙盒滿配檔
                 </button>
               </div>
               <textarea

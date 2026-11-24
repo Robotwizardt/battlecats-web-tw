@@ -30,6 +30,7 @@ import { EventStagesScreen } from './ui/EventStagesScreen';
 import { GamatotoScreen } from './ui/GamatotoScreen';
 import { GuideScreen } from './ui/GuideScreen';
 import { SolStagesScreen } from './ui/SolStagesScreen';
+import { TreasureScreen } from './ui/TreasureScreen';
 import { UserRankScreen } from './ui/UserRankScreen';
 import { WorldMapScreen } from './ui/WorldMapScreen';
 
@@ -43,6 +44,7 @@ type Screen =
   | 'aku'
   | 'tower'
   | 'allstages'
+  | 'treasures'
   | 'missions'
   | 'dojo'
   | 'userrank'
@@ -69,6 +71,7 @@ function readInitialScreen(): Screen {
     h === 'aku' ||
     h === 'tower' ||
     h === 'allstages' ||
+    h === 'treasures' ||
     h === 'missions' ||
     h === 'dojo' ||
     h === 'userrank' ||
@@ -92,7 +95,7 @@ function readInitialScreen(): Screen {
 export default function App() {
   const [screen, setScreen] = useState<Screen>(readInitialScreen);
   const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map'>('base');
-  const [upgradeTab, setUpgradeTab] = useState<'cats' | 'catfruit' | 'storage' | 'tech'>('cats');
+  const [upgradeTab, setUpgradeTab] = useState<'cats' | 'shop' | 'catfruit' | 'storage' | 'tech'>('cats');
   const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
   const [activeCatfruitStage, setActiveCatfruitStage] = useState<CatfruitStageDef | null>(null);
@@ -227,6 +230,7 @@ export default function App() {
             go('upgrade', UI_SFX.tap);
           }}
           onOpenGacha={() => go('gacha', UI_SFX.confirm)}
+          onOpenTreasures={() => go('treasures', UI_SFX.confirm)}
           onOpenCatfruit={() => go('catfruit', UI_SFX.confirm)}
           onOpenSol={() => go('sol', UI_SFX.confirm)}
           onOpenEvents={() => go('events', UI_SFX.confirm)}
@@ -239,6 +243,14 @@ export default function App() {
           onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
           onOpenGamatoto={() => go('gamatoto', UI_SFX.confirm)}
           onOpenGuide={() => go('guide', UI_SFX.tap)}
+          onQuickGoalAction={(target) => {
+            if (target === 'upgrade') setUpgradeTab('shop');
+            go(target, UI_SFX.confirm);
+          }}
+          onToggleSandbox={() => {
+            menuSndRef.current?.playSfxId(UI_SFX.tap);
+            updateSave((prev) => ({ ...prev, sandboxMode: !prev.sandboxMode }));
+          }}
           onUseLeadership={handleUseLeadership}
           onOpenDev={() => go('data', UI_SFX.tap)}
           onBackTitle={() => go('title', UI_SFX.cancel)}
@@ -403,6 +415,22 @@ export default function App() {
           onUseLeadership={handleUseLeadership}
           onOpenLineup={() => go('lineup', UI_SFX.tap)}
           battleError={battleError}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'treasures') {
+    return (
+      <Stage>
+        <TreasureScreen
+          save={save}
+          onJumpToStage={(chIdx, stIdx) => {
+            setChapterIdx(chIdx);
+            setStageIdx(stIdx);
+            go('map', UI_SFX.confirm);
+          }}
           onBack={() => go('base', UI_SFX.cancel)}
         />
       </Stage>

@@ -528,6 +528,10 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
             else None
         )
 
+        unlock_stage = int(buy_ints[0]) if len(buy_ints) > 0 and buy_ints[0] is not None else 0
+        buy_price = int(buy_ints[1]) if len(buy_ints) > 1 and buy_ints[1] is not None else 0
+        unlock_type = int(buy_ints[12]) if len(buy_ints) > 12 and buy_ints[12] is not None else 0
+
         units.append(
             {
                 "id": cat_id,
@@ -536,6 +540,9 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                 "rarity": rarity.lower(),
                 "rarityLabel": RARITY_LABELS.get(rarity, rarity),
                 "icon": icon,
+                "unlockStage": unlock_stage,
+                "buyPrice": buy_price,
+                "unlockType": unlock_type,
                 "upgradeCosts": upgrade_costs,
                 "levelCurve": level_curve,
                 "trueFormEvolve": true_form_evolve,
@@ -2968,6 +2975,88 @@ def build_all_stage_packs(
     }
 
 
+def build_treasures(raw: Path, eoc_chapters: list[dict]) -> list[dict]:
+    """Export all 9 mainline chapters x 11 official TW 15.7.0 Treasure Sets (99 sets total)."""
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+
+    chapter_specs = [
+        (0, "treasureData0.csv", "Treasure3_0_tw.csv"),
+        (1, "treasureData0.csv", "Treasure3_0_tw.csv"),
+        (2, "treasureData0.csv", "Treasure3_0_tw.csv"),
+        (3, "treasureData1.csv", "Treasure3_1_tw.csv"),
+        (4, "treasureData1.csv", "Treasure3_1_tw.csv"),
+        (5, "treasureData1.csv", "Treasure3_1_tw.csv"),
+        (6, "treasureData2_0.csv", "Treasure3_2_0_tw.csv"),
+        (7, "treasureData2_1.csv", "Treasure3_2_1_tw.csv"),
+        (8, "treasureData2_2.csv", "Treasure3_2_2_tw.csv"),
+    ]
+
+    out_chapters: list[dict] = []
+    for ch_idx, td_file, t3_file in chapter_specs:
+        if ch_idx >= len(eoc_chapters):
+            continue
+        ch = eoc_chapters[ch_idx]
+        td_path = data_dir / td_file
+        t3_path = res_dir / t3_file
+        if not td_path.exists():
+            continue
+        td_rows = read_csv_rows(td_path)
+        t3_lines = (
+            t3_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+            if t3_path.exists()
+            else []
+        )
+        stages_by_id = {st["id"]: st for st in ch["stages"]}
+        sets: list[dict] = []
+        for s_idx in range(11):
+            stage_row = td_rows[11 + s_idx] if 11 + s_idx < len(td_rows) else []
+            eff_row = td_rows[33 + s_idx] if 33 + s_idx < len(td_rows) else []
+            raw_ids = [cell_int(c) for c in stage_row]
+            stage_entries: list[dict] = []
+            for raw_id in raw_ids:
+                if raw_id is None or raw_id < 0:
+                    continue
+                st_id = (45 - raw_id) if raw_id <= 45 else raw_id
+                st = stages_by_id.get(st_id)
+                if st:
+                    stage_entries.append(
+                        {
+                            "stageId": st["id"],
+                            "stageCode": st["code"],
+                            "stageName": st["name"],
+                        }
+                    )
+            eff_val = cell_int(eff_row[0]) if len(eff_row) > 0 and cell_int(eff_row[0]) is not None else 0
+            eff_type = cell_int(eff_row[1]) if len(eff_row) > 1 and cell_int(eff_row[1]) is not None else 0
+
+            parts = [p.strip() for p in t3_lines[s_idx].split("|")] if s_idx < len(t3_lines) else []
+            set_name = parts[0] if parts and parts[0] else f"寶物組 #{s_idx + 1}"
+            set_desc = "".join(p for p in parts[1:] if p and p != "＠")
+
+            sets.append(
+                {
+                    "id": s_idx,
+                    "chapterIdx": ch_idx,
+                    "name": set_name,
+                    "description": set_desc,
+                    "effectType": eff_type,
+                    "effectValue": eff_val,
+                    "stages": stage_entries,
+                }
+            )
+        out_chapters.append(
+            {
+                "chapterIdx": ch_idx,
+                "chapter": ch["chapter"],
+                "saga": ch["saga"],
+                "name": ch["name"],
+                "sets": sets,
+            }
+        )
+    return out_chapters
+
+
 def export_core_audio(raw: Path, assets: Path) -> list[str]:
     from export_audio import export_all_audio
     stats = export_all_audio(raw, assets / "audio")
@@ -3412,6 +3501,7 @@ def main() -> None:
         "dojoStages": len(dojo_stages),
     }
     stages_catalog = build_all_stage_packs(raw, out, items_data, other_stage_counts)
+    treasures_data = build_treasures(raw, eoc_chapters)
     ui_dir = assets / "ui"
     ui_dir.mkdir(parents=True, exist_ok=True)
     for src_img in (
@@ -3479,6 +3569,7 @@ def main() -> None:
     dump("stages_tower.json", tower_stages)
     dump("stages_dojo.json", dojo_stages)
     dump("stages_catalog.json", stages_catalog)
+    dump("treasures.json", treasures_data)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)
