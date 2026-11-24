@@ -190,3 +190,62 @@ export const IMG006 = {
   backArrow: r(A6, 427, 172, 84, 60),
   xpIcon: r(A6, 98, 160, 62, 36),
 };
+
+const A7 = { atlas: '/assets/ui/img007_000.png', atlasW: 512, atlasH: 256 };
+const A10 = { atlas: '/assets/ui/img010_tw.png', atlasW: 512, atlasH: 256 };
+const A11L = { atlas: '/assets/ui/img011_logo.png', atlasW: 809, atlasH: 479 };
+const A11J = { atlas: '/assets/ui/img011_01_chapter_japan.png', atlasW: 1024, atlasH: 512 };
+const A17 = { atlas: '/assets/ui/img017_tw.png', atlasW: 1024, atlasH: 1024 };
+const A31 = { atlas: '/assets/ui/img031_tw.png', atlasW: 1024, atlasH: 697 };
+const A31C = { atlas: '/assets/ui/img031_char_000.png', atlasW: 237, atlasH: 59 };
+
+export const IMG007 = {
+  catNormal: r(A7, 1, 1, 254, 254),
+  catBlink: r(A7, 420, 2, 90, 22),
+};
+
+export const IMG010 = {
+  menuBtnFrame: r(A10, 257, 207, 254, 48),
+  startBattleText: r(A10, 1, 143, 254, 55),
+  powerUpText: r(A10, 1, 200, 254, 55),
+  lineupText: r(A10, 1, 86, 254, 55),
+  storageIcon: r(A10, 1, 1, 72, 83),
+};
+
+export const IMG011 = {
+  logo: r(A11L, 1, 1, 611, 311),
+  ch1Card: r(A11J, 1, 1, 328, 263),
+  ch2Card: r(A11J, 331, 1, 328, 263),
+  ch3Card: r(A11J, 661, 1, 328, 263),
+};
+
+export const IMG017 = {
+  baseBg: r(A17, 1, 1, 960, 640),
+  treasureNone: r(A17, 1, 643, 113, 75),
+  treasureBronze: r(A17, 116, 643, 113, 75),
+  treasureSilver: r(A17, 231, 643, 113, 75),
+  treasureGold: r(A17, 346, 643, 113, 75),
+};
+
+export const IMG031 = {
+  cityWindow: r(A31, 307, 1, 243, 81),
+  clearedFlag: r(A31, 492, 186, 41, 41),
+  targetPin: r(A31, 976, 47, 47, 47),
+  treasureBronze: r(A31, 307, 137, 47, 47),
+  treasureSilver: r(A31, 307, 186, 47, 47),
+  treasureGold: r(A31, 484, 137, 47, 47),
+  attackBtnFrame: r(A31, 1, 1, 304, 74),
+  attackBtnText: r(A31, 552, 47, 231, 62),
+  walkCatFrames: [
+    r(A31C, 1, 1, 57, 57),
+    r(A31C, 60, 1, 57, 57),
+    r(A31C, 119, 1, 57, 57),
+  ],
+  walkCatShadow: r(A31C, 177, 1, 59, 26),
+};
+
+export const IMG006_EXT = {
+  proceedBtnFrame: r(A6, 1, 1, 254, 48),
+  proceedBtnText: r(A6, 1, 51, 254, 55),
+  arrowLeft: r(A6, 251, 158, 62, 97),
+};

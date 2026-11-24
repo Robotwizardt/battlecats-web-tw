@@ -34,7 +34,11 @@ const TREASURE_NAMES = ['', '粗製寶物(銅)', '普通寶物(銀)', '最高級
 interface Props {
   save: SaveData;
   updateSave: (updater: (prev: SaveData) => SaveData) => void;
-  onNavigate: (tab: 'battle' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim') => void;
+  chapterIdx: number;
+  stageIdx: number;
+  onChangeStage: (chapterIdx: number, stageIdx: number) => void;
+  onExitToMap: () => void;
+  onNavigate: (screen: 'title' | 'base' | 'map' | 'battle' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim') => void;
 }
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
@@ -46,15 +50,13 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave, onNavigate }: Props) {
+export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeStage, onExitToMap, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
   const bgsReq = useJson<BgGradient[]>('/data/bgs.json');
   const combosReq = useJson<CatCombo[]>('/data/combos.json');
 
-  const [chapterIdx, setChapterIdx] = useState(0);
-  const [stageIdx, setStageIdx] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
@@ -657,7 +659,7 @@ export function BattleView({ save, updateSave, onNavigate }: Props) {
                   className="bc-gold-btn primary"
                   onClick={() => {
                     soundRef.current?.playSfxId(UI_SFX.confirm);
-                    setStageIdx((i) => i + 1);
+                    onChangeStage(chapterIdx, stageIdx + 1);
                   }}
                 >
                   下一關 →
@@ -667,11 +669,11 @@ export function BattleView({ save, updateSave, onNavigate }: Props) {
                 type="button"
                 className="bc-gold-btn"
                 onClick={() => {
-                  soundRef.current?.playSfxId(UI_SFX.tap);
-                  setMenuOpen(true);
+                  soundRef.current?.playSfxId(UI_SFX.cancel);
+                  onExitToMap();
                 }}
               >
-                選關 / 編隊
+                返回世界地圖
               </button>
             </div>
           </div>
@@ -688,8 +690,7 @@ export function BattleView({ save, updateSave, onNavigate }: Props) {
               <select
                 value={chapterIdx}
                 onChange={(e) => {
-                  setChapterIdx(Number(e.target.value));
-                  setStageIdx(0);
+                  onChangeStage(Number(e.target.value), 0);
                 }}
               >
                 {chaptersReq.data.map((ch, idx) => (
@@ -701,7 +702,7 @@ export function BattleView({ save, updateSave, onNavigate }: Props) {
             </div>
             <div className="bc-pause-row">
               <label>關卡</label>
-              <select value={stageIdx} onChange={(e) => setStageIdx(Number(e.target.value))}>
+              <select value={stageIdx} onChange={(e) => onChangeStage(chapterIdx, Number(e.target.value))}>
                 {currentChapter.stages.map((st) => {
                   const unlocked = isStageUnlocked(save, currentChapter.chapter, st.id);
                   const cleared = (save.clearedStages[st.code] ?? 0) > 0;
@@ -732,6 +733,9 @@ export function BattleView({ save, updateSave, onNavigate }: Props) {
               </button>
               <button type="button" className="bc-gold-btn" onClick={() => setMuted((v) => !v)}>
                 聲音：{muted ? '已靜音' : '開啟'}
+              </button>
+              <button type="button" className="bc-gold-btn" onClick={onExitToMap}>
+                返回世界地圖
               </button>
               <button type="button" className="bc-gold-btn" onClick={() => onNavigate('lineup')}>
                 編隊 / 貓聯組

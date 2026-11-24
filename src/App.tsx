@@ -1,36 +1,138 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { SoundManager, UI_SFX } from './engine/audio/soundManager';
 import { useSaveStore } from './game/saveStore';
 import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
+import { BaseMenuScreen } from './ui/BaseMenuScreen';
 import { BattleView } from './ui/BattleView';
 import { DataView } from './ui/DataView';
 import { LineupView } from './ui/LineupView';
 import { Stage } from './ui/Stage';
+import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
+import { WorldMapScreen } from './ui/WorldMapScreen';
 
-type Tab = 'battle' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim';
+type Screen = 'title' | 'base' | 'map' | 'battle' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim';
 
-function readInitialTab(): Tab {
+function readInitialScreen(): Screen {
   const h = window.location.hash.replace(/^#/, '');
-  if (h === 'lineup' || h === 'upgrade' || h === 'data' || h === 'atlas' || h === 'anim') return h;
+  if (
+    h === 'title' ||
+    h === 'base' ||
+    h === 'map' ||
+    h === 'battle' ||
+    h === 'lineup' ||
+    h === 'upgrade' ||
+    h === 'data' ||
+    h === 'atlas' ||
+    h === 'anim'
+  ) {
+    return h;
+  }
   if (h === 'dev') return 'data';
-  return 'battle';
+  return 'title';
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>(readInitialTab);
+  const [screen, setScreen] = useState<Screen>(readInitialScreen);
+  const [chapterIdx, setChapterIdx] = useState(0);
+  const [stageIdx, setStageIdx] = useState(0);
   const { save, updateSave } = useSaveStore();
+  const menuSndRef = useRef<SoundManager | null>(null);
 
-  const go = (next: Tab) => {
-    setTab(next);
-    window.location.hash = next === 'battle' ? '' : next;
+  if (!menuSndRef.current) {
+    menuSndRef.current = new SoundManager();
+  }
+
+  // Play official Title/Menu BGM (000.ogg) on title/base/map screens, stop when entering battle
+  useEffect(() => {
+    const snd = menuSndRef.current;
+    if (!snd) return;
+    if (screen === 'battle') {
+      snd.stopBgm();
+    } else if (screen === 'base' || screen === 'map') {
+      snd.playBgm(0);
+    }
+  }, [screen]);
+
+  const go = (next: Screen, sfx: number = UI_SFX.confirm) => {
+    menuSndRef.current?.unlockFromGesture();
+    menuSndRef.current?.playSfxId(sfx);
+    setScreen(next);
+    window.location.hash = next === 'title' ? '' : next;
   };
 
-  // Full-bleed 1:1 game viewport in Battle mode (no Web dashboard chrome)
-  if (tab === 'battle') {
+  if (screen === 'title') {
     return (
       <Stage>
-        <BattleView save={save} updateSave={updateSave} onNavigate={go} />
+        <TitleScreen
+          onStart={() => {
+            menuSndRef.current?.unlockFromGesture();
+            menuSndRef.current?.playBgm(0);
+            go('base', UI_SFX.confirm);
+          }}
+          onOpenDev={() => go('data', UI_SFX.tap)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'base') {
+    return (
+      <Stage>
+        <BaseMenuScreen
+          save={save}
+          chapterIdx={chapterIdx}
+          onSelectChapter={(idx) => {
+            menuSndRef.current?.playSfxId(UI_SFX.tap);
+            setChapterIdx(idx);
+            setStageIdx(0);
+          }}
+          onEnterMap={() => go('map', UI_SFX.confirm)}
+          onOpenLineup={() => go('lineup', UI_SFX.tap)}
+          onOpenUpgrade={() => go('upgrade', UI_SFX.tap)}
+          onOpenDev={() => go('data', UI_SFX.tap)}
+          onBackTitle={() => go('title', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'map') {
+    return (
+      <Stage>
+        <WorldMapScreen
+          save={save}
+          chapterIdx={chapterIdx}
+          selectedStageIdx={stageIdx}
+          onSelectStage={(idx) => {
+            menuSndRef.current?.playSfxId(UI_SFX.tap);
+            setStageIdx(idx);
+          }}
+          onStartBattle={() => go('battle', UI_SFX.confirm)}
+          onBack={() => go('base', UI_SFX.cancel)}
+          onOpenLineup={() => go('lineup', UI_SFX.tap)}
+          onOpenUpgrade={() => go('upgrade', UI_SFX.tap)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'battle') {
+    return (
+      <Stage>
+        <BattleView
+          save={save}
+          updateSave={updateSave}
+          chapterIdx={chapterIdx}
+          stageIdx={stageIdx}
+          onChangeStage={(ch, st) => {
+            setChapterIdx(ch);
+            setStageIdx(st);
+          }}
+          onExitToMap={() => go('map', UI_SFX.cancel)}
+          onNavigate={(next) => go(next, UI_SFX.tap)}
+        />
       </Stage>
     );
   }
@@ -46,23 +148,26 @@ export default function App() {
             </span>
           </div>
           <nav className="tabs">
-            <button type="button" onClick={() => go('battle')}>
-              ← 返回戰鬥
+            <button type="button" onClick={() => go('base', UI_SFX.cancel)}>
+              ← 貓咪基地
             </button>
-            <button type="button" className={tab === 'lineup' ? 'active' : ''} onClick={() => go('lineup')}>
+            <button type="button" onClick={() => go('map', UI_SFX.tap)}>
+              世界地圖
+            </button>
+            <button type="button" className={screen === 'lineup' ? 'active' : ''} onClick={() => go('lineup', UI_SFX.tap)}>
               編隊
             </button>
-            <button type="button" className={tab === 'upgrade' ? 'active' : ''} onClick={() => go('upgrade')}>
+            <button type="button" className={screen === 'upgrade' ? 'active' : ''} onClick={() => go('upgrade', UI_SFX.tap)}>
               升級
             </button>
             <span className="tab-divider" />
-            <button type="button" className={tab === 'data' ? 'active' : ''} onClick={() => go('data')}>
+            <button type="button" className={screen === 'data' ? 'active' : ''} onClick={() => go('data', UI_SFX.tap)}>
               數據
             </button>
-            <button type="button" className={tab === 'atlas' ? 'active' : ''} onClick={() => go('atlas')}>
+            <button type="button" className={screen === 'atlas' ? 'active' : ''} onClick={() => go('atlas', UI_SFX.tap)}>
               圖集
             </button>
-            <button type="button" className={tab === 'anim' ? 'active' : ''} onClick={() => go('anim')}>
+            <button type="button" className={screen === 'anim' ? 'active' : ''} onClick={() => go('anim', UI_SFX.tap)}>
               動畫
             </button>
           </nav>
@@ -74,13 +179,13 @@ export default function App() {
         </div>
 
         <main className="app-main">
-          {tab === 'lineup' ? (
+          {screen === 'lineup' ? (
             <LineupView save={save} updateSave={updateSave} />
-          ) : tab === 'upgrade' ? (
+          ) : screen === 'upgrade' ? (
             <UpgradeView save={save} updateSave={updateSave} />
-          ) : tab === 'data' ? (
+          ) : screen === 'data' ? (
             <DataView />
-          ) : tab === 'atlas' ? (
+          ) : screen === 'atlas' ? (
             <AtlasView />
           ) : (
             <AnimView />

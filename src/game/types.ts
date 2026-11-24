@@ -120,6 +120,8 @@ export interface StageDef {
   id: number;
   code: string;
   name: string;
+  twIndex?: number;
+  mapPos?: { x: number; y: number; w: number; h: number };
   energy: number;
   width: number;
   baseHp: number;

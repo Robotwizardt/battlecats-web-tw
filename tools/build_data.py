@@ -649,6 +649,9 @@ def build_stages_eoc1(raw: Path) -> list[dict]:
     # stageNormal0.csv: first 2 rows are map headers; row 2 + stageIdx has [energy, xp, bgm1, bossBgmHp%, bgm2, ...]
     normal_rows = read_csv_rows(data_dir / "stageNormal0.csv") if (data_dir / "stageNormal0.csv").exists() else []
 
+    # mapCordData0_tw.csv: 48 city coordinates (4x scale relative to img018_tw 1022x645 world map)
+    cord_rows = read_csv_rows(data_dir / "mapCordData0_tw.csv") if (data_dir / "mapCordData0_tw.csv").exists() else []
+
     stages: list[dict] = []
     for stage_idx in range(48):
         csv_path = data_dir / f"stage{stage_idx:02d}.csv"
@@ -708,11 +711,26 @@ def build_stages_eoc1(raw: Path) -> list[dict]:
                 }
             )
 
+        tw_idx = (45 - stage_idx) if stage_idx <= 45 else stage_idx
+        map_pos = {"x": 500, "y": 320, "w": 40, "h": 40}
+        if 0 <= tw_idx < len(cord_rows):
+            cv = [cell_int(c) or 0 for c in cord_rows[tw_idx][:4]]
+            if len(cv) >= 4:
+                # Convert 4x coordinates to img018_tw (1022x645) pixel space
+                map_pos = {
+                    "x": round((cv[0] + cv[2] * 0.5) / 4.0, 1),
+                    "y": round((cv[1] + cv[3] * 0.5) / 4.0, 1),
+                    "w": round(cv[2] / 4.0, 1),
+                    "h": round(cv[3] / 4.0, 1),
+                }
+
         stages.append(
             {
                 "id": stage_idx,
                 "code": f"eoc1-{stage_idx:02d}",
                 "name": name,
+                "twIndex": tw_idx,
+                "mapPos": map_pos,
                 "energy": energy,
                 "width": hdr[0],
                 "baseHp": hdr[1],
@@ -775,10 +793,13 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
                     "magnification": vals[9] if vals[9] > 0 else 100,
                 }
             )
+        moon_pos = stages_eoc1[47]["mapPos"] if len(stages_eoc1) > 47 else {"x": 176, "y": 580, "w": 11, "h": 9}
         return {
             "id": 47,
             "code": f"{csv_name[:-4]}",
             "name": name,
+            "twIndex": 47,
+            "mapPos": moon_pos,
             "energy": energy,
             "width": hdr[0],
             "baseHp": hdr[1],
