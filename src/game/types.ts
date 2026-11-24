@@ -1,3 +1,52 @@
+export interface AttackSpec {
+  damage: number;
+  foreswing: number;
+  useAbility: boolean;
+  longDistance: boolean;
+  lds: number;
+  ldr: number;
+}
+
+export interface CombatAbilities {
+  strong?: boolean;
+  resistant?: boolean;
+  massiveDamage?: boolean;
+  insaneDamage?: boolean;
+  insanelyTough?: boolean;
+  attacksOnly?: boolean;
+  extraMoney?: boolean;
+  baseDestroyer?: boolean;
+  metal?: boolean;
+  zombieKiller?: boolean;
+  waveBlocker?: boolean;
+  waveImmunity?: boolean;
+  knockbackImmunity?: boolean;
+  freezeImmunity?: boolean;
+  slowImmunity?: boolean;
+  weakenImmunity?: boolean;
+  curseImmunity?: boolean;
+  surgeImmunity?: boolean;
+  counterSurge?: boolean;
+  knockback?: { prob: number };
+  freeze?: { prob: number; duration: number };
+  slow?: { prob: number; duration: number };
+  weaken?: { prob: number; duration: number; multiplier: number };
+  crit?: { prob: number };
+  wave?: { prob: number; level: number; isMini: boolean };
+  surge?: { prob: number; level: number; start: number; range: number };
+  strengthen?: { hpPercent: number; multiplier: number };
+  survive?: { prob: number };
+  barrierBreaker?: { prob: number };
+  shieldPierce?: { prob: number };
+  savageBlow?: { prob: number; multiplier: number };
+  dodge?: { prob: number; duration: number };
+  curse?: { prob: number; duration: number };
+  burrow?: { count: number; distance: number };
+  revive?: { count: number; time: number; hpPercent: number };
+  barrier?: { hp: number };
+  shield?: { hp: number; regenPercent: number };
+}
+
 export interface UnitForm {
   name: string;
   description: string;
@@ -8,12 +57,17 @@ export interface UnitForm {
   cost: number | null;
   speed: number | null;
   kbs: number | null;
+  width: number | null;
+  collisionStart: number | null;
+  areaAttack: boolean;
   cooldownFrames: number | null;
   cooldownSeconds: number | null;
   attackInterval: number | null;
   foreswing: number | null;
+  attacks: AttackSpec[];
   targets: string[];
   abilities: string[];
+  combatAbilities: CombatAbilities;
 }
 
 export interface Unit {
@@ -23,6 +77,8 @@ export interface Unit {
   rarity: string;
   rarityLabel: string;
   icon: string | null;
+  upgradeCosts: number[];
+  levelCurve: number[];
   forms: UnitForm[];
 }
 
@@ -35,11 +91,47 @@ export interface Enemy {
   range: number | null;
   speed: number | null;
   kbs: number | null;
+  width: number | null;
+  collisionStart: number | null;
   money: number | null;
   areaAttack: boolean;
   foreswing: number | null;
   attackInterval: number | null;
+  attacks: AttackSpec[];
   traits: string[];
+  combatAbilities: CombatAbilities;
+}
+
+export interface StageWave {
+  enemyId: number;
+  tUnitRow: number;
+  count: number;
+  startFrame: number;
+  minRespawn: number;
+  maxRespawn: number;
+  baseHpPercent: number;
+  zMin: number;
+  zMax: number;
+  bossType: number;
+  magnification: number;
+}
+
+export interface StageDef {
+  id: number;
+  code: string;
+  name: string;
+  energy: number;
+  width: number;
+  baseHp: number;
+  minSpawnInterval: number;
+  maxSpawnInterval: number;
+  bgId: number;
+  maxEnemies: number;
+  castleId: number;
+  bgmId: number;
+  bossBgmHpPercent: number;
+  bossBgmId: number;
+  waves: StageWave[];
 }
 
 export interface AtlasCut {
@@ -68,6 +160,7 @@ export interface AssetCoverage {
   ch1EnemiesTotal: number;
   coreBgsReady: number;
   coreBgsTotal: number;
+  animBundlesExported?: number;
 }
 
 export interface Summary {
@@ -81,6 +174,8 @@ export interface Summary {
     combos: number;
     dataFiles: number;
     atlases: number;
+    stagesEoc1?: number;
+    animBundles?: number;
   };
   coverage?: AssetCoverage;
   rarities: Record<string, { label: string; count: number }>;

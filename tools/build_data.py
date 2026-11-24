@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build typed JSON for the web app from decrypted Battle Cats TW data (Local + Server).
+"""Build typed combat-grade JSON, stage data, and skeletal animation bundles from TW 15.7.0 raw data.
 
 Usage:
   python3 tools/build_data.py --raw data/tw-15.7.0/raw --out public/data --assets public/assets
@@ -35,6 +35,15 @@ RARITY_LABELS = {
 
 FORM_LETTERS = ("f", "c", "s", "u")
 
+ANIM_LABELS = {
+    "00": "移动 (walk)",
+    "01": "待机 (idle)",
+    "02": "攻击 (attack)",
+    "03": "击退 (kb)",
+    "04": "潜地/进场 (entry)",
+    "05": "钻出 (emerge)",
+}
+
 TARGETS = [
     ("target_red", "红"),
     ("target_floating", "浮"),
@@ -65,24 +74,24 @@ ENEMY_TRAITS = [
 ABILITIES = [
     ("area_attack", "范围"),
     ("strong", "善攻"),
+    ("resistant", "耐打"),
     ("massive_damage", "超大伤害"),
     ("insane_damage", "极伤害"),
     ("insanely_tough", "极耐打"),
     ("crit", "暴击"),
     ("wave", "波动"),
-    ("mini_wave", "小波动"),
     ("surge", "烈波"),
     ("knockback", "击退"),
     ("freeze", "冻结"),
     ("slow", "缓速"),
     ("weaken", "降攻"),
     ("strengthen", "攻击强化"),
-    ("metal", "金属"),
+    ("is_metal", "金属"),
     ("barrier_breaker", "破盾"),
     ("warp", "传送"),
     ("curse", "诅咒"),
     ("dodge", "闪避"),
-    ("counter_surge", "烈波无效"),
+    ("counter_surge", "烈波反击"),
 ]
 
 
@@ -160,6 +169,20 @@ def read_localized(path: Path) -> list[tuple[str, str]]:
     return out
 
 
+def prob_percent(obj: Any) -> int:
+    if obj is None:
+        return 0
+    prob = getattr(obj, "prob", None)
+    val = getattr(prob, "percent", 0) if prob is not None else 0
+    return int(val or 0)
+
+
+def frames_val(obj: Any) -> int:
+    if obj is None:
+        return 0
+    return int(getattr(obj, "frames", 0) or 0)
+
+
 def ability_on(attr: str, value: Any) -> bool:
     if value is None:
         return False
@@ -168,9 +191,182 @@ def ability_on(attr: str, value: Any) -> bool:
     if attr == "strengthen":
         return bool(getattr(value, "hp_percent", 0))
     if hasattr(value, "prob"):
-        prob = getattr(value, "prob", None)
-        return bool(prob and getattr(prob, "percent", 0))
+        return prob_percent(value) > 0
     return False
+
+
+def extract_attacks(stats: Any) -> list[dict]:
+    out: list[dict] = []
+    for idx, attr in enumerate(("attack_1", "attack_2", "attack_3")):
+        atk = getattr(stats, attr, None)
+        if atk is None:
+            continue
+        dmg = int(getattr(atk, "damage", 0) or 0)
+        if idx > 0 and dmg <= 0:
+            continue
+        lds_flag = bool(getattr(atk, "long_distance_flag", False))
+        lds = int(getattr(atk, "long_distance_start", 0) or 0)
+        ldr = int(getattr(atk, "long_distance_range", 0) or 0)
+        if ldr == 0:
+            lds_flag = False
+        out.append(
+            {
+                "damage": dmg,
+                "foreswing": frames_val(getattr(atk, "foreswing", None)),
+                "useAbility": bool(getattr(atk, "use_ability", True)),
+                "longDistance": lds_flag,
+                "lds": lds,
+                "ldr": ldr,
+            }
+        )
+    return out
+
+
+def extract_cat_combat_abilities(cs: CatStats) -> dict[str, Any]:
+    ab: dict[str, Any] = {}
+    for key, attr in (
+        ("strong", "strong"),
+        ("resistant", "resistant"),
+        ("massiveDamage", "massive_damage"),
+        ("insaneDamage", "insane_damage"),
+        ("insanelyTough", "insanely_tough"),
+        ("attacksOnly", "attacks_only"),
+        ("extraMoney", "extra_money"),
+        ("baseDestroyer", "base_destroyer"),
+        ("metal", "is_metal"),
+        ("zombieKiller", "zombie_killer"),
+        ("waveBlocker", "wave_blocker"),
+        ("waveImmunity", "wave_immunity"),
+        ("knockbackImmunity", "knockback_immunity"),
+        ("freezeImmunity", "freeze_immunity"),
+        ("slowImmunity", "slow_immunity"),
+        ("weakenImmunity", "weaken_immunity"),
+        ("curseImmunity", "curse_immunity"),
+        ("surgeImmunity", "surge_immunity"),
+        ("counterSurge", "counter_surge"),
+    ):
+        if getattr(cs, attr, False):
+            ab[key] = True
+
+    if prob_percent(cs.knockback) > 0:
+        ab["knockback"] = {"prob": prob_percent(cs.knockback)}
+    if prob_percent(cs.freeze) > 0:
+        ab["freeze"] = {"prob": prob_percent(cs.freeze), "duration": frames_val(cs.freeze.time)}
+    if prob_percent(cs.slow) > 0:
+        ab["slow"] = {"prob": prob_percent(cs.slow), "duration": frames_val(cs.slow.time)}
+    if prob_percent(cs.weaken) > 0:
+        ab["weaken"] = {
+            "prob": prob_percent(cs.weaken),
+            "duration": frames_val(cs.weaken.time),
+            "multiplier": int(getattr(cs.weaken, "multiplier", 50) or 50),
+        }
+    if prob_percent(cs.crit) > 0:
+        ab["crit"] = {"prob": prob_percent(cs.crit)}
+    if prob_percent(cs.wave) > 0:
+        ab["wave"] = {
+            "prob": prob_percent(cs.wave),
+            "level": int(getattr(cs.wave, "level", 1) or 1),
+            "isMini": bool(getattr(cs.wave, "is_mini", False)),
+        }
+    if prob_percent(cs.surge) > 0:
+        ab["surge"] = {
+            "prob": prob_percent(cs.surge),
+            "level": int(getattr(cs.surge, "level", 1) or 1),
+            "start": int(getattr(cs.surge, "start", 0) or 0),
+            "range": int(getattr(cs.surge, "range", 0) or 0),
+        }
+    if cs.strengthen and int(getattr(cs.strengthen, "hp_percent", 0) or 0) > 0:
+        ab["strengthen"] = {
+            "hpPercent": int(cs.strengthen.hp_percent or 0),
+            "multiplier": int(getattr(cs.strengthen, "multiplier", 0) or 0),
+        }
+    if prob_percent(cs.lethal_strike) > 0:
+        ab["survive"] = {"prob": prob_percent(cs.lethal_strike)}
+    if prob_percent(cs.barrier_breaker) > 0:
+        ab["barrierBreaker"] = {"prob": prob_percent(cs.barrier_breaker)}
+    if prob_percent(cs.shield_pierce) > 0:
+        ab["shieldPierce"] = {"prob": prob_percent(cs.shield_pierce)}
+    if prob_percent(cs.savage_blow) > 0:
+        ab["savageBlow"] = {
+            "prob": prob_percent(cs.savage_blow),
+            "multiplier": int(getattr(cs.savage_blow, "multiplier", 200) or 200),
+        }
+    if prob_percent(cs.dodge) > 0:
+        ab["dodge"] = {"prob": prob_percent(cs.dodge), "duration": frames_val(cs.dodge.time)}
+    if prob_percent(cs.curse) > 0:
+        ab["curse"] = {"prob": prob_percent(cs.curse), "duration": frames_val(cs.curse.time)}
+    return ab
+
+
+def extract_enemy_combat_abilities(es: EnemyStats) -> dict[str, Any]:
+    ab: dict[str, Any] = {}
+    for key, attr in (
+        ("baseDestroyer", "base_destroyer"),
+        ("waveBlocker", "wave_blocker"),
+        ("waveImmunity", "wave_immunity"),
+        ("knockbackImmunity", "knockback_immunity"),
+        ("freezeImmunity", "freeze_immunity"),
+        ("slowImmunity", "slow_immunity"),
+        ("weakenImmunity", "weaken_immunity"),
+        ("surgeImmunity", "surge_immunity"),
+        ("counterSurge", "counter_surge"),
+    ):
+        if getattr(es, attr, False):
+            ab[key] = True
+
+    if prob_percent(es.knockback) > 0:
+        ab["knockback"] = {"prob": prob_percent(es.knockback)}
+    if prob_percent(es.freeze) > 0:
+        ab["freeze"] = {"prob": prob_percent(es.freeze), "duration": frames_val(es.freeze.time)}
+    if prob_percent(es.slow) > 0:
+        ab["slow"] = {"prob": prob_percent(es.slow), "duration": frames_val(es.slow.time)}
+    if prob_percent(es.weaken) > 0:
+        ab["weaken"] = {
+            "prob": prob_percent(es.weaken),
+            "duration": frames_val(es.weaken.time),
+            "multiplier": int(getattr(es.weaken, "multiplier", 50) or 50),
+        }
+    if prob_percent(es.crit) > 0:
+        ab["crit"] = {"prob": prob_percent(es.crit)}
+    if prob_percent(es.wave) > 0:
+        ab["wave"] = {
+            "prob": prob_percent(es.wave),
+            "level": int(getattr(es.wave, "level", 1) or 1),
+            "isMini": bool(getattr(es.wave, "is_mini", False)),
+        }
+    if prob_percent(es.surge) > 0:
+        ab["surge"] = {
+            "prob": prob_percent(es.surge),
+            "level": int(getattr(es.surge, "level", 1) or 1),
+            "start": int(getattr(es.surge, "start", 0) or 0),
+            "range": int(getattr(es.surge, "range", 0) or 0),
+        }
+    if es.strengthen and int(getattr(es.strengthen, "hp_percent", 0) or 0) > 0:
+        ab["strengthen"] = {
+            "hpPercent": int(es.strengthen.hp_percent or 0),
+            "multiplier": int(getattr(es.strengthen, "multiplier", 0) or 0),
+        }
+    if prob_percent(es.survive_lethal_strike) > 0:
+        ab["survive"] = {"prob": prob_percent(es.survive_lethal_strike)}
+    if es.burrow and int(getattr(es.burrow, "count", 0) or 0) > 0:
+        ab["burrow"] = {
+            "count": int(es.burrow.count or 0),
+            "distance": int(getattr(es.burrow, "distance", 0) or 0),
+        }
+    if es.revive and int(getattr(es.revive, "count", 0) or 0) > 0:
+        ab["revive"] = {
+            "count": int(es.revive.count or 0),
+            "time": frames_val(es.revive.time),
+            "hpPercent": int(getattr(es.revive, "hp_remain_percent", 0) or 0),
+        }
+    if es.barrier and int(getattr(es.barrier, "hp", 0) or 0) > 0:
+        ab["barrier"] = {"hp": int(es.barrier.hp or 0)}
+    if es.shield and int(getattr(es.shield, "hp", 0) or 0) > 0:
+        ab["shield"] = {
+            "hp": int(es.shield.hp or 0),
+            "regenPercent": int(getattr(es.shield, "percent_heal_kb", 0) or 0),
+        }
+    return ab
 
 
 def find_unit_icon(units_assets_dir: Path, asset_id: int, form_index: int = 0) -> str | None:
@@ -192,6 +388,7 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
     unit_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
     buy_rows = read_csv_rows(unit_dir / "unitbuy.csv")
+    level_rows = read_csv_rows(unit_dir / "unitlevel.csv") if (unit_dir / "unitlevel.csv").exists() else []
 
     units_assets_dir = assets / "units"
     merge_asset_dirs([raw / "Server" / "UnitServer", raw / "UnitLocal"], units_assets_dir)
@@ -225,6 +422,8 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
 
             targets = [label for attr, label in TARGETS if getattr(cs, attr, False)]
             abilities = [label for attr, label in ABILITIES if ability_on(attr, getattr(cs, attr, None))]
+            attacks = extract_attacks(cs)
+            combat_abilities = extract_cat_combat_abilities(cs)
 
             forms.append(
                 {
@@ -237,6 +436,9 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                     "cost": cs.cost,
                     "speed": cs.speed,
                     "kbs": cs.kbs,
+                    "width": cs.collision_width,
+                    "collisionStart": cs.collision_start,
+                    "areaAttack": bool(cs.area_attack),
                     "cooldownFrames": cs.recharge_time.frames if cs.recharge_time else None,
                     "cooldownSeconds": round(cs.recharge_time.seconds_float, 2)
                     if cs.recharge_time
@@ -245,19 +447,29 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                     "foreswing": cs.attack_1.foreswing.frames
                     if cs.attack_1 and cs.attack_1.foreswing
                     else None,
+                    "attacks": attacks,
                     "targets": targets,
                     "abilities": abilities,
+                    "combatAbilities": combat_abilities,
                 }
             )
 
         if not forms:
             continue
 
+        buy_ints = row_ints(buy_rows[cat_id - 1], 63)
         try:
-            buy = UnitBuyData(cat_id, row_ints(buy_rows[cat_id - 1], 63))
+            buy = UnitBuyData(cat_id, buy_ints)
             rarity = buy.rarity.name
         except Exception:
             rarity = "NORMAL"
+
+        upgrade_costs = [int(v) for v in buy_ints[2:12] if v is not None]
+        level_curve = (
+            [int(c) for c in (cell_int(x) for x in level_rows[asset_id]) if c is not None]
+            if asset_id < len(level_rows)
+            else []
+        )
 
         icon = forms[0]["icon"] or find_unit_icon(units_assets_dir, asset_id, 0)
 
@@ -269,6 +481,8 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                 "rarity": rarity.lower(),
                 "rarityLabel": RARITY_LABELS.get(rarity, rarity),
                 "icon": icon,
+                "upgradeCosts": upgrade_costs,
+                "levelCurve": level_curve,
                 "forms": forms,
             }
         )
@@ -307,19 +521,118 @@ def build_enemies(raw: Path) -> list[dict]:
                 "range": es.range,
                 "speed": es.speed,
                 "kbs": es.kbs,
+                "width": es.collision_width,
+                "collisionStart": es.collision_start,
                 "money": es.money_drop,
                 "areaAttack": bool(es.area_attack),
                 "foreswing": es.attack_1.foreswing.frames
                 if es.attack_1 and es.attack_1.foreswing
                 else None,
                 "attackInterval": es.attack_interval.frames if es.attack_interval else None,
+                "attacks": extract_attacks(es),
                 "traits": traits,
+                "combatAbilities": extract_enemy_combat_abilities(es),
             }
         )
     return enemies
 
 
-def parse_imgcut(path: Path) -> tuple[str, list[dict]] | None:
+def build_stages_eoc1(raw: Path) -> list[dict]:
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+
+    # TW EoC Ch1 stage names: StageName0_tw.csv stores indices 0..45 reversed (45=台灣 .. 0=阿拉斯加), 46=夏威夷, 47=月球.
+    stage_names: list[str] = []
+    name_path = res_dir / "StageName0_tw.csv"
+    if name_path.exists():
+        for line in name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            stage_names.append(line.split("|")[0].strip())
+
+    # stageNormal0.csv: first 2 rows are map headers; row 2 + stageIdx has [energy, xp, bgm1, bossBgmHp%, bgm2, ...]
+    normal_rows = read_csv_rows(data_dir / "stageNormal0.csv") if (data_dir / "stageNormal0.csv").exists() else []
+
+    stages: list[dict] = []
+    for stage_idx in range(48):
+        csv_path = data_dir / f"stage{stage_idx:02d}.csv"
+        if not csv_path.exists():
+            continue
+        rows = read_csv_rows(csv_path)
+        if not rows:
+            continue
+
+        hdr = [cell_int(c) or 0 for c in rows[0]]
+        while len(hdr) < 9:
+            hdr.append(0)
+
+        if stage_idx <= 45 and (45 - stage_idx) < len(stage_names):
+            name = stage_names[45 - stage_idx]
+        elif stage_idx < len(stage_names):
+            name = stage_names[stage_idx]
+        else:
+            name = f"世界篇 第{stage_idx + 1}关"
+
+        energy = 0
+        bgm_id = 3
+        boss_bgm_hp_percent = 0
+        boss_bgm_id = 4
+        if stage_idx + 2 < len(normal_rows):
+            nrow = [cell_int(c) or 0 for c in normal_rows[stage_idx + 2]]
+            if len(nrow) >= 5:
+                energy = nrow[0]
+                bgm_id = nrow[2]
+                boss_bgm_hp_percent = nrow[3]
+                boss_bgm_id = nrow[4]
+
+        waves: list[dict] = []
+        for row in rows[1:]:
+            if not row:
+                continue
+            t_unit_row = cell_int(row[0]) or 0
+            if t_unit_row < 2:
+                continue
+            vals = [cell_int(c) or 0 for c in row]
+            while len(vals) < 10:
+                vals.append(0)
+            # In PONOS/BCU stageXX.csv, start/minRespawn/maxRespawn are stored in pair-frames (* 2 for 30Hz frames).
+            waves.append(
+                {
+                    "enemyId": t_unit_row - 2,
+                    "tUnitRow": t_unit_row,
+                    "count": vals[1],  # 0 = infinite
+                    "startFrame": vals[2] * 2,
+                    "minRespawn": vals[3] * 2,
+                    "maxRespawn": vals[4] * 2,
+                    "baseHpPercent": vals[5],
+                    "zMin": vals[6],
+                    "zMax": vals[7],
+                    "bossType": vals[8],  # 0 = normal, 1 = boss w/ shockwave, 2 = boss w/o shockwave
+                    "magnification": vals[9] if vals[9] > 0 else 100,
+                }
+            )
+
+        stages.append(
+            {
+                "id": stage_idx,
+                "code": f"eoc1-{stage_idx:02d}",
+                "name": name,
+                "energy": energy,
+                "width": hdr[0],
+                "baseHp": hdr[1],
+                "minSpawnInterval": hdr[2],
+                "maxSpawnInterval": hdr[3],
+                "bgId": hdr[4],
+                "maxEnemies": hdr[5],
+                "castleId": hdr[6],
+                "bgmId": bgm_id,
+                "bossBgmHpPercent": boss_bgm_hp_percent,
+                "bossBgmId": boss_bgm_id,
+                "waves": waves,
+            }
+        )
+    return stages
+
+
+def parse_imgcut(path: Path, keep_all: bool = False) -> tuple[str, list[dict]] | None:
     lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     if len(lines) < 4 or lines[0].strip() != "[imgcut]":
         return None
@@ -338,7 +651,7 @@ def parse_imgcut(path: Path) -> tuple[str, list[dict]] | None:
             x, y, w, h = (int(parts[i].strip()) for i in range(4))
         except ValueError:
             continue
-        if w < 2 or h < 2:
+        if not keep_all and (w < 2 or h < 2):
             continue
         cuts.append(
             {
@@ -351,6 +664,244 @@ def parse_imgcut(path: Path) -> tuple[str, list[dict]] | None:
             }
         )
     return image, cuts
+
+
+def parse_mamodel(path: Path) -> dict | None:
+    lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    if len(lines) < 4 or lines[0].strip() != "[modelanim:model]":
+        return None
+    try:
+        part_count = int(lines[2].strip())
+    except ValueError:
+        return None
+    parts: list[dict] = []
+    idx = 3
+    for _ in range(part_count):
+        if idx >= len(lines):
+            break
+        cols = lines[idx].split(",", 13)
+        idx += 1
+        nums = [cell_int(c) or 0 for c in cols[:13]]
+        while len(nums) < 13:
+            nums.append(0)
+        parts.append(
+            {
+                "parent": nums[0],
+                "unitId": nums[1],
+                "imgcut": nums[2],
+                "zDepth": nums[3],
+                "posX": nums[4],
+                "posY": nums[5],
+                "pivX": nums[6],
+                "pivY": nums[7],
+                "scaleX": nums[8],
+                "scaleY": nums[9],
+                "angle": nums[10],
+                "opacity": nums[11],
+                "glow": nums[12],
+                "name": cols[13].strip() if len(cols) > 13 else "",
+            }
+        )
+    scale_unit, angle_unit, opacity_unit = 1000, 3600, 255
+    if idx < len(lines):
+        units_cols = [cell_int(c) for c in lines[idx].split(",")]
+        if len(units_cols) >= 3 and units_cols[0] and units_cols[1] and units_cols[2]:
+            scale_unit, angle_unit, opacity_unit = int(units_cols[0]), int(units_cols[1]), int(units_cols[2])
+    return {
+        "parts": parts,
+        "scaleUnit": scale_unit,
+        "angleUnit": angle_unit,
+        "opacityUnit": opacity_unit,
+    }
+
+
+def parse_maanim(path: Path, anim_id: str) -> dict | None:
+    lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    if len(lines) < 3 or lines[0].strip() != "[modelanim:animation]":
+        return None
+    try:
+        track_count = int(lines[2].strip())
+    except ValueError:
+        return None
+    tracks: list[dict] = []
+    duration = 1
+    idx = 3
+    for _ in range(track_count):
+        if idx >= len(lines):
+            break
+        hdr = lines[idx].split(",", 5)
+        idx += 1
+        if len(hdr) < 3:
+            continue
+        part_id = cell_int(hdr[0]) or 0
+        mod_id = cell_int(hdr[1]) or 0
+        loop = cell_int(hdr[2]) if len(hdr) > 2 and cell_int(hdr[2]) is not None else 1
+        min_val = cell_int(hdr[3]) if len(hdr) > 3 and cell_int(hdr[3]) is not None else 0
+        max_val = cell_int(hdr[4]) if len(hdr) > 4 and cell_int(hdr[4]) is not None else 0
+        if idx >= len(lines):
+            break
+        kf_count = cell_int(lines[idx]) or 0
+        idx += 1
+        keyframes: list[list[int]] = []
+        for _ in range(kf_count):
+            if idx >= len(lines):
+                break
+            cols = [cell_int(c) or 0 for c in lines[idx].split(",")[:4]]
+            idx += 1
+            while len(cols) < 4:
+                cols.append(0)
+            keyframes.append(cols)
+            if cols[0] > duration:
+                duration = cols[0]
+        if keyframes:
+            tracks.append(
+                {
+                    "partId": part_id,
+                    "modId": mod_id,
+                    "loop": loop,
+                    "minVal": min_val,
+                    "maxVal": max_val,
+                    "keyframes": keyframes,
+                }
+            )
+    return {
+        "id": anim_id,
+        "label": ANIM_LABELS.get(anim_id, f"动作 {anim_id}"),
+        "duration": max(1, duration),
+        "tracks": tracks,
+    }
+
+
+def resolve_first(dirs: list[Path], candidates: list[str]) -> Path | None:
+    for name in candidates:
+        for d in dirs:
+            p = d / name
+            if p.exists() and not is_placeholder_png(p):
+                return p
+    return None
+
+
+def export_anim_bundles(
+    raw: Path,
+    assets: Path,
+    units: list[dict],
+    enemies: list[dict],
+    stages_eoc1: list[dict],
+) -> list[dict]:
+    # Local overrides Server where non-placeholder
+    anim_dirs = [raw / "ImageDataLocal", raw / "Server" / "ImageDataServer"]
+    num_dirs = [raw / "NumberLocal", raw / "Server" / "NumberServer", raw / "ImageLocal", raw / "Server" / "ImageServer"]
+    out_dir = assets / "anims"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    catalog: list[dict] = []
+
+    def export_one(
+        key: str,
+        stem: str,
+        kind: str,
+        entity_id: int,
+        asset_id: int,
+        name: str,
+        form_index: int | None = None,
+        form_letter: str | None = None,
+    ) -> None:
+        # Prefer TW localized imgcut (e.g. i021_e_tw.imgcut) when present, fallback to standard stem.imgcut
+        cut_path = resolve_first(anim_dirs, [f"i{stem}_tw.imgcut", f"{stem}.imgcut"])
+        model_path = resolve_first(anim_dirs, [f"{stem}.mamodel"])
+        if not cut_path or not model_path:
+            return
+        parsed_cut = parse_imgcut(cut_path, keep_all=True)
+        model = parse_mamodel(model_path)
+        if not parsed_cut or not model:
+            return
+        img_name, raw_cuts = parsed_cut
+        img_path = resolve_first(num_dirs, [img_name, f"i{stem}_tw.png", f"{stem}.png"])
+        if not img_path:
+            return
+
+        # Copy sprite PNG
+        dest_png = out_dir / img_path.name
+        if not dest_png.exists() or dest_png.stat().st_size != img_path.stat().st_size:
+            shutil.copy2(img_path, dest_png)
+
+        anims: dict[str, dict] = {}
+        for anim_id in ("00", "01", "02", "03", "04", "05"):
+            ma_path = resolve_first(anim_dirs, [f"{stem}{anim_id}.maanim"])
+            if not ma_path:
+                continue
+            parsed_anim = parse_maanim(ma_path, anim_id)
+            if parsed_anim:
+                anims[anim_id] = parsed_anim
+
+        if not anims:
+            return
+
+        cuts = [{"x": c["x"], "y": c["y"], "w": c["w"], "h": c["h"]} for c in raw_cuts]
+        bundle = {
+            "key": key,
+            "image": f"/assets/anims/{img_path.name}",
+            "cuts": cuts,
+            "model": model,
+            "anims": anims,
+        }
+        bundle_path = out_dir / f"{key}.json"
+        bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+        entry: dict[str, Any] = {
+            "key": key,
+            "kind": kind,
+            "id": entity_id,
+            "assetId": asset_id,
+            "name": name,
+            "bundleUrl": f"/assets/anims/{key}.json",
+            "anims": list(anims.keys()),
+        }
+        if form_index is not None:
+            entry["formIndex"] = form_index
+            entry["formLetter"] = form_letter
+        catalog.append(entry)
+
+    # 1. Basic 10 cats (assetId 0..9), all available forms
+    unit_by_asset = {u["assetId"]: u for u in units}
+    for aid in range(10):
+        u = unit_by_asset.get(aid)
+        if not u:
+            continue
+        for fi, form in enumerate(u["forms"]):
+            if fi >= len(FORM_LETTERS):
+                break
+            fl = FORM_LETTERS[fi]
+            stem = f"{aid:03d}_{fl}"
+            export_one(
+                key=f"cat_{stem}",
+                stem=stem,
+                kind="cat",
+                entity_id=u["id"],
+                asset_id=aid,
+                name=f"{form['name']} (#{u['id']:03d} 第{fi + 1}形态)",
+                form_index=fi,
+                form_letter=fl,
+            )
+
+    # 2. All unique enemies appearing in EoC Ch1 (stage00..stage47)
+    enemy_by_id = {e["id"]: e for e in enemies}
+    ch1_enemy_ids = sorted({w["enemyId"] for st in stages_eoc1 for w in st["waves"]})
+    for eid in ch1_enemy_ids:
+        e = enemy_by_id.get(eid)
+        if not e:
+            continue
+        stem = f"{eid:03d}_e"
+        export_one(
+            key=f"enemy_{stem}",
+            stem=stem,
+            kind="enemy",
+            entity_id=eid,
+            asset_id=eid,
+            name=f"{e['name']} (E#{eid:03d})",
+        )
+
+    return catalog
 
 
 def build_atlases(raw: Path, assets: Path) -> list[dict]:
@@ -411,57 +962,17 @@ def build_atlases(raw: Path, assets: Path) -> list[dict]:
     return atlases
 
 
-def audit_coverage(raw: Path, units: list[dict], assets: Path) -> dict:
-    num_dirs = [raw / "Server" / "NumberServer", raw / "NumberLocal"]
-    anim_dirs = [raw / "Server" / "ImageDataServer", raw / "ImageDataLocal"]
+def audit_coverage(raw: Path, units: list[dict], assets: Path, anim_catalog: list[dict], stages_eoc1: list[dict]) -> dict:
     ui_dir = assets / "ui"
+    cat_keys = {a["key"] for a in anim_catalog if a["kind"] == "cat"}
+    enemy_ids_ready = {a["id"] for a in anim_catalog if a["kind"] == "enemy"}
+    ch1_enemy_ids = {w["enemyId"] for st in stages_eoc1 for w in st["waves"]}
 
-    def has_file(dirs: list[Path], name: str) -> bool:
-        for d in dirs:
-            p = d / name
-            if p.exists() and not is_placeholder_png(p):
-                return True
-        return False
-
-    # Basic 10 cats (asset_id 0..9, first form f)
-    basic_cats_ready = 0
-    for aid in range(10):
-        ok = (
-            has_file(num_dirs, f"{aid:03d}_f.png")
-            and has_file(anim_dirs, f"{aid:03d}_f.imgcut")
-            and has_file(anim_dirs, f"{aid:03d}_f.mamodel")
-            and has_file(anim_dirs, f"{aid:03d}_f00.maanim")
-        )
-        if ok:
-            basic_cats_ready += 1
-
-    # Chapter 1 stages (stage00.csv .. stage47.csv) unique enemies
-    ch1_enemy_ids: set[int] = set()
-    for st in range(48):
-        p = raw / "DataLocal" / f"stage{st:02d}.csv"
-        if not p.exists():
-            continue
-        rows = read_csv_rows(p)
-        for row in rows[1:]:
-            if not row:
-                continue
-            eid_raw = cell_int(row[0])
-            if eid_raw and eid_raw >= 2:
-                ch1_enemy_ids.add(eid_raw - 2)
-
-    ch1_enemies_ready = 0
-    for eid in sorted(ch1_enemy_ids):
-        ok = (
-            has_file(num_dirs, f"{eid:03d}_e.png")
-            and has_file(anim_dirs, f"{eid:03d}_e.imgcut")
-            and has_file(anim_dirs, f"{eid:03d}_e.mamodel")
-            and has_file(anim_dirs, f"{eid:03d}_e00.maanim")
-        )
-        if ok:
-            ch1_enemies_ready += 1
-
+    basic_cats_ready = sum(1 for aid in range(10) if f"cat_{aid:03d}_f" in cat_keys)
     bgs_ready = sum(
-        1 for i in range(16) if (ui_dir / f"bg{i:03d}.png").exists() and not is_placeholder_png(ui_dir / f"bg{i:03d}.png")
+        1
+        for i in range(16)
+        if (ui_dir / f"bg{i:03d}.png").exists() and not is_placeholder_png(ui_dir / f"bg{i:03d}.png")
     )
     units_with_icon = sum(1 for u in units if u["icon"])
 
@@ -470,10 +981,11 @@ def audit_coverage(raw: Path, units: list[dict], assets: Path) -> dict:
         "totalUnits": len(units),
         "basicCatsReady": basic_cats_ready,
         "basicCatsTotal": 10,
-        "ch1EnemiesReady": ch1_enemies_ready,
+        "ch1EnemiesReady": len(enemy_ids_ready & ch1_enemy_ids),
         "ch1EnemiesTotal": len(ch1_enemy_ids),
         "coreBgsReady": bgs_ready,
         "coreBgsTotal": 16,
+        "animBundlesExported": len(anim_catalog),
     }
 
 
@@ -492,8 +1004,10 @@ def main() -> None:
 
     units = build_units(raw, assets)
     enemies = build_enemies(raw)
+    stages_eoc1 = build_stages_eoc1(raw)
     atlases = build_atlases(raw, assets)
-    coverage = audit_coverage(raw, units, assets)
+    anim_catalog = export_anim_bundles(raw, assets, units, enemies, stages_eoc1)
+    coverage = audit_coverage(raw, units, assets, anim_catalog, stages_eoc1)
 
     combos_path = raw / "DataLocal" / "NyancomboData.csv"
     combos = len(read_csv_rows(combos_path)) if combos_path.exists() else 0
@@ -510,6 +1024,8 @@ def main() -> None:
             "combos": combos,
             "dataFiles": data_files,
             "atlases": len(atlases),
+            "stagesEoc1": len(stages_eoc1),
+            "animBundles": len(anim_catalog),
         },
         "coverage": coverage,
         "rarities": {
@@ -525,7 +1041,9 @@ def main() -> None:
 
     dump("units.json", units)
     dump("enemies.json", enemies)
+    dump("stages_eoc1.json", stages_eoc1)
     dump("atlases.json", atlases)
+    dump("anims.json", anim_catalog)
     dump("summary.json", summary)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 

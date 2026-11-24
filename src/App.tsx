@@ -1,12 +1,24 @@
 import { useState } from 'react';
+import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
 import { DataView } from './ui/DataView';
 import { Stage } from './ui/Stage';
 
-type Tab = 'data' | 'atlas';
+type Tab = 'data' | 'atlas' | 'anim';
+
+function readInitialTab(): Tab {
+  if (window.location.hash === '#atlas') return 'atlas';
+  if (window.location.hash === '#anim') return 'anim';
+  return 'data';
+}
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>(() => (window.location.hash === '#atlas' ? 'atlas' : 'data'));
+  const [tab, setTab] = useState<Tab>(readInitialTab);
+
+  const go = (next: Tab) => {
+    setTab(next);
+    window.location.hash = next === 'data' ? '' : next;
+  };
 
   return (
     <Stage>
@@ -19,17 +31,22 @@ export default function App() {
             </span>
           </div>
           <nav className="tabs">
-            <button type="button" className={tab === 'data' ? 'active' : ''} onClick={() => { setTab('data'); window.location.hash = ''; }}>
+            <button type="button" className={tab === 'data' ? 'active' : ''} onClick={() => go('data')}>
               数据
             </button>
-            <button type="button" className={tab === 'atlas' ? 'active' : ''} onClick={() => { setTab('atlas'); window.location.hash = 'atlas'; }}>
+            <button type="button" className={tab === 'atlas' ? 'active' : ''} onClick={() => go('atlas')}>
               图集
+            </button>
+            <button type="button" className={tab === 'anim' ? 'active' : ''} onClick={() => go('anim')}>
+              动画
             </button>
           </nav>
           <div className="build-tag">TW 15.7.0</div>
         </div>
 
-        <main className="app-main">{tab === 'data' ? <DataView /> : <AtlasView />}</main>
+        <main className="app-main">
+          {tab === 'data' ? <DataView /> : tab === 'atlas' ? <AtlasView /> : <AnimView />}
+        </main>
 
         <footer className="app-foot">
           <span>LOCAL DEV BUILD</span>

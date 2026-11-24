@@ -590,3 +590,172 @@ button {
   font-weight: 800;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+
+.anim-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.anim-sidebar {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 2px solid #2b2118;
+  border-radius: 14px;
+  background: #fff8e6;
+}
+
+.anim-filter-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.anim-filter-row button {
+  height: 30px;
+  border: 2px solid #2b2118;
+  border-radius: 8px;
+  background: #fffdf5;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.anim-filter-row button.active {
+  background: #2b2118;
+  color: #ffe9ad;
+}
+
+.anim-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #b68b4c transparent;
+}
+
+.anim-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 2px solid rgba(43, 33, 24, 0.2);
+  border-radius: 9px;
+  background: #fffdf5;
+  color: #2b2118;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.anim-list button.active {
+  border-color: #2b2118;
+  background: #ffe9ad;
+  font-weight: 900;
+}
+
+.kind-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.kind-dot.cat {
+  background: #f59e0b;
+}
+
+.kind-dot.enemy {
+  background: #ef4444;
+}
+
+.anim-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anim-stage-col {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.anim-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.anim-motion-tabs,
+.anim-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.anim-motion-tabs button,
+.anim-actions button {
+  height: 30px;
+  padding: 0 10px;
+  border: 2px solid #2b2118;
+  border-radius: 8px;
+  background: #fff8e6;
+  color: #2b2118;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.anim-motion-tabs button.active,
+.anim-actions button.active {
+  background: #2b2118;
+  color: #ffe9ad;
+}
+
+.anim-canvas-wrap {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid #2b2118;
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(247, 230, 181, 0.45)),
+    #fffdf5;
+  overflow: hidden;
+}
+
+.anim-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.anim-footer-controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 2px solid #2b2118;
+  border-radius: 12px;
+  background: #fff8e6;
+}
