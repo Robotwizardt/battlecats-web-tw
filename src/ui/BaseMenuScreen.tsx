@@ -12,6 +12,7 @@ interface Props {
   onOpenLineup: () => void;
   onOpenUpgrade: () => void;
   onOpenGacha: () => void;
+  onOpenCatfruit: () => void;
   onOpenDev: () => void;
   onBackTitle: () => void;
 }
@@ -34,6 +35,7 @@ export function BaseMenuScreen({
   onOpenLineup,
   onOpenUpgrade,
   onOpenGacha,
+  onOpenCatfruit,
   onOpenDev,
   onBackTitle,
 }: Props) {
@@ -125,6 +127,9 @@ export function BaseMenuScreen({
 
           <div className="bc-base-sub-row">
             <span>通關 {clearedCount} 關 · 寶物 {treas.pct}% (金{treas.goldCount} 銀{treas.silverCount} 銅{treas.bronzeCount})</span>
+            <button type="button" className="bc-mini-dev cf" onClick={onOpenCatfruit}>
+              🌿 貓薄荷關卡
+            </button>
             <button type="button" className="bc-mini-dev" onClick={onOpenDev}>
               圖鑑 / Dev
             </button>

@@ -96,7 +96,8 @@ export function LineupView({ save, updateSave, onBack }: Props) {
 
   const cycleForm = (assetId: number, totalForms: number) => {
     const effLv = getEffectiveCatLevel(save, assetId);
-    const maxForm = getUnlockedMaxForm(effLv, totalForms, save.sandboxMode);
+    const uObj = unitByAsset.get(assetId);
+    const maxForm = getUnlockedMaxForm(effLv, totalForms, save.sandboxMode, uObj, save);
     if (maxForm <= 0) return;
     updateSave((prev) => {
       const cur = prev.catForms[assetId] ?? 0;
@@ -157,7 +158,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
               const form = u?.forms[fi];
               const lv = aid !== null ? save.catLevels[aid] ?? 1 : 1;
               const plus = aid !== null ? save.catPlusLevels[aid] ?? 0 : 0;
-              const maxForm = u ? getUnlockedMaxForm(lv + plus, u.forms.length, save.sandboxMode) : 0;
+              const maxForm = u ? getUnlockedMaxForm(lv + plus, u.forms.length, save.sandboxMode, u, save) : 0;
               const isFront = idx < 5;
 
               return (

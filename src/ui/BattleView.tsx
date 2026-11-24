@@ -13,6 +13,7 @@ import {
 } from '../engine/battle';
 import { aggregateBonuses, matchActiveCombos } from '../game/combos';
 import {
+  applyCatfruitVictoryToSave,
   applyStageVictoryToSave,
   getEffectiveCatLevel,
   getTreasureSummary,
@@ -20,7 +21,8 @@ import {
   type SaveData,
   type StageRewardResult,
 } from '../game/saveStore';
-import type { CatCombo, Enemy, Unit } from '../game/types';
+import { applyTalentsToUnit } from '../game/talents';
+import type { CatCombo, CatfruitStageDef, Enemy, GameItemDef, TalentDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -37,6 +39,7 @@ interface Props {
   updateSave: (updater: (prev: SaveData) => SaveData) => void;
   chapterIdx: number;
   stageIdx: number;
+  catfruitStage?: CatfruitStageDef | null;
   onChangeStage: (chapterIdx: number, stageIdx: number) => void;
   onExitToMap: () => void;
   onNavigate: (screen: 'title' | 'base' | 'map' | 'battle' | 'gacha' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim') => void;
@@ -51,12 +54,14 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeStage, onExitToMap, onNavigate }: Props) {
+export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, onChangeStage, onExitToMap, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
   const bgsReq = useJson<BgGradient[]>('/data/bgs.json');
   const combosReq = useJson<CatCombo[]>('/data/combos.json');
+  const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
+  const itemsReq = useJson<GameItemDef[]>('/data/items.json');
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -147,14 +152,15 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
     const list: { unit: Unit; formIndex: number; level: number }[] = [];
     for (const aid of save.lineup) {
       if (aid === null) continue;
-      const u = unitByAsset.get(aid);
-      if (!u) continue;
-      const fi = Math.min(save.catForms[aid] ?? 0, u.forms.length - 1);
+      const baseUnit = unitByAsset.get(aid);
+      if (!baseUnit) continue;
+      const fi = Math.min(save.catForms[aid] ?? 0, baseUnit.forms.length - 1);
       const lv = getEffectiveCatLevel(save, aid);
+      const u = applyTalentsToUnit(baseUnit, fi, talentsReq.data?.[String(aid)], save.catTalents[aid]);
       list.push({ unit: u, formIndex: fi, level: lv });
     }
     return list;
-  }, [save, unitByAsset]);
+  }, [save, unitByAsset, talentsReq.data]);
 
   const activeCombos = useMemo(() => {
     if (!combosReq.data) return [];
@@ -170,7 +176,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
   }, [activeCombos, save]);
 
   const currentChapter = chaptersReq.data?.[chapterIdx] ?? null;
-  const currentStage = currentChapter?.stages[stageIdx] ?? null;
+  const currentStage = catfruitStage ?? currentChapter?.stages[stageIdx] ?? null;
 
   const syncHud = useCallback(
     (eng: BattleEngine) => {
@@ -192,7 +198,9 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
         rewardClaimedRef.current = true;
         let capturedReward: StageRewardResult | null = null;
         updateSave((prev) => {
-          const res = applyStageVictoryToSave(prev, currentChapter.chapter, currentStage, aggregated.xpMult);
+          const res = catfruitStage
+            ? applyCatfruitVictoryToSave(prev, catfruitStage, aggregated.xpMult)
+            : applyStageVictoryToSave(prev, currentChapter.chapter, currentStage, aggregated.xpMult);
           capturedReward = res.reward;
           return res.next;
         });
@@ -215,8 +223,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
       enemies: enemiesMap,
       animDurations,
       seed: 157000 + currentChapter.chapter * 1000 + currentStage.id * 31 + runToken,
-      chapterCostMult: currentChapter.costMult,
-      chapterEnemyMult: currentChapter.enemyMult,
+      chapterCostMult: catfruitStage ? 1.5 : currentChapter.costMult,
+      chapterEnemyMult: catfruitStage ? 1.0 : currentChapter.enemyMult,
       catBaseHp: 1000,
       bonuses: aggregated.battle,
       onEvent: (ev) => soundRef.current?.playEvent(ev),
@@ -472,7 +480,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
         </button>
 
         <div className="bc-stage-pill">
-          {currentChapter.name} · {currentStage.name}
+          {catfruitStage ? '貓薄荷關卡' : currentChapter.name} · {currentStage.name}
         </div>
       </div>
 
@@ -640,6 +648,19 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, onChangeSta
             {lastReward && lastReward.catfoodEarned > 0 ? (
               <div className="bc-result-cf">
                 🥫 +{lastReward.catfoodEarned} 貓罐頭{lastReward.ticketEarned ? ' · 🎫 +1 貓咪轉蛋券' : ''}
+              </div>
+            ) : null}
+            {lastReward && lastReward.droppedItemIds && lastReward.droppedItemIds.length > 0 ? (
+              <div className="bc-result-cf-drops">
+                {lastReward.droppedItemIds.map((iid, k) => {
+                  const it = itemsReq.data?.find((x) => x.id === iid);
+                  return (
+                    <span key={`${iid}-${k}`} className="bc-cf-drop-chip">
+                      {it?.icon ? <img src={it.icon} alt="" /> : null}
+                      獲得 {it?.name ?? `貓薄荷 #${iid}`} ×1
+                    </span>
+                  );
+                })}
               </div>
             ) : null}
             {lastReward && lastReward.treasureDropped > 0 ? (

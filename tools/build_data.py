@@ -486,6 +486,23 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
 
         icon = forms[0]["icon"] or find_unit_icon(units_assets_dir, asset_id, 0)
 
+        # Parse Catfruit True Form evolution recipe from unitbuy.csv cols 25..38
+        # col 25 = reqLevel (e.g. 30), col 27 = evolveXP, cols 28..37 = 5 pairs of (itemId, count)
+        req_lv = buy_ints[25] if len(buy_ints) > 25 and buy_ints[25] is not None else -1
+        evo_xp = buy_ints[27] if len(buy_ints) > 27 and buy_ints[27] is not None else 0
+        evo_mats: list[dict] = []
+        if req_lv > 0:
+            for pair in range(5):
+                iid = buy_ints[28 + pair * 2] if len(buy_ints) > 29 + pair * 2 else None
+                cnt = buy_ints[29 + pair * 2] if len(buy_ints) > 29 + pair * 2 else None
+                if iid and iid > 0 and cnt and cnt > 0:
+                    evo_mats.append({"itemId": int(iid), "count": int(cnt)})
+        true_form_evolve = (
+            {"reqLevel": int(req_lv), "xp": int(evo_xp), "materials": evo_mats}
+            if req_lv > 0 and evo_mats
+            else None
+        )
+
         units.append(
             {
                 "id": cat_id,
@@ -496,6 +513,7 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                 "icon": icon,
                 "upgradeCosts": upgrade_costs,
                 "levelCurve": level_curve,
+                "trueFormEvolve": true_form_evolve,
                 "forms": forms,
             }
         )
@@ -551,6 +569,216 @@ def build_enemies(raw: Path) -> list[dict]:
 
 
 
+
+
+
+def build_items(raw: Path, assets: Path) -> list[dict]:
+    res_dir = raw / "resLocal"
+    base_dir = raw / "BaseAssets"
+    out_img_dir = assets / "items"
+    out_img_dir.mkdir(parents=True, exist_ok=True)
+
+    gnames = read_csv_rows(res_dir / "GatyaitemName.csv") if (res_dir / "GatyaitemName.csv").exists() else []
+    target_ids = list(range(30, 45)) + [50, 51, 52, 53, 54, 58]
+    items: list[dict] = []
+
+    for iid in target_ids:
+        raw_line = gnames[iid][0] if iid < len(gnames) and gnames[iid] else ""
+        parts = raw_line.split("|")
+        name = parts[0].strip() if parts and parts[0].strip() else f"道具 #{iid}"
+        desc = " ".join(x.strip() for x in parts[1:3] if x.strip() and x.strip() != "＠")
+        icon_name = f"gatyaitemD_{iid}_f.png"
+        icon_src = base_dir / icon_name
+        icon_url = None
+        if icon_src.exists():
+            dest = out_img_dir / icon_name
+            if not dest.exists() or dest.stat().st_size != icon_src.stat().st_size:
+                shutil.copy2(icon_src, dest)
+            icon_url = f"/assets/items/{icon_name}"
+        category = (
+            "seed"
+            if iid in (30, 31, 32, 33, 34, 41, 43)
+            else "catfruit"
+            if 35 <= iid <= 44
+            else "catseye"
+        )
+        items.append(
+            {
+                "id": iid,
+                "name": name,
+                "description": desc,
+                "category": category,
+                "icon": icon_url,
+            }
+        )
+    return items
+
+
+def build_talents(raw: Path) -> dict[str, list[dict]]:
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+    acq_path = data_dir / "SkillAcquisition.csv"
+    lv_path = data_dir / "SkillLevel.csv"
+    if not acq_path.exists() or not lv_path.exists():
+        return {}
+
+    # SkillLevel.csv: row[0] = lvID, row[1..10] = NP cost per level
+    np_table: dict[int, list[int]] = {}
+    for row in read_csv_rows(lv_path)[1:]:
+        if not row:
+            continue
+        lid = cell_int(row[0])
+        if lid is None:
+            continue
+        costs = [int(v) for v in (cell_int(c) for c in row[1:]) if v is not None and v > 0]
+        if costs:
+            np_table[lid] = costs
+
+    # SkillDescriptions.csv: textID|desc
+    desc_map: dict[int, str] = {}
+    desc_path = res_dir / "SkillDescriptions.csv"
+    if desc_path.exists():
+        for line in desc_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()[1:]:
+            parts = line.split("|", 1)
+            if len(parts) < 2:
+                continue
+            tid = cell_int(parts[0])
+            if tid is not None:
+                desc_map[tid] = parts[1].replace("<br>", " · ").strip()
+
+    # SkillAcquisition.csv: col 0 = assetId (0-based!), col 1 = typeID, then groups of 14 cols per talent slot (up to 8 slots)
+    talents_by_asset: dict[str, list[dict]] = {}
+    for row in read_csv_rows(acq_path)[1:]:
+        if len(row) < 16:
+            continue
+        aid = cell_int(row[0])
+        if aid is None or aid < 0:
+            continue
+        slots: list[dict] = []
+        slot_idx = 0
+        offset = 2
+        while offset + 13 < len(row):
+            ab_id = cell_int(row[offset]) or 0
+            if ab_id > 0:
+                max_lv = max(1, cell_int(row[offset + 1]) or 1)
+                min1 = cell_int(row[offset + 2]) or 0
+                max1 = cell_int(row[offset + 3]) or 0
+                min2 = cell_int(row[offset + 4]) or 0
+                max2 = cell_int(row[offset + 5]) or 0
+                min3 = cell_int(row[offset + 6]) or 0
+                max3 = cell_int(row[offset + 7]) or 0
+                min4 = cell_int(row[offset + 8]) or 0
+                max4 = cell_int(row[offset + 9]) or 0
+                text_id = cell_int(row[offset + 10]) or 0
+                lv_id = cell_int(row[offset + 11]) or 1
+                limit = cell_int(row[offset + 13]) or 0
+                costs = np_table.get(lv_id, [25] + [10] * (max_lv - 1))[:max_lv]
+                if len(costs) < max_lv:
+                    costs = costs + [costs[-1] if costs else 15] * (max_lv - len(costs))
+                slots.append(
+                    {
+                        "slotIndex": slot_idx,
+                        "abilityId": ab_id,
+                        "maxLv": max_lv,
+                        "min1": min1,
+                        "max1": max1,
+                        "min2": min2,
+                        "max2": max2,
+                        "min3": min3,
+                        "max3": max3,
+                        "min4": min4,
+                        "max4": max4,
+                        "textId": text_id,
+                        "description": desc_map.get(text_id, f"本能 #{ab_id}"),
+                        "npCosts": costs,
+                        "isUltra": limit == 1,
+                    }
+                )
+            slot_idx += 1
+            offset += 14
+        if slots:
+            talents_by_asset[str(aid)] = slots
+    return talents_by_asset
+
+
+def build_catfruit_stages(raw: Path) -> list[dict]:
+    data_dir = raw / "DataLocal"
+    # Official Weekday Catfruit Maps: RS097 Green, RS098 Purple, RS099 Red, RS100 Blue, RS101 Yellow, RS162 Elder
+    specs = [
+        (98, "進化の紫色貓薄荷", 30, 35, 40, "#a855f7", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (99, "進化の紅色貓薄荷", 31, 36, 40, "#ef4444", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (100, "進化の藍色貓薄荷", 32, 37, 40, "#3b82f6", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (97, "進化の綠色貓薄荷", 33, 38, 40, "#22c55e", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (101, "進化の黃色貓薄荷", 34, 39, 40, "#eab308", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (162, "進化的古代貓薄荷", 41, 42, 40, "#84cc16", [(0, "極難", 200)]),
+    ]
+    out: list[dict] = []
+    idx = 0
+    for rs_num, title, seed_id, fruit_id, epic_id, color, diffs in specs:
+        for sub_idx, diff_label, energy in diffs:
+            csv_path = data_dir / f"stageRS{rs_num:03d}_{sub_idx:02d}.csv"
+            if not csv_path.exists():
+                continue
+            rows = read_csv_rows(csv_path)
+            if len(rows) < 2:
+                continue
+            meta = [cell_int(c) or 0 for c in rows[0]]
+            hdr = [cell_int(c) or 0 for c in rows[1]]
+            while len(hdr) < 9:
+                hdr.append(0)
+            waves: list[dict] = []
+            for row in rows[2:]:
+                if not row:
+                    continue
+                t_unit_row = cell_int(row[0]) or 0
+                if t_unit_row < 2:
+                    continue
+                vals = [cell_int(c) or 0 for c in row]
+                while len(vals) < 10:
+                    vals.append(0)
+                waves.append(
+                    {
+                        "enemyId": t_unit_row - 2,
+                        "tUnitRow": t_unit_row,
+                        "count": vals[1],
+                        "startFrame": vals[2] * 2,
+                        "minRespawn": vals[3] * 2,
+                        "maxRespawn": vals[4] * 2,
+                        "baseHpPercent": vals[5],
+                        "zMin": vals[6],
+                        "zMax": vals[7],
+                        "bossType": vals[8],
+                        "magnification": vals[9] if vals[9] > 0 else 100,
+                    }
+                )
+            out.append(
+                {
+                    "id": idx,
+                    "code": f"cf-{rs_num}-{sub_idx}",
+                    "name": f"{title}（{diff_label}）",
+                    "difficulty": diff_label,
+                    "color": color,
+                    "seedItemId": seed_id,
+                    "fruitItemId": fruit_id,
+                    "epicItemId": epic_id,
+                    "fruitChance": 0.35 if sub_idx == 0 else (0.58 if sub_idx == 1 else 0.78),
+                    "epicChance": 0.08 if sub_idx == 0 else (0.16 if sub_idx == 1 else 0.25),
+                    "energy": energy,
+                    "width": hdr[0] or 4000,
+                    "baseHp": hdr[1] or 10000,
+                    "minSpawnInterval": hdr[2],
+                    "maxSpawnInterval": hdr[3],
+                    "bgId": hdr[4],
+                    "maxEnemies": hdr[5] or 10,
+                    "castleId": meta[0] if meta else hdr[6],
+                    "bgmId": 3,
+                    "bossBgmHpPercent": 0,
+                    "bossBgmId": 4,
+                    "waves": waves,
+                }
+            )
+            idx += 1
+    return out
 
 
 def build_gacha_pools(raw: Path, units: list[dict]) -> list[dict]:
@@ -1456,6 +1684,9 @@ def main() -> None:
     bgs = build_bgs(raw)
     combos_data = build_combos(raw)
     gacha_pools = build_gacha_pools(raw, units)
+    items_data = build_items(raw, assets)
+    talents_data = build_talents(raw)
+    catfruit_stages = build_catfruit_stages(raw)
     atlases = build_atlases(raw, assets)
     anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages)
     core_audio = export_core_audio(raw, assets)
@@ -1498,6 +1729,9 @@ def main() -> None:
     dump("bgs.json", bgs)
     dump("combos.json", combos_data)
     dump("gacha.json", gacha_pools)
+    dump("items.json", items_data)
+    dump("talents.json", talents_data)
+    dump("stages_catfruit.json", catfruit_stages)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

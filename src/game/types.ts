@@ -81,6 +81,7 @@ export interface Unit {
   icon: string | null;
   upgradeCosts: number[];
   levelCurve: number[];
+  trueFormEvolve?: TrueFormEvolveReq | null;
   forms: UnitForm[];
 }
 
@@ -213,4 +214,51 @@ export interface GachaPoolDef {
   guaranteedUber?: boolean;
   rates: Record<string, number>;
   pools: Record<string, number[]>;
+}
+
+export interface TrueFormMaterial {
+  itemId: number;
+  count: number;
+}
+
+export interface TrueFormEvolveReq {
+  reqLevel: number;
+  xp: number;
+  materials: TrueFormMaterial[];
+}
+
+export interface GameItemDef {
+  id: number;
+  name: string;
+  description: string;
+  category: 'seed' | 'catfruit' | 'catseye';
+  icon: string | null;
+}
+
+export interface TalentDef {
+  slotIndex: number;
+  abilityId: number;
+  maxLv: number;
+  min1: number;
+  max1: number;
+  min2: number;
+  max2: number;
+  min3: number;
+  max3: number;
+  min4: number;
+  max4: number;
+  textId: number;
+  description: string;
+  npCosts: number[];
+  isUltra: boolean;
+}
+
+export interface CatfruitStageDef extends StageDef {
+  difficulty: string;
+  color: string;
+  seedItemId: number;
+  fruitItemId: number;
+  epicItemId: number;
+  fruitChance: number;
+  epicChance: number;
 }

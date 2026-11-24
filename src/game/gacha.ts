@@ -10,6 +10,7 @@ export interface GachaPullItem {
   icon: string | null;
   isNew: boolean;
   newPlusLevel: number;
+  sentToStorage: boolean;
 }
 
 export interface GachaRollResult {
@@ -37,6 +38,7 @@ export function executeGachaRoll(
   mode: 'single' | 'multi',
   useTicket: boolean,
   rng: () => number = Math.random,
+  sendToStorage = true,
 ): GachaRollResult {
   const count = mode === 'multi' ? pool.multiCount : 1;
   let nextCatfood = save.catfood;
@@ -68,6 +70,7 @@ export function executeGachaRoll(
   const nextLevels = { ...save.catLevels };
   const nextPlus = { ...save.catPlusLevels };
   const nextForms = { ...save.catForms };
+  const nextStorage = [...save.storage];
   const items: GachaPullItem[] = [];
 
   for (let i = 0; i < count; i++) {
@@ -80,7 +83,9 @@ export function executeGachaRoll(
     const unit = unitByAsset.get(assetId);
     const isNew = !unlockedSet.has(assetId);
 
-    if (isNew) {
+    if (sendToStorage) {
+      nextStorage.push(assetId);
+    } else if (isNew) {
       unlockedSet.add(assetId);
       nextLevels[assetId] = 1;
       nextPlus[assetId] = 0;
@@ -98,6 +103,7 @@ export function executeGachaRoll(
       icon: unit?.icon ?? null,
       isNew,
       newPlusLevel: nextPlus[assetId] ?? 0,
+      sentToStorage: sendToStorage,
     });
   }
 
@@ -109,6 +115,7 @@ export function executeGachaRoll(
       catfood: nextCatfood,
       normalTickets: nextNormalTickets,
       rareTickets: nextRareTickets,
+      storage: nextStorage,
       unlockedAssetIds: [...unlockedSet].sort((a, b) => a - b),
       catLevels: nextLevels,
       catPlusLevels: nextPlus,

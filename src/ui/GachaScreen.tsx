@@ -13,6 +13,7 @@ interface Props {
   save: SaveData;
   updateSave: (updater: (prev: SaveData) => SaveData) => void;
   onBack: () => void;
+  onOpenStorage: () => void;
   onPlaySfx: (id: number) => void;
 }
 
@@ -23,7 +24,7 @@ const POOL_TAB_CUTS = {
   platinum: IMG050.platinumGacha,
 };
 
-export function GachaScreen({ save, updateSave, onBack, onPlaySfx }: Props) {
+export function GachaScreen({ save, updateSave, onBack, onOpenStorage, onPlaySfx }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const poolsReq = useJson<GachaPoolDef[]>('/data/gacha.json');
 
@@ -294,8 +295,11 @@ export function GachaScreen({ save, updateSave, onBack, onPlaySfx }: Props) {
               ))}
             </div>
             <div className="bc-result-btns">
-              <button type="button" className="bc-gold-btn primary" onClick={() => setResults(null)}>
-                確認收入貓咪倉庫
+              <button type="button" className="bc-gold-btn primary" onClick={onOpenStorage}>
+                前往儲藏庫（使用 / 換XP / 換NP）
+              </button>
+              <button type="button" className="bc-gold-btn" onClick={() => setResults(null)}>
+                留在儲藏庫
               </button>
             </div>
           </div>

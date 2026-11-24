@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { SoundManager, UI_SFX } from './engine/audio/soundManager';
 import { useSaveStore } from './game/saveStore';
+import type { CatfruitStageDef } from './game/types';
 import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
 import { BaseMenuScreen } from './ui/BaseMenuScreen';
 import { BattleView } from './ui/BattleView';
+import { CatfruitStagesScreen } from './ui/CatfruitStagesScreen';
 import { DataView } from './ui/DataView';
 import { GachaScreen } from './ui/GachaScreen';
 import { LineupView } from './ui/LineupView';
@@ -13,7 +15,18 @@ import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
 import { WorldMapScreen } from './ui/WorldMapScreen';
 
-type Screen = 'title' | 'base' | 'map' | 'battle' | 'gacha' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim';
+type Screen =
+  | 'title'
+  | 'base'
+  | 'map'
+  | 'catfruit'
+  | 'battle'
+  | 'gacha'
+  | 'lineup'
+  | 'upgrade'
+  | 'data'
+  | 'atlas'
+  | 'anim';
 
 function readInitialScreen(): Screen {
   const h = window.location.hash.replace(/^#/, '');
@@ -21,6 +34,7 @@ function readInitialScreen(): Screen {
     h === 'title' ||
     h === 'base' ||
     h === 'map' ||
+    h === 'catfruit' ||
     h === 'battle' ||
     h === 'gacha' ||
     h === 'lineup' ||
@@ -38,8 +52,10 @@ function readInitialScreen(): Screen {
 export default function App() {
   const [screen, setScreen] = useState<Screen>(readInitialScreen);
   const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map'>('base');
+  const [upgradeTab, setUpgradeTab] = useState<'cats' | 'catfruit' | 'storage' | 'tech'>('cats');
   const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
+  const [activeCatfruitStage, setActiveCatfruitStage] = useState<CatfruitStageDef | null>(null);
   const { save, updateSave } = useSaveStore();
   const menuSndRef = useRef<SoundManager | null>(null);
 
@@ -93,10 +109,17 @@ export default function App() {
             setChapterIdx(idx);
             setStageIdx(0);
           }}
-          onEnterMap={() => go('map', UI_SFX.confirm)}
+          onEnterMap={() => {
+            setActiveCatfruitStage(null);
+            go('map', UI_SFX.confirm);
+          }}
           onOpenLineup={() => go('lineup', UI_SFX.tap)}
-          onOpenUpgrade={() => go('upgrade', UI_SFX.tap)}
+          onOpenUpgrade={() => {
+            setUpgradeTab('cats');
+            go('upgrade', UI_SFX.tap);
+          }}
           onOpenGacha={() => go('gacha', UI_SFX.confirm)}
+          onOpenCatfruit={() => go('catfruit', UI_SFX.confirm)}
           onOpenDev={() => go('data', UI_SFX.tap)}
           onBackTitle={() => go('title', UI_SFX.cancel)}
         />
@@ -115,10 +138,31 @@ export default function App() {
             menuSndRef.current?.playSfxId(UI_SFX.tap);
             setStageIdx(idx);
           }}
-          onStartBattle={() => go('battle', UI_SFX.confirm)}
+          onStartBattle={() => {
+            setActiveCatfruitStage(null);
+            go('battle', UI_SFX.confirm);
+          }}
           onBack={() => go('base', UI_SFX.cancel)}
           onOpenLineup={() => go('lineup', UI_SFX.tap)}
-          onOpenUpgrade={() => go('upgrade', UI_SFX.tap)}
+          onOpenUpgrade={() => {
+            setUpgradeTab('cats');
+            go('upgrade', UI_SFX.tap);
+          }}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'catfruit') {
+    return (
+      <Stage>
+        <CatfruitStagesScreen
+          save={save}
+          onSelectStage={(st) => {
+            setActiveCatfruitStage(st);
+            go('battle', UI_SFX.confirm);
+          }}
+          onBack={() => go('base', UI_SFX.cancel)}
         />
       </Stage>
     );
@@ -131,6 +175,10 @@ export default function App() {
           save={save}
           updateSave={updateSave}
           onBack={() => go('base', UI_SFX.cancel)}
+          onOpenStorage={() => {
+            setUpgradeTab('storage');
+            go('upgrade', UI_SFX.confirm);
+          }}
           onPlaySfx={(id) => menuSndRef.current?.playSfxId(id)}
         />
       </Stage>
@@ -155,6 +203,8 @@ export default function App() {
         <UpgradeView
           save={save}
           updateSave={updateSave}
+          initialSubTab={upgradeTab}
+          onOpenCatfruitStages={() => go('catfruit', UI_SFX.confirm)}
           onBack={() => go(prevGameScreen, UI_SFX.cancel)}
         />
       </Stage>
@@ -169,18 +219,19 @@ export default function App() {
           updateSave={updateSave}
           chapterIdx={chapterIdx}
           stageIdx={stageIdx}
+          catfruitStage={activeCatfruitStage}
           onChangeStage={(ch, st) => {
+            setActiveCatfruitStage(null);
             setChapterIdx(ch);
             setStageIdx(st);
           }}
-          onExitToMap={() => go('map', UI_SFX.cancel)}
+          onExitToMap={() => go(activeCatfruitStage ? 'catfruit' : 'map', UI_SFX.cancel)}
           onNavigate={(next) => go(next, UI_SFX.tap)}
         />
       </Stage>
     );
   }
 
-  // Dev Lab (#dev / #data / #atlas / #anim)
   return (
     <Stage>
       <div className="app">

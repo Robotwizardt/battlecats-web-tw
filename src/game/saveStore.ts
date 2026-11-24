@@ -1,29 +1,77 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
-import type { StageDef, Unit } from './types';
+import type { CatfruitStageDef, StageDef, TalentDef, Unit } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
 
 export interface SaveData {
   version: number;
   xp: number;
+  np: number;
   catfood: number;
   normalTickets: number;
   rareTickets: number;
   sandboxMode: boolean;
   unlockedAssetIds: number[];
-  catLevels: Record<number, number>; // assetId -> 1..30
-  catPlusLevels: Record<number, number>; // assetId -> +0..+90 from gacha duplicates
+  storage: number[]; // Pulled cats waiting in Cat Storage (assetId list)
+  items: Record<number, number>; // itemId (30..44 Catfruits, 50..58 Catseyes) -> count
+  catLevels: Record<number, number>; // assetId -> 1..cap
+  catPlusLevels: Record<number, number>; // assetId -> +0..+90
+  catLevelCaps: Record<number, number>; // assetId -> 30..60 (via Catseyes)
   catForms: Record<number, number>; // assetId -> 0..2
-  lineup: (number | null)[]; // 10 slots of assetId or null
+  evolvedTrueForms: Record<number, boolean>; // assetId -> true once Catfruit TF unlocked
+  catTalents: Record<number, Record<number, number>>; // assetId -> { slotIndex -> level }
+  lineup: (number | null)[];
   tech: TechLevels;
   clearedStages: Record<string, number>;
   treasures: Record<string, TreasureGrade>;
 }
 
 export const SAVE_STORAGE_KEY = 'nyanko_web_tw_1570_save_v1';
-export const MAX_CAT_LEVEL = 30;
+export const BASE_CAT_LEVEL_CAP = 30;
+export const MAX_CATSEYE_CAP = 50;
+export const MAX_DARK_CATSEYE_CAP = 60;
 export const MAX_TECH_LEVEL = 20;
+
+// Official NP exchange values by rarity when trading from Cat Storage
+export const RARITY_NP_VALUE: Record<string, number> = {
+  normal: 1,
+  special: 5,
+  rare: 5,
+  super_rare: 15,
+  uber_rare: 50,
+  legend_rare: 150,
+};
+
+export const RARITY_XP_VALUE: Record<string, number> = {
+  normal: 3000,
+  special: 15000,
+  rare: 30000,
+  super_rare: 120000,
+  uber_rare: 1000000,
+  legend_rare: 3000000,
+};
+
+// Matching Catseye itemId by unit rarity (items 50..54, Dark Catseye 58 for Lv51-60)
+export const RARITY_CATSEYE_ID: Record<string, number | null> = {
+  normal: null,
+  special: 50,
+  rare: 51,
+  super_rare: 52,
+  uber_rare: 53,
+  legend_rare: 54,
+};
+
+// Seed -> Fruit synthesis mapping (5 seeds -> 1 fruit)
+export const SEED_TO_FRUIT: Record<number, number> = {
+  30: 35, // Purple
+  31: 36, // Red
+  32: 37, // Blue
+  33: 38, // Green
+  34: 39, // Yellow
+  41: 42, // Elder
+  43: 40, // Epic Seed -> Epic Catfruit
+};
 
 export const TECH_META: { key: keyof TechLevels; label: string; desc: string; baseCost: number }[] = [
   { key: 'efficiency', label: '工作狂貓效率', desc: '每級 +8% 產錢速度', baseCost: 600 },
@@ -46,16 +94,39 @@ export function createDefaultSave(): SaveData {
     catForms[id] = 0;
   }
   return {
-    version: 2,
+    version: 3,
     xp: 5000,
+    np: 50,
     catfood: 1500,
     normalTickets: 5,
     rareTickets: 3,
     sandboxMode: false,
     unlockedAssetIds: basicIds,
+    storage: [],
+    items: {
+      30: 3,
+      31: 3,
+      32: 3,
+      33: 3,
+      34: 3,
+      35: 1,
+      36: 1,
+      37: 1,
+      38: 1,
+      39: 1,
+      40: 1,
+      50: 2,
+      51: 3,
+      52: 2,
+      53: 2,
+      58: 1,
+    },
     catLevels,
     catPlusLevels,
+    catLevelCaps: {},
     catForms,
+    evolvedTrueForms: {},
+    catTalents: {},
     lineup: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
     tech: {
       efficiency: 1,
@@ -79,8 +150,9 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 2,
+    version: 3,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
+    np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
     normalTickets:
       typeof r.normalTickets === 'number' && Number.isFinite(r.normalTickets)
@@ -95,12 +167,17 @@ export function normalizeSave(raw: unknown): SaveData {
       Array.isArray(r.unlockedAssetIds) && r.unlockedAssetIds.length > 0
         ? [...new Set(r.unlockedAssetIds.filter((n) => typeof n === 'number'))]
         : def.unlockedAssetIds,
+    storage: Array.isArray(r.storage) ? r.storage.filter((n) => typeof n === 'number') : [],
+    items: r.items && typeof r.items === 'object' ? { ...r.items } : def.items,
     catLevels: r.catLevels && typeof r.catLevels === 'object' ? { ...def.catLevels, ...r.catLevels } : def.catLevels,
     catPlusLevels:
       r.catPlusLevels && typeof r.catPlusLevels === 'object'
         ? { ...def.catPlusLevels, ...r.catPlusLevels }
         : def.catPlusLevels,
+    catLevelCaps: r.catLevelCaps && typeof r.catLevelCaps === 'object' ? { ...r.catLevelCaps } : {},
     catForms: r.catForms && typeof r.catForms === 'object' ? { ...def.catForms, ...r.catForms } : def.catForms,
+    evolvedTrueForms: r.evolvedTrueForms && typeof r.evolvedTrueForms === 'object' ? { ...r.evolvedTrueForms } : {},
+    catTalents: r.catTalents && typeof r.catTalents === 'object' ? { ...r.catTalents } : {},
     lineup: lineup.map((v) => (typeof v === 'number' ? v : null)),
     tech: r.tech && typeof r.tech === 'object' ? { ...def.tech, ...r.tech } : def.tech,
     clearedStages: r.clearedStages && typeof r.clearedStages === 'object' ? { ...r.clearedStages } : {},
@@ -124,7 +201,7 @@ export function persistSave(save: SaveData): void {
   try {
     window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(save));
   } catch {
-    // ignore quota errors
+    // ignore
   }
 }
 
@@ -132,16 +209,44 @@ export function getEffectiveCatLevel(save: SaveData, assetId: number): number {
   return (save.catLevels[assetId] ?? 1) + (save.catPlusLevels[assetId] ?? 0);
 }
 
-export function getUnlockedMaxForm(effectiveLevel: number, totalForms: number, sandboxMode: boolean): number {
+export function getCatLevelCap(save: SaveData, unit: Unit): number {
+  if (save.sandboxMode) return unit.rarity === 'uber_rare' ? MAX_DARK_CATSEYE_CAP : MAX_CATSEYE_CAP;
+  if (unit.rarity === 'normal') return 20;
+  return Math.max(BASE_CAT_LEVEL_CAP, save.catLevelCaps[unit.assetId] ?? BASE_CAT_LEVEL_CAP);
+}
+
+/** True if this cat has unlocked True Form (formIndex 2). */
+export function hasTrueFormUnlocked(save: SaveData, unit: Unit): boolean {
+  if (unit.forms.length < 3) return false;
+  if (save.sandboxMode) return true;
+  if (unit.trueFormEvolve) {
+    return Boolean(save.evolvedTrueForms[unit.assetId]);
+  }
+  // Basic cats & non-catfruit cats unlock True Form at effective Lv 30 (20+10) or Lv 20 for early play
+  return getEffectiveCatLevel(save, unit.assetId) >= 20;
+}
+
+export function getUnlockedMaxForm(
+  effectiveLevel: number,
+  totalForms: number,
+  sandboxMode: boolean,
+  unit?: Unit,
+  save?: SaveData,
+): number {
   const maxIdx = Math.max(0, totalForms - 1);
   if (sandboxMode) return maxIdx;
+  if (unit && save) {
+    if (hasTrueFormUnlocked(save, unit)) return Math.min(2, maxIdx);
+    if (effectiveLevel >= 10) return Math.min(1, maxIdx);
+    return 0;
+  }
   if (effectiveLevel >= 20) return Math.min(2, maxIdx);
   if (effectiveLevel >= 10) return Math.min(1, maxIdx);
   return 0;
 }
 
-export function getCatUpgradeCost(unit: Unit, currentLevel: number): number | null {
-  if (currentLevel >= MAX_CAT_LEVEL) return null;
+export function getCatUpgradeCost(unit: Unit, currentLevel: number, cap = BASE_CAT_LEVEL_CAP): number | null {
+  if (currentLevel >= cap) return null;
   const costs = unit.upgradeCosts;
   if (costs && costs.length > 0) {
     const idx = Math.min(costs.length - 1, Math.max(0, currentLevel - 1));
@@ -162,15 +267,20 @@ export function getTechUpgradeCost(key: keyof TechLevels, currentLevel: number):
 export function upgradeCatInSave(save: SaveData, unit: Unit): { next: SaveData; ok: boolean } {
   const aid = unit.assetId;
   const curLv = save.catLevels[aid] ?? 1;
-  const cost = getCatUpgradeCost(unit, curLv);
+  const cap = getCatLevelCap(save, unit);
+  const cost = getCatUpgradeCost(unit, curLv, cap);
   if (cost === null || (!save.sandboxMode && save.xp < cost)) {
     return { next: save, ok: false };
   }
   const nextLv = curLv + 1;
   const effLv = nextLv + (save.catPlusLevels[aid] ?? 0);
-  const maxForm = getUnlockedMaxForm(effLv, unit.forms.length, save.sandboxMode);
   const curForm = save.catForms[aid] ?? 0;
-  const nextForm = effLv === 10 || effLv === 20 ? Math.max(curForm, maxForm) : curForm;
+  const nextForm =
+    effLv === 10 && unit.forms.length > 1
+      ? Math.max(curForm, 1)
+      : effLv === 20 && !unit.trueFormEvolve && unit.forms.length > 2
+        ? Math.max(curForm, 2)
+        : curForm;
 
   return {
     ok: true,
@@ -179,6 +289,163 @@ export function upgradeCatInSave(save: SaveData, unit: Unit): { next: SaveData; 
       xp: save.sandboxMode ? save.xp : save.xp - cost,
       catLevels: { ...save.catLevels, [aid]: nextLv },
       catForms: { ...save.catForms, [aid]: nextForm },
+    },
+  };
+}
+
+/** Synthesize 5 Catfruit Seeds into 1 Catfruit of the same color. */
+export function synthesizeCatfruitInSave(save: SaveData, seedId: number): { next: SaveData; ok: boolean } {
+  const fruitId = SEED_TO_FRUIT[seedId];
+  if (!fruitId) return { next: save, ok: false };
+  const have = save.items[seedId] ?? 0;
+  if (!save.sandboxMode && have < 5) return { next: save, ok: false };
+  return {
+    ok: true,
+    next: {
+      ...save,
+      items: {
+        ...save.items,
+        [seedId]: save.sandboxMode ? have : have - 5,
+        [fruitId]: (save.items[fruitId] ?? 0) + 1,
+      },
+    },
+  };
+}
+
+/** Evolve a cat to True Form using its exact unitbuy.csv Catfruit & XP recipe! */
+export function evolveTrueFormInSave(save: SaveData, unit: Unit): { next: SaveData; ok: boolean; error?: string } {
+  const req = unit.trueFormEvolve;
+  if (!req || unit.forms.length < 3) return { next: save, ok: false, error: '此角色無貓薄荷三階配方' };
+  if (save.evolvedTrueForms[unit.assetId]) return { next: save, ok: false, error: '已完成三階進化' };
+
+  const effLv = getEffectiveCatLevel(save, unit.assetId);
+  if (!save.sandboxMode) {
+    if (effLv < req.reqLevel) return { next: save, ok: false, error: `需要等級 Lv.${req.reqLevel}` };
+    if (save.xp < req.xp) return { next: save, ok: false, error: `需要 ${req.xp.toLocaleString()} XP` };
+    for (const m of req.materials) {
+      if ((save.items[m.itemId] ?? 0) < m.count) {
+        return { next: save, ok: false, error: '貓薄荷素材不足' };
+      }
+    }
+  }
+
+  const nextItems = { ...save.items };
+  if (!save.sandboxMode) {
+    for (const m of req.materials) {
+      nextItems[m.itemId] = Math.max(0, (nextItems[m.itemId] ?? 0) - m.count);
+    }
+  }
+
+  return {
+    ok: true,
+    next: {
+      ...save,
+      xp: save.sandboxMode ? save.xp : save.xp - req.xp,
+      items: nextItems,
+      evolvedTrueForms: { ...save.evolvedTrueForms, [unit.assetId]: true },
+      catForms: { ...save.catForms, [unit.assetId]: 2 },
+    },
+  };
+}
+
+/** Use a Catseye (or Dark Catseye for Lv51..60) to raise a cat's level cap by +1. */
+export function useCatseyeInSave(save: SaveData, unit: Unit): { next: SaveData; ok: boolean; error?: string } {
+  const baseEye = RARITY_CATSEYE_ID[unit.rarity];
+  if (!baseEye) return { next: save, ok: false, error: '基本貓無法使用貓眼石' };
+  const curCap = getCatLevelCap(save, unit);
+  const maxAllowed = unit.rarity === 'uber_rare' ? MAX_DARK_CATSEYE_CAP : MAX_CATSEYE_CAP;
+  if (curCap >= maxAllowed) return { next: save, ok: false, error: '已達貓眼石上限' };
+
+  const needItem = curCap >= MAX_CATSEYE_CAP ? 58 : baseEye;
+  const needCount = curCap >= 45 ? 2 : 1;
+  const have = save.items[needItem] ?? 0;
+  if (!save.sandboxMode && have < needCount) {
+    return { next: save, ok: false, error: `貓眼石不足（需要 ×${needCount}）` };
+  }
+
+  return {
+    ok: true,
+    next: {
+      ...save,
+      items: {
+        ...save.items,
+        [needItem]: save.sandboxMode ? have : have - needCount,
+      },
+      catLevelCaps: { ...save.catLevelCaps, [unit.assetId]: curCap + 1 },
+    },
+  };
+}
+
+/** Upgrade a specific Talent slot on a True Form cat using NP. */
+export function upgradeTalentInSave(
+  save: SaveData,
+  unit: Unit,
+  talent: TalentDef,
+): { next: SaveData; ok: boolean; error?: string } {
+  if (!hasTrueFormUnlocked(save, unit)) {
+    return { next: save, ok: false, error: '需先進化為三階形態才能解放本能' };
+  }
+  const aid = unit.assetId;
+  const unitTalents = save.catTalents[aid] ?? {};
+  const curLv = unitTalents[talent.slotIndex] ?? 0;
+  if (curLv >= talent.maxLv) return { next: save, ok: false, error: '該本能已滿級' };
+
+  const cost = talent.npCosts[curLv] ?? 25;
+  if (!save.sandboxMode && save.np < cost) {
+    return { next: save, ok: false, error: `NP 不足（需要 ${cost} NP）` };
+  }
+
+  return {
+    ok: true,
+    next: {
+      ...save,
+      np: save.sandboxMode ? save.np : save.np - cost,
+      catTalents: {
+        ...save.catTalents,
+        [aid]: { ...unitTalents, [talent.slotIndex]: curLv + 1 },
+      },
+    },
+  };
+}
+
+/** Resolve one item in Cat Storage: 'use' (unlock/+1), 'xp' (sell for XP), or 'np' (sell for NP). */
+export function resolveStorageItemInSave(
+  save: SaveData,
+  storageIdx: number,
+  action: 'use' | 'xp' | 'np',
+  unitByAsset: Map<number, Unit>,
+): { next: SaveData; ok: boolean; gained?: number } {
+  if (storageIdx < 0 || storageIdx >= save.storage.length) return { next: save, ok: false };
+  const aid = save.storage[storageIdx];
+  const unit = unitByAsset.get(aid);
+  const rarity = unit?.rarity ?? 'rare';
+  const nextStorage = save.storage.filter((_, i) => i !== storageIdx);
+
+  if (action === 'xp') {
+    const gain = RARITY_XP_VALUE[rarity] ?? 30000;
+    return { ok: true, gained: gain, next: { ...save, storage: nextStorage, xp: save.xp + gain } };
+  }
+  if (action === 'np') {
+    const gain = RARITY_NP_VALUE[rarity] ?? 5;
+    return { ok: true, gained: gain, next: { ...save, storage: nextStorage, np: save.np + gain } };
+  }
+
+  // 'use': unlock if new, else +1
+  const unlockedSet = new Set(save.unlockedAssetIds);
+  const isNew = !unlockedSet.has(aid);
+  unlockedSet.add(aid);
+  return {
+    ok: true,
+    gained: isNew ? 0 : 1,
+    next: {
+      ...save,
+      storage: nextStorage,
+      unlockedAssetIds: [...unlockedSet].sort((a, b) => a - b),
+      catLevels: isNew ? { ...save.catLevels, [aid]: 1 } : save.catLevels,
+      catPlusLevels: isNew
+        ? { ...save.catPlusLevels, [aid]: 0 }
+        : { ...save.catPlusLevels, [aid]: (save.catPlusLevels[aid] ?? 0) + 1 },
+      catForms: isNew ? { ...save.catForms, [aid]: 0 } : save.catForms,
     },
   };
 }
@@ -235,6 +502,7 @@ export interface StageRewardResult {
   firstClear: boolean;
   treasureDropped: TreasureGrade;
   treasureUpgraded: boolean;
+  droppedItemIds?: number[];
 }
 
 export function applyStageVictoryToSave(
@@ -281,6 +549,52 @@ export function applyStageVictoryToSave(
   };
 }
 
+/** Award Catfruit Seed/Fruit/Epic drops on clearing a Weekday Catfruit Stage! */
+export function applyCatfruitVictoryToSave(
+  save: SaveData,
+  stage: CatfruitStageDef,
+  xpMult: number,
+  rollFn: () => number = Math.random,
+): { next: SaveData; reward: StageRewardResult } {
+  const prevClears = save.clearedStages[stage.code] ?? 0;
+  const firstClear = prevClears === 0;
+  const xpEarned = Math.round((8000 + stage.energy * 60) * xpMult);
+  const catfoodEarned = firstClear ? 30 : 0;
+
+  const droppedItemIds: number[] = [];
+  const nextItems = { ...save.items };
+
+  // Guaranteed primary drop: either Fruit (fruitChance) or Seed
+  const mainDrop = rollFn() < stage.fruitChance ? stage.fruitItemId : stage.seedItemId;
+  droppedItemIds.push(mainDrop);
+  nextItems[mainDrop] = (nextItems[mainDrop] ?? 0) + 1;
+
+  // Bonus chance for Rainbow / Epic Catfruit!
+  if (rollFn() < stage.epicChance) {
+    droppedItemIds.push(stage.epicItemId);
+    nextItems[stage.epicItemId] = (nextItems[stage.epicItemId] ?? 0) + 1;
+  }
+
+  return {
+    reward: {
+      xpEarned,
+      catfoodEarned,
+      ticketEarned: false,
+      firstClear,
+      treasureDropped: 0,
+      treasureUpgraded: false,
+      droppedItemIds,
+    },
+    next: {
+      ...save,
+      xp: save.xp + xpEarned,
+      catfood: save.catfood + catfoodEarned,
+      items: nextItems,
+      clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
+    },
+  };
+}
+
 export function isStageUnlocked(save: SaveData, chapter: number, stageId: number): boolean {
   if (save.sandboxMode) return true;
   if (chapter === 1 && stageId === 0) return true;
@@ -289,7 +603,6 @@ export function isStageUnlocked(save: SaveData, chapter: number, stageId: number
     const prevCode = `${prefix}-${String(stageId - 1).padStart(2, '0')}`;
     return (save.clearedStages[prevCode] ?? 0) > 0;
   }
-  // Chapter 2 & Future Chapter 1 both unlock after clearing EoC Chapter 1 Moon (official Battle Cats rule!)
   if (chapter === 2 || chapter === 4) return (save.clearedStages['eoc1-47'] ?? 0) > 0;
   if (chapter === 3) return (save.clearedStages['stage49'] ?? 0) > 0;
   if (chapter === 5) return (save.clearedStages['itf1-47'] ?? 0) > 0;
