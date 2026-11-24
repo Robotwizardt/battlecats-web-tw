@@ -8,7 +8,8 @@ import {
   useLeadershipInSave,
   useSaveStore,
 } from './game/saveStore';
-import type { BattleItemsLoadout, CatfruitStageDef, DojoStageDef, EventStageDef, SolSubChapterDef, StageDef, TowerFloorDef } from './game/types';
+import type { ArchiveStageDef, BattleItemsLoadout, CatfruitStageDef, DojoStageDef, EventStageDef, SolSubChapterDef, StageDef, TowerFloorDef } from './game/types';
+import { AllStagesScreen } from './ui/AllStagesScreen';
 import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
 import { BaseMenuScreen } from './ui/BaseMenuScreen';
@@ -41,6 +42,7 @@ type Screen =
   | 'events'
   | 'aku'
   | 'tower'
+  | 'allstages'
   | 'missions'
   | 'dojo'
   | 'userrank'
@@ -66,6 +68,7 @@ function readInitialScreen(): Screen {
     h === 'events' ||
     h === 'aku' ||
     h === 'tower' ||
+    h === 'allstages' ||
     h === 'missions' ||
     h === 'dojo' ||
     h === 'userrank' ||
@@ -98,6 +101,8 @@ export default function App() {
   const [activeAkuStage, setActiveAkuStage] = useState<StageDef | null>(null);
   const [activeTowerFloor, setActiveTowerFloor] = useState<TowerFloorDef | null>(null);
   const [activeDojoStage, setActiveDojoStage] = useState<DojoStageDef | null>(null);
+  const [activeArchiveStage, setActiveArchiveStage] = useState<ArchiveStageDef | null>(null);
+  const [archiveReturnScreen, setArchiveReturnScreen] = useState<'allstages' | 'map'>('allstages');
   const [activeBattleLoadout, setActiveBattleLoadout] = useState<BattleItemsLoadout>({ ...EMPTY_BATTLE_LOADOUT });
   const [battleError, setBattleError] = useState<string | null>(null);
   const { save, updateSave } = useSaveStore();
@@ -144,6 +149,8 @@ export default function App() {
     akuSt: StageDef | null = null,
     twFloor: TowerFloorDef | null = null,
     djStage: DojoStageDef | null = null,
+    arStage: ArchiveStageDef | null = null,
+    returnTo: 'allstages' | 'map' = 'allstages',
   ) => {
     const res = spendEnergyAndItemsForStage(save, energyCost);
     if (!res.ok) {
@@ -159,6 +166,8 @@ export default function App() {
     setActiveAkuStage(akuSt);
     setActiveTowerFloor(twFloor);
     setActiveDojoStage(djStage);
+    setActiveArchiveStage(arStage);
+    setArchiveReturnScreen(returnTo);
     go('battle', UI_SFX.confirm);
   };
 
@@ -223,6 +232,7 @@ export default function App() {
           onOpenEvents={() => go('events', UI_SFX.confirm)}
           onOpenAku={() => go('aku', UI_SFX.confirm)}
           onOpenTower={() => go('tower', UI_SFX.confirm)}
+          onOpenAllStages={() => go('allstages', UI_SFX.confirm)}
           onOpenMissions={() => go('missions', UI_SFX.confirm)}
           onOpenDojo={() => go('dojo', UI_SFX.confirm)}
           onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
@@ -249,6 +259,7 @@ export default function App() {
             setStageIdx(idx);
           }}
           onStartBattle={(energyCost) => launchBattle(energyCost, null)}
+          onStartOutbreak={(st) => launchBattle(st.energy || 0, null, null, null, null, null, null, st, 'map')}
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
           battleError={battleError}
@@ -382,6 +393,22 @@ export default function App() {
     );
   }
 
+  if (screen === 'allstages') {
+    return (
+      <Stage>
+        <AllStagesScreen
+          save={save}
+          onLaunchStage={(st) => launchBattle(st.energy || 0, null, null, null, null, null, null, st, 'allstages')}
+          onToggleBattleItem={handleToggleBattleItem}
+          onUseLeadership={handleUseLeadership}
+          onOpenLineup={() => go('lineup', UI_SFX.tap)}
+          battleError={battleError}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
   if (screen === 'missions') {
     return (
       <Stage>
@@ -467,13 +494,34 @@ export default function App() {
           akuStage={activeAkuStage}
           towerFloor={activeTowerFloor}
           dojoStage={activeDojoStage}
+          archiveStage={activeArchiveStage}
           battleItems={activeBattleLoadout}
           onChangeStage={(ch, st) => {
             setActiveCatfruitStage(null);
+            setActiveArchiveStage(null);
             setChapterIdx(ch);
             setStageIdx(st);
           }}
-          onExitToMap={() => go(activeCatfruitStage ? 'catfruit' : 'map', UI_SFX.cancel)}
+          onExitToMap={() =>
+            go(
+              activeArchiveStage
+                ? archiveReturnScreen
+                : activeDojoStage
+                  ? 'dojo'
+                  : activeTowerFloor
+                    ? 'tower'
+                    : activeAkuStage
+                      ? 'aku'
+                      : activeEventStage
+                        ? 'events'
+                        : activeSolRun
+                          ? 'sol'
+                          : activeCatfruitStage
+                            ? 'catfruit'
+                            : 'map',
+              UI_SFX.cancel,
+            )
+          }
           onNavigate={(next) => go(next, UI_SFX.tap)}
         />
       </Stage>

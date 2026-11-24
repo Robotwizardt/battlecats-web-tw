@@ -155,6 +155,11 @@ export interface StageDef {
   bossBgmId: number;
   waves: StageWave[];
   restriction?: StageRestriction;
+  dropUnitAssetId?: number;
+  dropChance?: number;
+  dropItemId?: number;
+  dropItemCount?: number;
+  bonusXp?: number;
 }
 
 export interface AtlasCut {
@@ -378,17 +383,86 @@ export interface TowerRewardSpec {
 
 export interface TowerFloorDef extends StageDef {
   floor: number;
-  tower: 'heavenly' | 'infernal';
+  tower: string;
   reward: TowerRewardSpec;
+}
+
+export interface TowerDef {
+  id: number;
+  key: string;
+  mapId: number;
+  name: string;
+  color: string;
+  unlockHint: string;
+  floors: TowerFloorDef[];
 }
 
 export interface TowerStagesData {
   heavenly: TowerFloorDef[];
   infernal: TowerFloorDef[];
+  towers?: TowerDef[];
 }
 
 export interface DojoStageDef extends StageDef {
   description: string;
   timeLimitSeconds: number;
   color: string;
+}
+
+export interface ArchiveStageDef extends StageDef {
+  mapName: string;
+  category: string;
+  outbreakChapter?: number;
+  cityStageId?: number;
+}
+
+export interface StagePackMap {
+  mapId: number;
+  mapCode: string;
+  mapName: string;
+  category: string;
+  stages: ArchiveStageDef[];
+}
+
+export interface StageCatalogStageEntry {
+  id: number;
+  code: string;
+  name: string;
+  energy: number;
+  baseHp: number;
+  dropUnitAssetId?: number;
+  dropChance?: number;
+  dropItemId?: number;
+  hasRestriction?: boolean;
+  outbreakChapter?: number;
+  cityStageId?: number;
+}
+
+export interface StageCatalogMap {
+  pack: string;
+  category: string;
+  mapId: number;
+  mapCode: string;
+  mapName: string;
+  stageCount: number;
+  dropUnitCount: number;
+  stages: StageCatalogStageEntry[];
+}
+
+export interface StageCatalogData {
+  summary: {
+    totalAllStages: number;
+    packStages: number;
+    packMaps: number;
+    dropUnitStages: number;
+    mainlineStages: number;
+    solStages: number;
+    ulStages: number;
+    zlStages: number;
+    akuStages: number;
+    towerStages: number;
+    dojoStages: number;
+  };
+  categories: { id: string; label: string; countMaps: number; countStages: number }[];
+  maps: StageCatalogMap[];
 }

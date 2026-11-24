@@ -1463,30 +1463,154 @@ def build_event_stages(raw: Path) -> list[dict]:
     return out
 
 
-def build_stages_tower(raw: Path) -> dict[str, list[dict]]:
-    """Export Heavenly Tower 50F (RV000) & Infernal Tower 50F (RV006) with authentic milestone rewards."""
+def load_drop_chara_map(raw: Path) -> dict[int, int]:
+    """Load DataLocal/drop_chara.csv mapping stageDropCharaID (>=1000) -> unit assetId (charaID)."""
+    dc_path = raw / "DataLocal" / "drop_chara.csv"
+    out: dict[int, int] = {}
+    if not dc_path.exists():
+        return out
+    for row in read_csv_rows(dc_path)[1:]:
+        if len(row) < 3:
+            continue
+        drop_id = cell_int(row[0])
+        chara_id = cell_int(row[2])
+        if drop_id is not None and drop_id >= 0 and chara_id is not None and chara_id >= 0:
+            out[drop_id] = chara_id
+    return out
+
+
+def extract_msd_drop(
+    nrow: list[int],
+    drop_chara_map: dict[int, int],
+    valid_item_ids: set[int],
+) -> dict[str, int]:
+    """Extract authentic character/item/XP drop fields from a MapStageData*.csv stage row."""
+    res: dict[str, int] = {}
+    if len(nrow) < 8:
+        return res
+    # Scan primary tuple (5,6,7) and secondary tuples (8,9,10), (11,12,13) if present
+    for base in (5, 8, 11, 14):
+        if base + 2 >= len(nrow):
+            break
+        chance = nrow[base]
+        drop_id = nrow[base + 1]
+        cnt = nrow[base + 2]
+        if drop_id < 0 or chance <= 0:
+            continue
+        if drop_id in drop_chara_map and "dropUnitAssetId" not in res:
+            res["dropUnitAssetId"] = drop_chara_map[drop_id]
+            res["dropChance"] = min(100, chance)
+        elif drop_id == 6 and cnt > 0 and "bonusXp" not in res:
+            res["bonusXp"] = cnt
+        elif drop_id in valid_item_ids and "dropItemId" not in res:
+            res["dropItemId"] = drop_id
+            res["dropItemCount"] = max(1, cnt)
+            if "dropChance" not in res:
+                res["dropChance"] = min(100, chance)
+    return res
+
+
+def parse_two_header_stage_csv(csv_path: Path, default_width: int = 4400, default_base_hp: int = 80000) -> dict | None:
+    """Parse PONOS 2-header-row stage CSV (stageRS/RA/RC/RCA/Z/RV/EX/RSR/L/RH/RB/RQ/RR/G/RPR/RM)."""
+    rows = read_csv_rows(csv_path)
+    if len(rows) < 2:
+        return None
+    meta = [cell_int(c) or 0 for c in rows[0]]
+    hdr = [cell_int(c) or 0 for c in rows[1]]
+    while len(hdr) < 9:
+        hdr.append(0)
+    waves: list[dict] = []
+    for row in rows[2:]:
+        if not row:
+            continue
+        t_unit_row = cell_int(row[0]) or 0
+        if t_unit_row < 2:
+            continue
+        vals = [cell_int(c) or 0 for c in row]
+        while len(vals) < 10:
+            vals.append(0)
+        waves.append(
+            {
+                "enemyId": t_unit_row - 2,
+                "tUnitRow": t_unit_row,
+                "count": vals[1],
+                "startFrame": vals[2] * 2,
+                "minRespawn": vals[3] * 2,
+                "maxRespawn": vals[4] * 2,
+                "baseHpPercent": vals[5],
+                "zMin": vals[6],
+                "zMax": vals[7],
+                "bossType": vals[8],
+                "magnification": vals[9] if vals[9] > 0 else 100,
+            }
+        )
+    return {
+        "width": hdr[0] or default_width,
+        "baseHp": hdr[1] or default_base_hp,
+        "minSpawnInterval": hdr[2],
+        "maxSpawnInterval": hdr[3],
+        "bgId": hdr[4],
+        "maxEnemies": hdr[5] or 10,
+        "castleId": meta[0] if meta else hdr[6],
+        "waves": waves,
+    }
+
+
+def build_stages_tower(raw: Path) -> dict[str, Any]:
+    """Export ALL 12 official TW 15.7.0 Towers (stageRV000..011, 260 floors total) with authentic rewards."""
     data_dir = raw / "DataLocal"
-    towers: dict[str, list[dict]] = {"heavenly": [], "infernal": []}
+    res_dir = raw / "resLocal"
+
+    map_names: dict[int, str] = {}
+    mn_path = res_dir / "Map_Name.csv"
+    if mn_path.exists():
+        for line in mn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            parts = line.split("|")
+            if len(parts) >= 2:
+                mid = cell_int(parts[0])
+                if mid is not None and 7000 <= mid <= 7020 and parts[1].strip():
+                    map_names[mid] = parts[1].strip()
+
+    rv_stage_names: list[list[str]] = []
+    sn_path = res_dir / "StageName_RV_tw.csv"
+    if sn_path.exists():
+        for line in sn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            rv_stage_names.append([x.strip() for x in line.split("|") if x.strip() and x.strip() != "＠"])
 
     tower_specs = [
-        ("heavenly", 0, "風雲貓咪塔"),
-        ("infernal", 6, "異界貓咪塔"),
+        ("heavenly", 0, "風雲貓咪塔", "#38bdf8", "第 30/40/50 樓解鎖塔神「貓咪仙人 / 神秘假面烏拉拉 / 達人烏嚕哩」"),
+        ("infernal", 6, "異界貓咪塔", "#f97316", "需先制霸風雲貓咪塔 40 樓解鎖（第 30/40/50 樓解鎖塔神三階 + 暗黑貓眼石）"),
+        ("golden", 10, "黃金貓咪塔", "#facc15", "50 層豪華限定高塔，大量貓罐頭、稀有券、貓眼石與暗黑貓眼石"),
+        ("citadel_red", 1, "喵別塔【紅】", "#ef4444", "10 層紅色敵人特化試煉塔，頂層贈稀有券與暗黑貓眼石"),
+        ("citadel_black", 2, "喵別塔【黑】", "#94a3b8", "10 層黑色敵人特化試煉塔，頂層贈稀有券與暗黑貓眼石"),
+        ("citadel_angel", 3, "喵別塔【天】", "#fde047", "10 層天使敵人特化試煉塔，頂層贈稀有券與暗黑貓眼石"),
+        ("citadel_alien", 4, "喵別塔【異】", "#22d3ee", "10 層異星戰士特化試煉塔，頂層贈稀有券與暗黑貓眼石"),
+        ("citadel_zombie", 5, "喵別塔【死】", "#c084fc", "10 層不死生物特化試煉塔，頂層贈稀有券與暗黑貓眼石"),
+        ("citadel_traitless", 7, "喵別塔【無】", "#e2e8f0", "10 層無屬性敵人特化試煉塔，頂層贈稀有券與暗黑貓眼石"),
+        ("citadel_aku", 8, "喵別塔【惡】", "#818cf8", "10 層惡魔敵人特化試煉塔，頂層贈稀有券與暗黑貓眼石"),
+        ("citadel_relic", 9, "喵別塔【古】", "#84cc16", "10 層古代種敵人特化試煉塔，頂層贈稀有券與暗黑貓眼石"),
+        ("special_11", 11, "魅惑墮天樓", "#ec4899", "30 層特別連戰高塔，每 10 層豐厚稀有券與暗黑貓眼石獎勵"),
     ]
-    for key, rv_num, tower_label in tower_specs:
+
+    all_towers: list[dict] = []
+    by_key: dict[str, list[dict]] = {}
+
+    for key, rv_num, fallback_label, color, hint in tower_specs:
+        tower_label = map_names.get(7000 + rv_num, fallback_label)
         msd_path = data_dir / f"MapStageDataV_{rv_num:03d}.csv"
         msd_rows = read_csv_rows(msd_path) if msd_path.exists() else []
+        names_row = rv_stage_names[rv_num] if rv_num < len(rv_stage_names) else []
+        csv_files = sorted(
+            data_dir.glob(f"stageRV{rv_num:03d}_*.csv"),
+            key=lambda p: int(p.stem.split("_")[1]) if p.stem.split("_")[1].isdigit() else 999,
+        )
         floors: list[dict] = []
-        for f_idx in range(50):
-            csv_path = data_dir / f"stageRV{rv_num:03d}_{f_idx:02d}.csv"
-            if not csv_path.exists():
+        total_f = len(csv_files)
+        for csv_path in csv_files:
+            f_idx = int(csv_path.stem.split("_")[1])
+            parsed = parse_two_header_stage_csv(csv_path, default_width=4800, default_base_hp=100000)
+            if not parsed:
                 continue
-            rows = read_csv_rows(csv_path)
-            if len(rows) < 2:
-                continue
-            meta = [cell_int(c) or 0 for c in rows[0]]
-            hdr = [cell_int(c) or 0 for c in rows[1]]
-            while len(hdr) < 9:
-                hdr.append(0)
 
             energy, bgm_id, boss_hp, boss_bgm = 50 + f_idx * 4, 3, 99, 4
             if f_idx + 2 < len(msd_rows):
@@ -1494,47 +1618,21 @@ def build_stages_tower(raw: Path) -> dict[str, list[dict]]:
                 if len(nrow) >= 5:
                     energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
 
-            waves: list[dict] = []
-            for row in rows[2:]:
-                if not row:
-                    continue
-                t_unit_row = cell_int(row[0]) or 0
-                if t_unit_row < 2:
-                    continue
-                vals = [cell_int(c) or 0 for c in row]
-                while len(vals) < 10:
-                    vals.append(0)
-                waves.append(
-                    {
-                        "enemyId": t_unit_row - 2,
-                        "tUnitRow": t_unit_row,
-                        "count": vals[1],
-                        "startFrame": vals[2] * 2,
-                        "minRespawn": vals[3] * 2,
-                        "maxRespawn": vals[4] * 2,
-                        "baseHpPercent": vals[5],
-                        "zMin": vals[6],
-                        "zMax": vals[7],
-                        "bossType": vals[8],
-                        "magnification": vals[9] if vals[9] > 0 else 100,
-                    }
-                )
-
             floor_num = f_idx + 1
             reward: dict[str, Any] = {}
-            if floor_num == 30:
+            if key in ("heavenly", "infernal") and floor_num == 30:
                 reward = (
                     {"label": "解鎖：貓咪仙人", "unlockUnitAssetId": 352, "rareTickets": 1}
                     if key == "heavenly"
                     else {"label": "解鎖三階：假面的貓咪仙人 + 暗黑貓眼石×1", "unlockTrueFormAssetId": 352, "itemId": 58, "itemCount": 1}
                 )
-            elif floor_num == 40:
+            elif key in ("heavenly", "infernal") and floor_num == 40:
                 reward = (
                     {"label": "解鎖：神秘假面烏拉拉", "unlockUnitAssetId": 383, "rareTickets": 2}
                     if key == "heavenly"
                     else {"label": "解鎖三階：貓神面烏拉拉 + 暗黑貓眼石×2", "unlockTrueFormAssetId": 383, "itemId": 58, "itemCount": 2}
                 )
-            elif floor_num == 50:
+            elif key in ("heavenly", "infernal") and floor_num == 50:
                 reward = (
                     {"label": "解鎖：達人烏嚕哩 + 暗黑貓眼石×2", "unlockUnitAssetId": 554, "itemId": 58, "itemCount": 2, "rareTickets": 3}
                     if key == "heavenly"
@@ -1542,6 +1640,10 @@ def build_stages_tower(raw: Path) -> dict[str, list[dict]]:
                 )
             elif floor_num in (45, 48, 49) and key == "infernal":
                 reward = {"label": "暗黑貓眼石 ×2", "itemId": 58, "itemCount": 2}
+            elif floor_num == total_f and total_f <= 30:
+                reward = {"label": "稀有轉蛋券 ×2 + 暗黑貓眼石 ×1 + 貓罐頭 +30", "rareTickets": 2, "itemId": 58, "itemCount": 1, "catfood": 30}
+            elif floor_num == 50 and key == "golden":
+                reward = {"label": "稀有轉蛋券 ×3 + 暗黑貓眼石 ×2 + 貓罐頭 +100", "rareTickets": 3, "itemId": 58, "itemCount": 2, "catfood": 100}
             elif floor_num % 10 == 0:
                 reward = {"label": "稀有轉蛋券 ×2 + 貓罐頭 +30", "rareTickets": 2, "catfood": 30}
             elif floor_num % 5 == 0:
@@ -1554,30 +1656,46 @@ def build_stages_tower(raw: Path) -> dict[str, list[dict]]:
                 xp_amt = (15000 if key == "heavenly" else 35000) + floor_num * 3500
                 reward = {"label": f"XP +{xp_amt:,}", "xp": xp_amt}
 
+            st_label = names_row[f_idx] if f_idx < len(names_row) else f"{floor_num}樓"
             floors.append(
                 {
                     "id": f_idx,
                     "floor": floor_num,
                     "tower": key,
                     "code": f"tower-{key}-{floor_num:02d}",
-                    "name": f"{tower_label} {floor_num}樓",
+                    "name": f"{tower_label} {st_label}",
                     "reward": reward,
                     "energy": energy or 60,
-                    "width": hdr[0] or 4800,
-                    "baseHp": hdr[1] or 100000,
-                    "minSpawnInterval": hdr[2],
-                    "maxSpawnInterval": hdr[3],
-                    "bgId": hdr[4],
-                    "maxEnemies": hdr[5] or 10,
-                    "castleId": meta[0] if meta else hdr[6],
+                    "width": parsed["width"],
+                    "baseHp": parsed["baseHp"],
+                    "minSpawnInterval": parsed["minSpawnInterval"],
+                    "maxSpawnInterval": parsed["maxSpawnInterval"],
+                    "bgId": parsed["bgId"],
+                    "maxEnemies": parsed["maxEnemies"],
+                    "castleId": parsed["castleId"],
                     "bgmId": bgm_id,
                     "bossBgmHpPercent": boss_hp,
                     "bossBgmId": boss_bgm,
-                    "waves": waves,
+                    "waves": parsed["waves"],
                 }
             )
-        towers[key] = floors
-    return towers
+        by_key[key] = floors
+        all_towers.append(
+            {
+                "id": rv_num,
+                "key": key,
+                "mapId": 7000 + rv_num,
+                "name": tower_label,
+                "color": color,
+                "unlockHint": hint,
+                "floors": floors,
+            }
+        )
+    return {
+        "heavenly": by_key.get("heavenly", []),
+        "infernal": by_key.get("infernal", []),
+        "towers": all_towers,
+    }
 
 
 def build_stages_dojo(raw: Path) -> list[dict]:
@@ -1705,6 +1823,8 @@ def build_stages_sol(raw: Path) -> list[dict]:
             crown_opts[sid] = (max_stars, mults[:max_stars])
 
     stage_opts = load_stage_options(raw)
+    drop_chara_map = load_drop_chara_map(raw)
+    valid_item_ids = set(range(0, 6)) | set(range(30, 45)) | {50, 51, 52, 53, 54, 58} | set(range(85, 92)) | {105, 160, 161, 164, 167, 168, 169, 170, 171, 179, 180, 181, 182, 183, 184}
     subchapters: list[dict] = []
 
     for sub_idx in range(49):
@@ -1735,10 +1855,12 @@ def build_stages_sol(raw: Path) -> list[dict]:
                 hdr.append(0)
 
             energy, bgm_id, boss_hp, boss_bgm = 50, 3, 0, 4
+            drop_info: dict[str, int] = {}
             if st_idx + 2 < len(msd_rows):
                 nrow = [cell_int(c) or 0 for c in msd_rows[st_idx + 2]]
                 if len(nrow) >= 5:
                     energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+                drop_info = extract_msd_drop(nrow, drop_chara_map, valid_item_ids)
 
             waves: list[dict] = []
             for row in rows[2:]:
@@ -1766,25 +1888,25 @@ def build_stages_sol(raw: Path) -> list[dict]:
                     }
                 )
             st_name = names_row[st_idx] if st_idx < len(names_row) else f"第 {st_idx + 1} 關"
-            stages.append(
-                {
-                    "id": st_idx,
-                    "code": f"sol-{sub_idx:02d}-{st_idx:02d}",
-                    "name": st_name,
-                    "energy": energy,
-                    "width": hdr[0] or 4200,
-                    "baseHp": hdr[1] or 60000,
-                    "minSpawnInterval": hdr[2],
-                    "maxSpawnInterval": hdr[3],
-                    "bgId": hdr[4],
-                    "maxEnemies": hdr[5] or 10,
-                    "castleId": meta[0] if meta else hdr[6],
-                    "bgmId": bgm_id,
-                    "bossBgmHpPercent": boss_hp,
-                    "bossBgmId": boss_bgm,
-                    "waves": waves,
-                }
-            )
+            st_obj: dict[str, Any] = {
+                "id": st_idx,
+                "code": f"sol-{sub_idx:02d}-{st_idx:02d}",
+                "name": st_name,
+                "energy": energy,
+                "width": hdr[0] or 4200,
+                "baseHp": hdr[1] or 60000,
+                "minSpawnInterval": hdr[2],
+                "maxSpawnInterval": hdr[3],
+                "bgId": hdr[4],
+                "maxEnemies": hdr[5] or 10,
+                "castleId": meta[0] if meta else hdr[6],
+                "bgmId": bgm_id,
+                "bossBgmHpPercent": boss_hp,
+                "bossBgmId": boss_bgm,
+                "waves": waves,
+            }
+            st_obj.update(drop_info)
+            stages.append(st_obj)
         if stages:
             subchapters.append(
                 {
@@ -1840,6 +1962,8 @@ def build_stages_ul(raw: Path) -> list[dict]:
             crown_opts[sid - 13000] = (max_stars, mults[:max_stars])
 
     stage_opts = load_stage_options(raw)
+    drop_chara_map = load_drop_chara_map(raw)
+    valid_item_ids = set(range(0, 6)) | set(range(30, 45)) | {50, 51, 52, 53, 54, 58} | set(range(85, 92)) | {105, 160, 161, 164, 167, 168, 169, 170, 171, 179, 180, 181, 182, 183, 184}
     subchapters: list[dict] = []
 
     for sub_idx in range(49):
@@ -1870,10 +1994,12 @@ def build_stages_ul(raw: Path) -> list[dict]:
                 hdr.append(0)
 
             energy, bgm_id, boss_hp, boss_bgm = 100, 3, 0, 4
+            drop_info: dict[str, int] = {}
             if st_idx + 2 < len(msd_rows):
                 nrow = [cell_int(c) or 0 for c in msd_rows[st_idx + 2]]
                 if len(nrow) >= 5:
                     energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+                drop_info = extract_msd_drop(nrow, drop_chara_map, valid_item_ids)
 
             waves: list[dict] = []
             for row in rows[2:]:
@@ -1901,25 +2027,25 @@ def build_stages_ul(raw: Path) -> list[dict]:
                     }
                 )
             st_name = names_row[st_idx] if st_idx < len(names_row) else f"真傳奇 第 {st_idx + 1} 關"
-            stages.append(
-                {
-                    "id": st_idx,
-                    "code": f"ul-{sub_idx:02d}-{st_idx:02d}",
-                    "name": st_name,
-                    "energy": energy,
-                    "width": hdr[0] or 4800,
-                    "baseHp": hdr[1] or 200000,
-                    "minSpawnInterval": hdr[2],
-                    "maxSpawnInterval": hdr[3],
-                    "bgId": hdr[4],
-                    "maxEnemies": hdr[5] or 10,
-                    "castleId": meta[0] if meta else hdr[6],
-                    "bgmId": bgm_id,
-                    "bossBgmHpPercent": boss_hp,
-                    "bossBgmId": boss_bgm,
-                    "waves": waves,
-                }
-            )
+            st_obj: dict[str, Any] = {
+                "id": st_idx,
+                "code": f"ul-{sub_idx:02d}-{st_idx:02d}",
+                "name": st_name,
+                "energy": energy,
+                "width": hdr[0] or 4800,
+                "baseHp": hdr[1] or 200000,
+                "minSpawnInterval": hdr[2],
+                "maxSpawnInterval": hdr[3],
+                "bgId": hdr[4],
+                "maxEnemies": hdr[5] or 10,
+                "castleId": meta[0] if meta else hdr[6],
+                "bgmId": bgm_id,
+                "bossBgmHpPercent": boss_hp,
+                "bossBgmId": boss_bgm,
+                "waves": waves,
+            }
+            st_obj.update(drop_info)
+            stages.append(st_obj)
         if stages:
             subchapters.append(
                 {
@@ -2055,6 +2181,8 @@ def build_stages_zl(raw: Path) -> list[dict]:
             crown_opts[sid - 34000] = (max_stars, mults[:max_stars])
 
     stage_opts = load_stage_options(raw)
+    drop_chara_map = load_drop_chara_map(raw)
+    valid_item_ids = set(range(0, 6)) | set(range(30, 45)) | {50, 51, 52, 53, 54, 58} | set(range(85, 92)) | {105, 160, 161, 164, 167, 168, 169, 170, 171, 179, 180, 181, 182, 183, 184}
     subchapters: list[dict] = []
 
     for sub_idx in range(60):
@@ -2088,10 +2216,12 @@ def build_stages_zl(raw: Path) -> list[dict]:
                 hdr.append(0)
 
             energy, bgm_id, boss_hp, boss_bgm = 150, 3, 0, 4
+            drop_info: dict[str, int] = {}
             if st_idx + 2 < len(msd_rows):
                 nrow = [cell_int(c) or 0 for c in msd_rows[st_idx + 2]]
                 if len(nrow) >= 5:
                     energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+                drop_info = extract_msd_drop(nrow, drop_chara_map, valid_item_ids)
 
             waves: list[dict] = []
             for row in rows[2:]:
@@ -2119,25 +2249,25 @@ def build_stages_zl(raw: Path) -> list[dict]:
                     }
                 )
             st_name = names_row[st_idx] if st_idx < len(names_row) else f"零傳奇 第 {st_idx + 1} 關"
-            stages.append(
-                {
-                    "id": st_idx,
-                    "code": f"zl-{sub_idx:02d}-{st_idx:02d}",
-                    "name": st_name,
-                    "energy": energy,
-                    "width": hdr[0] or 5200,
-                    "baseHp": hdr[1] or 400000,
-                    "minSpawnInterval": hdr[2],
-                    "maxSpawnInterval": hdr[3],
-                    "bgId": hdr[4],
-                    "maxEnemies": hdr[5] or 10,
-                    "castleId": meta[0] if meta else hdr[6],
-                    "bgmId": bgm_id,
-                    "bossBgmHpPercent": boss_hp,
-                    "bossBgmId": boss_bgm,
-                    "waves": waves,
-                }
-            )
+            st_obj: dict[str, Any] = {
+                "id": st_idx,
+                "code": f"zl-{sub_idx:02d}-{st_idx:02d}",
+                "name": st_name,
+                "energy": energy,
+                "width": hdr[0] or 5200,
+                "baseHp": hdr[1] or 400000,
+                "minSpawnInterval": hdr[2],
+                "maxSpawnInterval": hdr[3],
+                "bgId": hdr[4],
+                "maxEnemies": hdr[5] or 10,
+                "castleId": meta[0] if meta else hdr[6],
+                "bgmId": bgm_id,
+                "bossBgmHpPercent": boss_hp,
+                "bossBgmId": boss_bgm,
+                "waves": waves,
+            }
+            st_obj.update(drop_info)
+            stages.append(st_obj)
         if stages:
             subchapters.append(
                 {
@@ -2550,6 +2680,292 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
         *itf_chapters,
         *cotc_chapters,
     ]
+
+
+def build_all_stage_packs(
+    raw: Path,
+    out: Path,
+    items_data: list[dict],
+    other_counts: dict[str, int],
+) -> dict[str, Any]:
+    """Export ALL remaining official TW 15.7.0 stages into chunked lazy-loaded JSON packs + catalog index."""
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+    packs_dir = out / "stages_packs"
+    packs_dir.mkdir(parents=True, exist_ok=True)
+
+    valid_item_ids = {int(it["id"]) for it in items_data}
+    drop_chara_map = load_drop_chara_map(raw)
+    stage_opts = load_stage_options(raw)
+
+    map_names: dict[int, str] = {}
+    mn_path = res_dir / "Map_Name.csv"
+    if mn_path.exists():
+        for line in mn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            parts = line.split("|")
+            if len(parts) >= 2:
+                mid = cell_int(parts[0])
+                if mid is not None and parts[1].strip():
+                    map_names[mid] = parts[1].strip()
+
+    def load_stage_names(filename: str) -> list[list[str]]:
+        p = res_dir / filename
+        if not p.exists():
+            return []
+        rows_out: list[list[str]] = []
+        for line in p.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            rows_out.append([x.strip() for x in line.split("|") if x.strip() != "＠"])
+        return rows_out
+
+    def load_city_names(filename: str) -> list[str]:
+        p = res_dir / filename
+        if not p.exists():
+            return []
+        return [l.split("|")[0].strip() for l in p.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
+
+    pack_buckets: dict[str, dict[str, Any]] = {}
+    catalog_maps: list[dict[str, Any]] = []
+    cat_stats: dict[str, dict[str, Any]] = {
+        "events": {"id": "events", "label": "活動 & 降臨 & 狂亂", "countMaps": 0, "countStages": 0},
+        "gauntlets": {"id": "gauntlets", "label": "強襲 & 超生命體", "countMaps": 0, "countStages": 0},
+        "behemoth": {"id": "behemoth", "label": "超獸討伐全60關", "countMaps": 0, "countStages": 0},
+        "outbreaks": {"id": "outbreaks", "label": "不死生物襲來 (432關)", "countMaps": 0, "countStages": 0},
+        "collab": {"id": "collab", "label": "聯動活動 & 聯動強襲", "countMaps": 0, "countStages": 0},
+        "special": {"id": "special", "label": "特別 / EX / 迷宮 / 競技場 / 道檢", "countMaps": 0, "countStages": 0},
+    }
+    drop_unit_stage_count = 0
+
+    def register_map(
+        pack_file: str,
+        category: str,
+        map_id: int,
+        map_code: str,
+        map_name: str,
+        stages: list[dict[str, Any]],
+    ) -> None:
+        nonlocal drop_unit_stage_count
+        if not stages:
+            return
+        pack_buckets.setdefault(pack_file, {})[map_code] = {
+            "mapId": map_id,
+            "mapCode": map_code,
+            "mapName": map_name,
+            "category": category,
+            "stages": stages,
+        }
+        drop_cnt = sum(1 for s in stages if s.get("dropUnitAssetId") is not None)
+        drop_unit_stage_count += drop_cnt
+        cat_stats[category]["countMaps"] += 1
+        cat_stats[category]["countStages"] += len(stages)
+        catalog_maps.append(
+            {
+                "pack": pack_file,
+                "category": category,
+                "mapId": map_id,
+                "mapCode": map_code,
+                "mapName": map_name,
+                "stageCount": len(stages),
+                "dropUnitCount": drop_cnt,
+                "stages": [
+                    {
+                        "id": s["id"],
+                        "code": s["code"],
+                        "name": s["name"],
+                        "energy": s["energy"],
+                        "baseHp": s["baseHp"],
+                        **({"dropUnitAssetId": s["dropUnitAssetId"]} if s.get("dropUnitAssetId") is not None else {}),
+                        **({"dropChance": s["dropChance"]} if s.get("dropChance") is not None else {}),
+                        **({"dropItemId": s["dropItemId"]} if s.get("dropItemId") is not None else {}),
+                        **({"hasRestriction": True} if s.get("restriction") else {}),
+                        **({"outbreakChapter": s["outbreakChapter"]} if s.get("outbreakChapter") is not None else {}),
+                        **({"cityStageId": s["cityStageId"]} if s.get("cityStageId") is not None else {}),
+                    }
+                    for s in stages
+                ],
+            }
+        )
+
+    # 1) Zombie Outbreaks (stageZ00..02, Z04..06, Z07..09) + CotC3 Filibuster Invasion (normal & zombie)
+    city_names_by_saga = [
+        load_city_names("StageName0_tw.csv"),
+        load_city_names("StageName1_tw.csv"),
+        load_city_names("StageName2_tw.csv"),
+    ]
+    outbreak_specs = [
+        (0, "Z00", 20000, "stageNormal0_0_Z.csv", 0, "世界篇 第1章（不死生物襲來）"),
+        (1, "Z01", 20001, "stageNormal0_1_Z.csv", 0, "世界篇 第2章（不死生物襲來）"),
+        (2, "Z02", 20002, "stageNormal0_2_Z.csv", 0, "世界篇 第3章（不死生物襲來）"),
+        (3, "Z04", 21000, "stageNormal1_0_Z.csv", 1, "未來篇 第1章（不死生物襲來）"),
+        (4, "Z05", 21001, "stageNormal1_1_Z.csv", 1, "未來篇 第2章（不死生物襲來）"),
+        (5, "Z06", 21002, "stageNormal1_2_Z.csv", 1, "未來篇 第3章（不死生物襲來）"),
+        (6, "Z07", 22000, "stageNormal2_0_Z.csv", 2, "宇宙篇 第1章（不死生物襲來）"),
+        (7, "Z08", 22001, "stageNormal2_1_Z.csv", 2, "宇宙篇 第2章（不死生物襲來）"),
+        (8, "Z09", 22002, "stageNormal2_2_Z.csv", 2, "宇宙篇 第3章（不死生物襲來）"),
+    ]
+    for ch_idx, z_pref, map_id, norm_file, saga_idx, fallback_mname in outbreak_specs:
+        norm_rows = read_csv_rows(data_dir / norm_file) if (data_dir / norm_file).exists() else []
+        cnames = city_names_by_saga[saga_idx]
+        z_stages: list[dict[str, Any]] = []
+        for s_idx in range(48):
+            csv_path = data_dir / f"stage{z_pref}_{s_idx:02d}.csv"
+            if not csv_path.exists():
+                continue
+            parsed = parse_two_header_stage_csv(csv_path, default_width=3600, default_base_hp=15000)
+            if not parsed:
+                continue
+            tw_idx = (45 - s_idx) if s_idx <= 45 else s_idx
+            cname = cnames[tw_idx] if 0 <= tw_idx < len(cnames) and cnames[tw_idx] else f"第{s_idx + 1}關"
+            energy, bgm_id, boss_hp, boss_bgm = 50, 3, 0, 4
+            if s_idx + 2 < len(norm_rows):
+                nrow = [cell_int(c) or 0 for c in norm_rows[s_idx + 2]]
+                if len(nrow) >= 5:
+                    energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+            z_stages.append(
+                {
+                    "id": s_idx,
+                    "code": f"z{ch_idx}-{s_idx:02d}",
+                    "name": f"{cname}（不死生物）",
+                    "mapName": map_names.get(map_id, fallback_mname),
+                    "category": "outbreaks",
+                    "outbreakChapter": ch_idx,
+                    "cityStageId": s_idx,
+                    "energy": energy or 30,
+                    "bgmId": bgm_id,
+                    "bossBgmHpPercent": boss_hp,
+                    "bossBgmId": boss_bgm,
+                    **parsed,
+                }
+            )
+        register_map("outbreaks.json", "outbreaks", map_id, f"outbreak-ch{ch_idx}", map_names.get(map_id, fallback_mname), z_stages)
+
+    # CotC3 Filibuster Invasion (Normal & Zombie)
+    inv_specs = [
+        ("stageSpace09_Invasion_00.csv", "stageNormal2_2_Invasion.csv", 23000, "cotc3-invasion", "宇宙篇第3章（議事阻撓貓）", "議事阻撓貓襲來！", 464),
+        ("stageSpace09_Invasion_Z_00.csv", "stageNormal2_2_Invasion_Z.csv", 38000, "cotc3-invasion-z", "宇宙篇第3章（不死生物議事阻撓貓）", "不死生物議事阻撓貓！", None),
+    ]
+    for csv_fn, norm_fn, map_id, mcode, mname, sname, drop_uid in inv_specs:
+        csv_path = data_dir / csv_fn
+        if not csv_path.exists():
+            continue
+        parsed = parse_two_header_stage_csv(csv_path, default_width=5000, default_base_hp=400000)
+        if not parsed:
+            continue
+        norm_rows = read_csv_rows(data_dir / norm_fn) if (data_dir / norm_fn).exists() else []
+        energy, bgm_id, boss_hp, boss_bgm = 200, 66, 99, 67
+        if len(norm_rows) > 2:
+            nrow = [cell_int(c) or 0 for c in norm_rows[2]]
+            if len(nrow) >= 5:
+                energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+        st_obj: dict[str, Any] = {
+            "id": 0,
+            "code": f"{mcode}-00",
+            "name": sname,
+            "mapName": map_names.get(map_id, mname),
+            "category": "outbreaks",
+            "energy": energy or 200,
+            "bgmId": bgm_id,
+            "bossBgmHpPercent": boss_hp,
+            "bossBgmId": boss_bgm,
+            **parsed,
+        }
+        if drop_uid is not None:
+            st_obj["dropUnitAssetId"] = drop_uid
+            st_obj["dropChance"] = 100
+        register_map("outbreaks.json", "outbreaks", map_id, mcode, map_names.get(map_id, mname), [st_obj])
+
+    # 2) Generic family exporter covering ALL remaining official TW 15.7.0 stage prefixes
+    # (pack_file, category, code_prefix, stage_csv_prefix, msd_prefix, map_id_base, stage_name_csv, fallback_group_label)
+    family_specs = [
+        ("events_s.json", "events", "rs", "stageRS", "MapStageDataS_", 1000, "StageName_RS_tw.csv", "活動關卡"),
+        ("gauntlets_a.json", "gauntlets", "ra", "stageRA", "MapStageDataA_", 24000, "StageName_RA_tw.csv", "強襲關卡"),
+        ("behemoth_q.json", "behemoth", "rq", "stageRQ", "MapStageDataQ_", 31000, "StageName_RQ_tw.csv", "超獸討伐"),
+        ("collab_c.json", "collab", "rc", "stageRC", "MapStageDataC_", 2000, "StageName_RC_tw.csv", "聯動活動"),
+        ("collab_ca.json", "collab", "rca", "stageRCA", "MapStageDataCA_", 27000, "StageName_RCA_tw.csv", "聯動強襲"),
+        ("special_misc.json", "special", "ex", "stageEX", "MapStageDataRE_", 4000, "StageName_RE_tw.csv", "EX 續關"),
+        ("special_misc.json", "special", "rsr", "stageRSR", "MapStageDataSR_", 36000, "StageName_RSR_tw.csv", "異次元競技場"),
+        ("special_misc.json", "special", "lab", "stageL", "MapStageDataL_", 33000, "StageName_L_tw.csv", "地底迷宮"),
+        ("special_misc.json", "special", "rh", "stageRH", "MapStageDataH_", 25000, "StageName_RH_tw.csv", "謎團 / 獵人地圖"),
+        ("special_misc.json", "special", "rb", "stageRB", "MapStageDataB_", 14000, "StageName_RB_tw.csv", "特別 / 舊活動"),
+        ("special_misc.json", "special", "rr", "stageRR", "MapStageDataR_", 11000, "StageName_RR_tw.csv", "排行賽會場"),
+        ("special_misc.json", "special", "rg", "stageG", "MapStageDataG_", 37000, "StageName_G_tw.csv", "貓咪道檢定"),
+        ("special_misc.json", "special", "rpr", "stageRPR", "MapStageDataPR_", 39000, "StageName_RPR_tw.csv", "特別祭典"),
+        ("special_misc.json", "special", "rm", "stageRM", "MapStageDataM_", 12000, "StageName_RM_tw.csv", "挑戰賽"),
+    ]
+
+    for pack_file, category, code_pref, csv_pref, msd_pref, map_base, sname_file, fallback_label in family_specs:
+        snames_rows = load_stage_names(sname_file)
+        # Group all stage files by numeric map_idx
+        files_by_map: dict[int, list[tuple[int, Path]]] = {}
+        pref_len = len(csv_pref)
+        for p in data_dir.glob(f"{csv_pref}*.csv"):
+            tail = p.stem[pref_len:]
+            if "_" not in tail:
+                continue
+            m_str, s_str = tail.split("_", 1)
+            if not (m_str.isdigit() and s_str.isdigit()):
+                continue
+            files_by_map.setdefault(int(m_str), []).append((int(s_str), p))
+
+        for map_idx in sorted(files_by_map):
+            map_id = map_base + map_idx
+            map_name = map_names.get(map_id) or f"{fallback_label} #{map_idx:03d}"
+            msd_path = data_dir / f"{msd_pref}{map_idx:03d}.csv"
+            msd_rows = read_csv_rows(msd_path) if msd_path.exists() else []
+            names_row = snames_rows[map_idx] if map_idx < len(snames_rows) else []
+            map_stages: list[dict[str, Any]] = []
+
+            for st_idx, csv_path in sorted(files_by_map[map_idx], key=lambda x: x[0]):
+                parsed = parse_two_header_stage_csv(csv_path, default_width=4400, default_base_hp=100000)
+                if not parsed:
+                    continue
+                energy, bgm_id, boss_hp, boss_bgm = 100, 3, 99, 4
+                drop_info: dict[str, int] = {}
+                if st_idx + 2 < len(msd_rows):
+                    nrow = [cell_int(c) or 0 for c in msd_rows[st_idx + 2]]
+                    if len(nrow) >= 5:
+                        energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+                    drop_info = extract_msd_drop(nrow, drop_chara_map, valid_item_ids)
+                raw_sname = names_row[st_idx] if st_idx < len(names_row) else ""
+                st_name = raw_sname if raw_sname else f"{map_name} 第{st_idx + 1}關"
+                restriction = stage_opts.get((map_id, 0, st_idx)) or stage_opts.get((map_id, 0, -1))
+                st_obj = {
+                    "id": st_idx,
+                    "code": f"{code_pref}-{map_idx:03d}-{st_idx:02d}",
+                    "name": st_name,
+                    "mapName": map_name,
+                    "category": category,
+                    "energy": max(0, energy),
+                    "bgmId": bgm_id,
+                    "bossBgmHpPercent": boss_hp,
+                    "bossBgmId": boss_bgm,
+                    **parsed,
+                }
+                st_obj.update(drop_info)
+                if restriction:
+                    st_obj["restriction"] = restriction
+                map_stages.append(st_obj)
+
+            register_map(pack_file, category, map_id, f"{code_pref}-{map_idx:03d}", map_name, map_stages)
+
+    # Write chunked pack JSON files
+    for pack_file, payload in pack_buckets.items():
+        p_path = packs_dir / pack_file
+        p_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(f"stages_packs/{pack_file}: {p_path.stat().st_size / 1024:.1f} KB ({len(payload)} maps)")
+
+    pack_stages = sum(m["stageCount"] for m in catalog_maps)
+    total_all = pack_stages + sum(other_counts.values())
+    return {
+        "summary": {
+            "totalAllStages": total_all,
+            "packStages": pack_stages,
+            "packMaps": len(catalog_maps),
+            "dropUnitStages": drop_unit_stage_count,
+            **other_counts,
+        },
+        "categories": list(cat_stats.values()),
+        "maps": catalog_maps,
+    }
 
 
 def export_core_audio(raw: Path, assets: Path) -> list[str]:
@@ -2986,6 +3402,16 @@ def main() -> None:
     zl_chapters = build_stages_zl(raw)
     tower_stages = build_stages_tower(raw)
     dojo_stages = build_stages_dojo(raw)
+    other_stage_counts = {
+        "mainlineStages": sum(len(ch["stages"]) for ch in eoc_chapters),
+        "solStages": sum(len(ch["stages"]) for ch in sol_chapters),
+        "ulStages": sum(len(ch["stages"]) for ch in ul_chapters),
+        "zlStages": sum(len(ch["stages"]) for ch in zl_chapters),
+        "akuStages": len(aku_stages),
+        "towerStages": sum(len(t["floors"]) for t in tower_stages.get("towers", [])),
+        "dojoStages": len(dojo_stages),
+    }
+    stages_catalog = build_all_stage_packs(raw, out, items_data, other_stage_counts)
     ui_dir = assets / "ui"
     ui_dir.mkdir(parents=True, exist_ok=True)
     for src_img in (
@@ -3016,6 +3442,7 @@ def main() -> None:
             "dataFiles": data_files,
             "atlases": len(atlases),
             "stagesEoc1": len(stages_eoc1),
+            "totalAllStages": stages_catalog["summary"]["totalAllStages"],
             "animBundles": len(anim_catalog),
             "audioTracks": len(core_audio),
         },
@@ -3051,6 +3478,7 @@ def main() -> None:
     dump("stages_zl.json", zl_chapters)
     dump("stages_tower.json", tower_stages)
     dump("stages_dojo.json", dojo_stages)
+    dump("stages_catalog.json", stages_catalog)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

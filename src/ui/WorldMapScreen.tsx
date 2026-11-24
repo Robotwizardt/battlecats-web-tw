@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EoCChapterData } from '../engine/battle';
-import { BATTLE_ITEM_LIST, getMaxEnergy, isStageUnlocked, type SaveData } from '../game/saveStore';
+import { BATTLE_ITEM_LIST, getChapterOutbreakClearedCount, getMaxEnergy, isStageUnlocked, type SaveData } from '../game/saveStore';
 import { describeRestriction, validateLineupForRestriction } from '../game/restrictions';
-import type { BattleItemsLoadout, Unit } from '../game/types';
+import type { ArchiveStageDef, BattleItemsLoadout, StagePackMap, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -14,6 +14,7 @@ interface Props {
   selectedStageIdx: number;
   onSelectStage: (stageIdx: number) => void;
   onStartBattle: (energyCost: number) => void;
+  onStartOutbreak: (stage: ArchiveStageDef) => void;
   onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
   onUseLeadership: () => void;
   battleError?: string | null;
@@ -39,6 +40,7 @@ export function WorldMapScreen({
   selectedStageIdx,
   onSelectStage,
   onStartBattle,
+  onStartOutbreak,
   onToggleBattleItem,
   onUseLeadership,
   battleError,
@@ -48,7 +50,23 @@ export function WorldMapScreen({
 }: Props) {
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
   const unitsReq = useJson<Unit[]>('/data/units.json');
+  const [outbreakMode, setOutbreakMode] = useState(false);
+  const [outbreakPack, setOutbreakPack] = useState<Record<string, StagePackMap> | null>(null);
   const [walkFrame, setWalkFrame] = useState(0);
+
+  useEffect(() => {
+    if (!outbreakMode || outbreakPack) return;
+    let alive = true;
+    void fetch('/data/stages_packs/outbreaks.json')
+      .then((r) => r.json() as Promise<Record<string, StagePackMap>>)
+      .then((d) => {
+        if (alive) setOutbreakPack(d);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [outbreakMode, outbreakPack]);
   const [cam, setCam] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ active: boolean; sx: number; sy: number; cx: number; cy: number }>({
     active: false,
@@ -88,6 +106,11 @@ export function WorldMapScreen({
 
   const stepStage = (delta: number) => {
     if (!chapter) return;
+    if (outbreakMode) {
+      const next = Math.max(0, Math.min(chapter.stages.length - 1, selectedStageIdx + delta));
+      onSelectStage(next);
+      return;
+    }
     let next = selectedStageIdx + delta;
     while (next >= 0 && next < chapter.stages.length) {
       if (isStageUnlocked(save, chapter.chapter, next)) {
@@ -105,14 +128,19 @@ export function WorldMapScreen({
   const clears = save.clearedStages[selectedStage.code] ?? 0;
   const treasure = save.treasures[selectedStage.code] ?? 0;
   const selUnlocked = isStageUnlocked(save, chapter.chapter, selectedStage.id);
+  const outbreakClearedCount = getChapterOutbreakClearedCount(save, chapterIdx);
+  const chapterOutbreakStages = outbreakPack?.[`outbreak-ch${chapterIdx}`]?.stages ?? [];
+  const selectedOutbreakStage = chapterOutbreakStages.find((s) => s.cityStageId === selectedStage.id) ?? null;
+  const selectedOutbreakClears = selectedOutbreakStage ? (save.clearedStages[selectedOutbreakStage.code] ?? 0) : 0;
   const unitByAsset = new Map((unitsReq.data ?? []).map((u) => [u.assetId, u]));
-  const restTags = describeRestriction(selectedStage.restriction);
-  const restCheck = save.sandboxMode
-    ? { ok: true, errors: [] }
-    : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, chapter.costMult, selectedStage.restriction);
+  const restTags = outbreakMode ? [] : describeRestriction(selectedStage.restriction);
+  const restCheck =
+    save.sandboxMode || outbreakMode
+      ? { ok: true, errors: [] }
+      : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, chapter.costMult, selectedStage.restriction);
 
   return (
-    <div className="bc-map-root">
+    <div className={`bc-map-root ${outbreakMode ? 'outbreak-mode' : ''}`}>
       {/* Interactive Official img018_tw World Map Viewport */}
       <div
         className="bc-map-viewport"
@@ -182,8 +210,11 @@ export function WorldMapScreen({
           {/* 48 Real City Pins placed at exact mapCordData0_tw.csv coordinates */}
           {stages.map((st) => {
             if (!st.mapPos) return null;
-            const unlocked = isStageUnlocked(save, chapter.chapter, st.id);
-            const cleared = (save.clearedStages[st.code] ?? 0) > 0;
+            const unlocked = outbreakMode ? true : isStageUnlocked(save, chapter.chapter, st.id);
+            const zCode = `z${chapterIdx}-${String(st.id).padStart(2, '0')}`;
+            const cleared = outbreakMode
+              ? (save.clearedStages[zCode] ?? 0) > 0
+              : (save.clearedStages[st.code] ?? 0) > 0;
             const tr = save.treasures[st.code] ?? 0;
             const isSel = st.id === selectedStage.id;
             const trCut = TREASURE_CUTS[tr];
@@ -237,8 +268,17 @@ export function WorldMapScreen({
         </button>
 
         <div className="bc-base-banner-title">
-          {chapter.name} · 已解鎖 {unlockedCount}/48
+          {chapter.name} · {outbreakMode ? `🧟 不死生物襲來 ${outbreakClearedCount}/48 (${outbreakClearedCount >= 48 ? '+50' : `+${outbreakClearedCount}`} 統率上限)` : `已解鎖 ${unlockedCount}/48`}
         </div>
+
+        <button
+          type="button"
+          className={`bc-outbreak-toggle ${outbreakMode ? 'active' : ''}`}
+          onClick={() => setOutbreakMode((v) => !v)}
+          title="切換不死生物襲來關卡（整章全破 +50 統率力上限，每關首通 +10 貓罐頭）"
+        >
+          🧟 襲來 {outbreakClearedCount}/48
+        </button>
 
         <div className="bc-energy-pill">
           <span>⚡ {save.energy}/{getMaxEnergy(save)}</span>
@@ -307,28 +347,41 @@ export function WorldMapScreen({
 
         <div className="bc-map-stage-card">
           <div className="bc-map-stage-head">
-            <span className="bc-map-stage-num">STAGE {String(selectedStage.id + 1).padStart(2, '0')}</span>
-            <h2>{selectedStage.name}</h2>
-            {TREASURE_CUTS[treasure] ? <SpriteCut cut={TREASURE_CUTS[treasure]!} scale={0.72} /> : null}
+            <span className="bc-map-stage-num">
+              {outbreakMode ? `ZOMBIE ${String(selectedStage.id + 1).padStart(2, '0')}` : `STAGE ${String(selectedStage.id + 1).padStart(2, '0')}`}
+            </span>
+            <h2>{outbreakMode ? `${selectedStage.name}（不死生物襲來）` : selectedStage.name}</h2>
+            {!outbreakMode && TREASURE_CUTS[treasure] ? <SpriteCut cut={TREASURE_CUTS[treasure]!} scale={0.72} /> : null}
           </div>
           <div className="bc-map-stage-meta">
-            <span>統率力 {selectedStage.energy}</span>
-            <span>敵城 HP {selectedStage.baseHp.toLocaleString()}</span>
-            <span>通關 {clears} 次</span>
-            <span>倍率 ×{chapter.enemyMult}</span>
-            {restTags.length > 0 ? (
-              <span className={restCheck.ok ? 'rest-tag ok' : 'rest-tag fail'}>
-                ⚠ {restTags.join(' / ')}
-              </span>
-            ) : null}
+            {outbreakMode ? (
+              <>
+                <span>統率力 {selectedOutbreakStage?.energy ?? '...'}</span>
+                <span>敵城 HP {(selectedOutbreakStage?.baseHp ?? 0).toLocaleString()}</span>
+                <span>襲來通關 {selectedOutbreakClears} 次</span>
+                <span>🎁 首通 +10 貓罐頭 & 統率力上限 +1（48/48 +50）</span>
+              </>
+            ) : (
+              <>
+                <span>統率力 {selectedStage.energy}</span>
+                <span>敵城 HP {selectedStage.baseHp.toLocaleString()}</span>
+                <span>通關 {clears} 次</span>
+                <span>倍率 ×{chapter.enemyMult}</span>
+                {restTags.length > 0 ? (
+                  <span className={restCheck.ok ? 'rest-tag ok' : 'rest-tag fail'}>
+                    ⚠ {restTags.join(' / ')}
+                  </span>
+                ) : null}
+              </>
+            )}
           </div>
         </div>
 
         <button
           type="button"
           className="bc-map-arrow flip"
-          disabled={selectedStageIdx >= stages.length - 1 || !isStageUnlocked(save, chapter.chapter, selectedStageIdx + 1)}
-          onClick={() => stepStage(1)}
+          disabled={selectedStageIdx >= stages.length - 1 || (!outbreakMode && !isStageUnlocked(save, chapter.chapter, selectedStageIdx + 1))}
+          onClick={() => (outbreakMode ? onSelectStage(Math.min(stages.length - 1, selectedStageIdx + 1)) : stepStage(1))}
           title="下一關"
         >
           <SpriteCut cut={IMG006_EXT.arrowLeft} scale={0.78} />
@@ -337,9 +390,15 @@ export function WorldMapScreen({
         <button
           type="button"
           className="bc-attack-btn"
-          disabled={!selUnlocked || !restCheck.ok}
+          disabled={outbreakMode ? !selectedOutbreakStage : !selUnlocked || !restCheck.ok}
           title={!restCheck.ok ? `編隊不符出擊限制：${restCheck.errors[0] ?? ''}` : '出擊'}
-          onClick={() => onStartBattle(selectedStage.energy || 0)}
+          onClick={() => {
+            if (outbreakMode) {
+              if (selectedOutbreakStage) onStartOutbreak(selectedOutbreakStage);
+            } else {
+              onStartBattle(selectedStage.energy || 0);
+            }
+          }}
         >
           <SpriteCut cut={IMG031.attackBtnFrame} scale={1.12} />
           <span className="bc-attack-btn-text">

@@ -14,6 +14,7 @@ import {
 import { aggregateBonuses, matchActiveCombos } from '../game/combos';
 import {
   applyAkuVictoryToSave,
+  applyArchiveVictoryToSave,
   applyCatfruitVictoryToSave,
   applyDojoResultToSave,
   getAkuAltarCap,
@@ -30,7 +31,7 @@ import {
   type StageRewardResult,
 } from '../game/saveStore';
 import { applyTalentsToUnit } from '../game/talents';
-import type { BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, DojoStageDef, Enemy, EventStageDef, GameItemDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit } from '../game/types';
+import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, DojoStageDef, Enemy, EventStageDef, GameItemDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -53,6 +54,7 @@ interface Props {
   akuStage?: StageDef | null;
   towerFloor?: TowerFloorDef | null;
   dojoStage?: DojoStageDef | null;
+  archiveStage?: ArchiveStageDef | null;
   battleItems?: BattleItemsLoadout;
   onChangeStage: (chapterIdx: number, stageIdx: number) => void;
   onExitToMap: () => void;
@@ -68,7 +70,7 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, dojoStage = null, battleItems, onChangeStage, onExitToMap, onNavigate }: Props) {
+export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, dojoStage = null, archiveStage = null, battleItems, onChangeStage, onExitToMap, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
@@ -193,7 +195,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   }, [activeCombos, save]);
 
   const currentChapter = chaptersReq.data?.[chapterIdx] ?? null;
-  const currentStage = dojoStage ?? towerFloor ?? akuStage ?? eventStage ?? solRun?.stage ?? catfruitStage ?? currentChapter?.stages[stageIdx] ?? null;
+  const currentStage = archiveStage ?? dojoStage ?? towerFloor ?? akuStage ?? eventStage ?? solRun?.stage ?? catfruitStage ?? currentChapter?.stages[stageIdx] ?? null;
 
   const syncHud = useCallback(
     (eng: BattleEngine) => {
@@ -215,8 +217,10 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         rewardClaimedRef.current = true;
         let capturedReward: StageRewardResult | null = null;
         updateSave((prev) => {
-          const res = dojoStage
-            ? applyDojoResultToSave(prev, dojoStage, snap.dojoScore, aggregated.xpMult, battleItems)
+          const res = archiveStage
+            ? applyArchiveVictoryToSave(prev, archiveStage, aggregated.xpMult, Math.random, battleItems)
+            : dojoStage
+              ? applyDojoResultToSave(prev, dojoStage, snap.dojoScore, aggregated.xpMult, battleItems)
             : towerFloor
               ? applyTowerVictoryToSave(prev, towerFloor, aggregated.xpMult, Math.random, battleItems)
             : akuStage
@@ -234,7 +238,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         setLastReward(capturedReward);
       }
     },
-    [dojoStage, towerFloor, akuStage, eventStage, solRun, catfruitStage, currentChapter, currentStage, aggregated.xpMult, battleItems, updateSave],
+    [archiveStage, dojoStage, towerFloor, akuStage, eventStage, solRun, catfruitStage, currentChapter, currentStage, aggregated.xpMult, battleItems, updateSave],
   );
 
   // Initialize battle engine & load all stage/unit/enemy anims (supports all 882 cats + 792 enemies!)
@@ -244,16 +248,23 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     let alive = true;
     const animDurations = new Map<string, number>();
 
+    const archiveCostMult =
+      archiveStage?.outbreakChapter === 0 ? 1.0 : archiveStage?.outbreakChapter === 2 ? 2.0 : 1.5;
+
     const engine = new BattleEngine({
       stage: currentStage,
       lineup: activeLineup,
       enemies: enemiesMap,
       animDurations,
       seed: 157000 + currentChapter.chapter * 1000 + currentStage.id * 31 + runToken,
-      chapterCostMult: dojoStage || towerFloor || akuStage || eventStage || solRun || catfruitStage ? 1.5 : currentChapter.costMult,
+      chapterCostMult: archiveStage
+        ? archiveCostMult
+        : dojoStage || towerFloor || akuStage || eventStage || solRun || catfruitStage
+          ? 1.5
+          : currentChapter.costMult,
       chapterEnemyMult: solRun
         ? (solRun.sub.crownMults[solRun.crown - 1] ?? 100) / 100
-        : dojoStage || towerFloor || akuStage || eventStage || catfruitStage
+        : archiveStage || dojoStage || towerFloor || akuStage || eventStage || catfruitStage
           ? 1.0
           : currentChapter.enemyMult,
       catBaseHp: 1000 + ((save.cannonLevels[0] ?? 1) - 1) * 400,
@@ -794,6 +805,23 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
               <div className="bc-result-treasure">
                 {TREASURE_ICONS[lastReward.treasureDropped]} 獲得 {TREASURE_NAMES[lastReward.treasureDropped]}
                 {lastReward.treasureUpgraded ? '（NEW!）' : ''}
+              </div>
+            ) : null}
+            {lastReward && typeof lastReward.unlockedCatAssetId === 'number' ? (
+              <div className="bc-result-unlock-cat">
+                {unitByAsset.get(lastReward.unlockedCatAssetId)?.icon ? (
+                  <img src={unitByAsset.get(lastReward.unlockedCatAssetId)!.icon!} alt="" />
+                ) : null}
+                <span>
+                  🎉 獲得新角色：{unitByAsset.get(lastReward.unlockedCatAssetId)?.name ?? `貓咪 #${lastReward.unlockedCatAssetId}`}！
+                </span>
+              </div>
+            ) : null}
+            {lastReward && typeof lastReward.unlockedTrueFormAssetId === 'number' ? (
+              <div className="bc-result-unlock-cat">
+                <span>
+                  🌟 解鎖三階進化：{unitByAsset.get(lastReward.unlockedTrueFormAssetId)?.name ?? `貓咪 #${lastReward.unlockedTrueFormAssetId}`}！
+                </span>
               </div>
             ) : null}
             {lastReward && typeof lastReward.dojoScore === 'number' ? (

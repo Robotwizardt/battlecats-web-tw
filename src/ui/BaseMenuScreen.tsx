@@ -18,6 +18,7 @@ interface Props {
   onOpenEvents: () => void;
   onOpenAku: () => void;
   onOpenTower: () => void;
+  onOpenAllStages: () => void;
   onOpenMissions: () => void;
   onOpenDojo: () => void;
   onOpenUserRank: () => void;
@@ -52,6 +53,7 @@ export function BaseMenuScreen({
   onOpenEvents,
   onOpenAku,
   onOpenTower,
+  onOpenAllStages,
   onOpenMissions,
   onOpenDojo,
   onOpenUserRank,
@@ -176,7 +178,10 @@ export function BaseMenuScreen({
               😈 魔界
             </button>
             <button type="button" className="bc-mini-dev tower" onClick={onOpenTower}>
-              🗼 貓咪塔
+              🗼 12塔
+            </button>
+            <button type="button" className="bc-mini-dev archive" onClick={onOpenAllStages}>
+              🌍 全關卡
             </button>
             <button type="button" className="bc-mini-dev shrine" onClick={onOpenMissions}>
               ⛩️ 任務/神社{claimableMissions > 0 ? ` (${claimableMissions})` : ''}

@@ -6,7 +6,7 @@ import {
   isTowerFloorUnlocked,
   type SaveData,
 } from '../game/saveStore';
-import type { BattleItemsLoadout, GameItemDef, TowerFloorDef, TowerStagesData } from '../game/types';
+import type { BattleItemsLoadout, GameItemDef, TowerDef, TowerFloorDef, TowerStagesData } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { IMG006 } from './ponos/cuts';
@@ -30,7 +30,7 @@ export function TowerScreen({
 }: Props) {
   const towerReq = useJson<TowerStagesData>('/data/stages_tower.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
-  const [tab, setTab] = useState<'heavenly' | 'infernal'>('heavenly');
+  const [selectedKey, setSelectedKey] = useState<string>('heavenly');
 
   const itemById = useMemo(() => {
     const m = new Map<number, GameItemDef>();
@@ -38,14 +38,45 @@ export function TowerScreen({
     return m;
   }, [itemsReq.data]);
 
+  const towers: TowerDef[] = useMemo(() => {
+    if (!towerReq.data) return [];
+    if (towerReq.data.towers && towerReq.data.towers.length > 0) return towerReq.data.towers;
+    return [
+      {
+        id: 0,
+        key: 'heavenly',
+        mapId: 7000,
+        name: '風雲貓咪塔',
+        color: '#38bdf8',
+        unlockHint: '第 30/40/50 樓通關解鎖塔神',
+        floors: towerReq.data.heavenly,
+      },
+      {
+        id: 6,
+        key: 'infernal',
+        mapId: 7006,
+        name: '異界貓咪塔',
+        color: '#f97316',
+        unlockHint: '需先制霸風雲貓咪塔 40 樓解鎖',
+        floors: towerReq.data.infernal,
+      },
+    ];
+  }, [towerReq.data]);
+
   if (!towerReq.data || !itemsReq.data) {
-    return <div className="bc-screen-center loading">載入風雲貓咪塔 & 異界貓咪塔（100 層）中…</div>;
+    return <div className="bc-screen-center loading">載入全部 12 座官方貓咪高塔（260 層）中…</div>;
   }
 
-  const floors = tab === 'infernal' ? towerReq.data.infernal : towerReq.data.heavenly;
-  const highestHeavenly = getTowerHighestFloor(save, 'heavenly');
-  const highestCur = getTowerHighestFloor(save, tab);
-  const infernalLocked = !save.sandboxMode && highestHeavenly < 40;
+  const activeTower = towers.find((t) => t.key === selectedKey) ?? towers[0];
+  const floors = activeTower?.floors ?? [];
+  const totalFloorsAll = towers.reduce((acc, t) => acc + t.floors.length, 0);
+  const totalClearedAll = towers.reduce(
+    (acc, t) => acc + t.floors.filter((fl) => (save.clearedStages[fl.code] ?? 0) > 0).length,
+    0,
+  );
+  const highestHeavenly = getTowerHighestFloor(save, 'heavenly', 50);
+  const highestCur = getTowerHighestFloor(save, activeTower.key, floors.length);
+  const infernalLocked = activeTower.key === 'infernal' && !save.sandboxMode && highestHeavenly < 40;
 
   return (
     <div className="bc-ponos-page bc-tower-page">
@@ -57,17 +88,14 @@ export function TowerScreen({
           </span>
         </button>
 
-        <div className="bc-upgrade-tabs">
-          <button type="button" className={tab === 'heavenly' ? 'active' : ''} onClick={() => setTab('heavenly')}>
-            🗼 風雲貓咪塔 (50F)
-          </button>
-          <button type="button" className={tab === 'infernal' ? 'active' : ''} onClick={() => setTab('infernal')}>
-            🔥 異界貓咪塔 (50F){infernalLocked ? ' 🔒' : ''}
-          </button>
+        <div className="bc-base-banner-title">
+          🗼 官方貓咪高塔全集（12 座塔 · {totalFloorsAll} 層）
         </div>
 
         <div className="bc-resource-pills">
-          <span className="pill-gold">最高制霸：{highestCur} / 50F</span>
+          <span className="pill-gold">
+            本塔：{highestCur}/{floors.length}F · 全塔：{totalClearedAll}/{totalFloorsAll}F
+          </span>
         </div>
       </div>
 
@@ -110,20 +138,43 @@ export function TowerScreen({
         </div>
       </div>
 
+      <div className="bc-tower-selector-strip">
+        {towers.map((t) => {
+          const clearedCnt = t.floors.filter((fl) => (save.clearedStages[fl.code] ?? 0) > 0).length;
+          const isLocked = t.key === 'infernal' && !save.sandboxMode && highestHeavenly < 40;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              className={`bc-tower-tab-pill ${activeTower.key === t.key ? 'active' : ''}`}
+              style={{ borderColor: activeTower.key === t.key ? t.color : undefined }}
+              onClick={() => setSelectedKey(t.key)}
+            >
+              <span className="dot" style={{ background: t.color }} />
+              <b>{t.name}</b>
+              <span className="cnt">
+                {clearedCnt}/{t.floors.length}F{isLocked ? ' 🔒' : ''}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       <div className="bc-ponos-content">
-        <div className="bc-section-tag">
-          {tab === 'heavenly'
-            ? '風雲貓咪塔：第 30/40/50 樓通關解鎖「貓咪仙人 / 神秘假面烏拉拉 / 達人烏嚕哩」，每 5 樓送貓眼石與首領旗！'
-            : infernalLocked
-              ? '※ 異界貓咪塔需先制霸風雲貓咪塔 40 樓解鎖（或開啟沙盒模式立即挑戰）！'
-              : '異界貓咪塔：第 30/40/50 樓解鎖三大塔神三階形態，高層大量產出暗黑貓眼石！'}
+        <div className="bc-section-tag" style={{ borderLeftColor: activeTower.color }}>
+          {infernalLocked
+            ? '※ 異界貓咪塔需先制霸風雲貓咪塔 40 樓解鎖（或開啟沙盒模式立即挑戰）！'
+            : `${activeTower.name}（共 ${floors.length} 層）：${activeTower.unlockHint}`}
         </div>
 
         <div className="bc-tower-grid">
           {floors.map((fl) => {
             const cleared = (save.clearedStages[fl.code] ?? 0) > 0;
-            const unlocked = isTowerFloorUnlocked(save, tab, fl.floor);
-            const isBoss = fl.floor === 30 || fl.floor === 40 || fl.floor === 50;
+            const unlocked = isTowerFloorUnlocked(save, activeTower.key, fl.floor);
+            const isBoss =
+              (activeTower.key === 'heavenly' || activeTower.key === 'infernal')
+                ? fl.floor === 30 || fl.floor === 40 || fl.floor === 50
+                : fl.floor === floors.length || fl.floor % 10 === 0;
             const rewardItem = typeof fl.reward.itemId === 'number' ? itemById.get(fl.reward.itemId) : null;
 
             return (
@@ -131,13 +182,15 @@ export function TowerScreen({
                 key={fl.code}
                 type="button"
                 disabled={!unlocked}
-                className={`bc-tower-card ${tab} ${cleared ? 'cleared' : ''} ${isBoss ? 'boss' : ''}`}
+                className={`bc-tower-card ${activeTower.key === 'infernal' ? 'infernal' : 'heavenly'} ${cleared ? 'cleared' : ''} ${isBoss ? 'boss' : ''}`}
                 onClick={() => onSelectFloor(fl)}
               >
                 <div className="bc-tower-head">
-                  <span className="bc-tower-floor">{fl.floor}F</span>
+                  <span className="bc-tower-floor" style={{ background: activeTower.color, color: '#111' }}>
+                    {fl.floor}F
+                  </span>
                   <b>{fl.name}</b>
-                  {isBoss ? <span className="lv-tag">塔神</span> : null}
+                  {isBoss ? <span className="lv-tag">BOSS</span> : null}
                   {!unlocked ? <span>🔒</span> : cleared ? <span className="ok">✔</span> : null}
                 </div>
                 <div className="bc-tower-reward">

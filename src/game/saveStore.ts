@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
-import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, DojoStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit, UserRankRewardDef } from './types';
+import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatfruitStageDef, DojoStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
 
@@ -862,9 +862,33 @@ export function useSaveStore() {
 
 export const ENERGY_RECOVER_MS = 60_000; // 1 Energy per minute (authentic PONOS rate)
 
+export function getChapterOutbreakClearedCount(save: SaveData, chapterIdx: number): number {
+  let c = 0;
+  for (let i = 0; i < 48; i++) {
+    const code = `z${chapterIdx}-${String(i).padStart(2, '0')}`;
+    if ((save.clearedStages[code] ?? 0) > 0) c++;
+  }
+  return c;
+}
+
+export function getTotalOutbreakEnergyBonus(save: SaveData): number {
+  let bonus = 0;
+  for (let ch = 0; ch < 9; ch++) {
+    const c = getChapterOutbreakClearedCount(save, ch);
+    bonus += c >= 48 ? 50 : c;
+  }
+  return bonus;
+}
+
 export function getMaxEnergy(save: SaveData): number {
   const treasureCount = Object.values(save.treasures).filter((g) => g > 0).length;
-  return 200 + (save.tech.efficiency - 1) * 15 + treasureCount * 3 + save.claimedRankRewards.length * 5;
+  return (
+    200 +
+    (save.tech.efficiency - 1) * 15 +
+    treasureCount * 3 +
+    save.claimedRankRewards.length * 5 +
+    getTotalOutbreakEnergyBonus(save)
+  );
 }
 
 export function syncEnergyInSave(save: SaveData, nowMs: number = Date.now()): SaveData {
@@ -1126,6 +1150,30 @@ export function applySolVictoryToSave(
   droppedItemIds.push(matId);
   nextItems[matId] = (nextItems[matId] ?? 0) + 1;
 
+  // Authentic drop_chara.csv Legend Cat drop (Ururun 130, Lil Nyandam 172, Mina 268, Musashi 323, Mecha-Bun 426, etc.)
+  let unlockedAssetIds = save.unlockedAssetIds;
+  let catLevels = save.catLevels;
+  let catPlusLevels = save.catPlusLevels;
+  let catForms = save.catForms;
+  let storage = save.storage;
+  let unlockedCatAssetId: number | undefined;
+  if (typeof stage.dropUnitAssetId === 'number') {
+    const chance = (stage.dropChance ?? 100) / 100;
+    const hit = loadout?.treasureRadar || chance >= 1 || rollFn() < chance;
+    if (hit) {
+      const aid = stage.dropUnitAssetId;
+      if (!unlockedAssetIds.includes(aid)) {
+        unlockedAssetIds = [...unlockedAssetIds, aid];
+        catLevels = { ...catLevels, [aid]: 1 };
+        catPlusLevels = { ...catPlusLevels, [aid]: 0 };
+        catForms = { ...catForms, [aid]: 0 };
+        unlockedCatAssetId = aid;
+      } else {
+        storage = [...storage, aid];
+      }
+    }
+  }
+
   return {
     reward: {
       xpEarned,
@@ -1135,6 +1183,7 @@ export function applySolVictoryToSave(
       treasureDropped: 0,
       treasureUpgraded: false,
       droppedItemIds,
+      unlockedCatAssetId,
     },
     next: {
       ...save,
@@ -1142,6 +1191,11 @@ export function applySolVictoryToSave(
       catfood: save.catfood + catfoodEarned,
       leadership: save.leadership + leadershipBonus,
       items: nextItems,
+      unlockedAssetIds,
+      catLevels,
+      catPlusLevels,
+      catForms,
+      storage,
       clearedStages: { ...save.clearedStages, [clearKey]: prevClears + 1 },
     },
   };
@@ -1465,20 +1519,20 @@ export function applyAkuVictoryToSave(
   };
 }
 
-// ==================== R12: Heavenly & Infernal Tower (100 Floors) ====================
+// ==================== R12/R15: All 12 Official Towers (260 Floors) ====================
 
-export function getTowerHighestFloor(save: SaveData, tower: 'heavenly' | 'infernal'): number {
+export function getTowerHighestFloor(save: SaveData, tower: string, maxFloors: number = 50): number {
   let highest = 0;
-  for (let f = 1; f <= 50; f++) {
+  for (let f = 1; f <= maxFloors; f++) {
     const code = `tower-${tower}-${String(f).padStart(2, '0')}`;
     if ((save.clearedStages[code] ?? 0) > 0) highest = f;
   }
   return highest;
 }
 
-export function isTowerFloorUnlocked(save: SaveData, tower: 'heavenly' | 'infernal', floorNum: number): boolean {
+export function isTowerFloorUnlocked(save: SaveData, tower: string, floorNum: number): boolean {
   if (save.sandboxMode) return true;
-  if (tower === 'infernal' && getTowerHighestFloor(save, 'heavenly') < 40) return false;
+  if (tower === 'infernal' && getTowerHighestFloor(save, 'heavenly', 50) < 40) return false;
   if (floorNum <= 1) return true;
   const prevCode = `tower-${tower}-${String(floorNum - 1).padStart(2, '0')}`;
   return (save.clearedStages[prevCode] ?? 0) > 0;
@@ -1839,6 +1893,90 @@ export function applyDojoResultToSave(
         ? { ...save.dojoBestScores, [dojo.code]: cleanScore }
         : save.dojoBestScores,
       clearedStages: { ...save.clearedStages, [dojo.code]: (save.clearedStages[dojo.code] ?? 0) + 1 },
+    },
+  };
+}
+
+// ==================== R15: Full 6,400+ Stage Archive & Zombie Outbreaks ====================
+
+export function applyArchiveVictoryToSave(
+  save: SaveData,
+  stage: ArchiveStageDef,
+  xpMult: number,
+  rollFn: () => number = Math.random,
+  loadout?: BattleItemsLoadout,
+): { next: SaveData; reward: StageRewardResult } {
+  const prevClears = save.clearedStages[stage.code] ?? 0;
+  const firstClear = prevClears === 0;
+  const jobMult = loadout?.catJobs ? 1.5 : 1.0;
+  const isOutbreak = stage.category === 'outbreaks' && typeof stage.outbreakChapter === 'number';
+
+  const baseXp = Math.max(3000, (stage.energy || 50) * 90 + (stage.bonusXp ?? 0));
+  const xpEarned = Math.round(baseXp * (firstClear ? 1.35 : 1.0) * xpMult * jobMult);
+  // Authentic PONOS rewards: +10 Catfood per Zombie Outbreak first clear; +30 Catfood on Archive/Event first clear
+  const catfoodEarned = firstClear ? (isOutbreak ? 10 : 30) : 0;
+
+  let unlockedAssetIds = save.unlockedAssetIds;
+  let catLevels = save.catLevels;
+  let catPlusLevels = save.catPlusLevels;
+  let catForms = save.catForms;
+  let storage = save.storage;
+  let unlockedCatAssetId: number | undefined;
+
+  if (typeof stage.dropUnitAssetId === 'number') {
+    const chance = (stage.dropChance ?? 100) / 100;
+    const hit = loadout?.treasureRadar || chance >= 1 || rollFn() < chance;
+    if (hit) {
+      const aid = stage.dropUnitAssetId;
+      if (!unlockedAssetIds.includes(aid)) {
+        unlockedAssetIds = [...unlockedAssetIds, aid];
+        catLevels = { ...catLevels, [aid]: 1 };
+        catPlusLevels = { ...catPlusLevels, [aid]: 0 };
+        catForms = { ...catForms, [aid]: 0 };
+        unlockedCatAssetId = aid;
+      } else {
+        storage = [...storage, aid];
+      }
+    }
+  }
+
+  const droppedItemIds: number[] = [];
+  const nextItems = { ...save.items };
+  if (typeof stage.dropItemId === 'number') {
+    const itemChance = (stage.dropChance ?? 100) / 100;
+    if (loadout?.treasureRadar || itemChance >= 1 || rollFn() < itemChance) {
+      const cnt = Math.max(1, stage.dropItemCount ?? 1);
+      nextItems[stage.dropItemId] = (nextItems[stage.dropItemId] ?? 0) + cnt;
+      for (let i = 0; i < Math.min(cnt, 5); i++) droppedItemIds.push(stage.dropItemId);
+    }
+  }
+
+  const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
+  droppedItemIds.push(matId);
+  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
+
+  return {
+    reward: {
+      xpEarned,
+      catfoodEarned,
+      ticketEarned: false,
+      firstClear,
+      treasureDropped: 0,
+      treasureUpgraded: false,
+      droppedItemIds,
+      unlockedCatAssetId,
+    },
+    next: {
+      ...save,
+      xp: save.xp + xpEarned,
+      catfood: save.catfood + catfoodEarned,
+      items: nextItems,
+      unlockedAssetIds,
+      catLevels,
+      catPlusLevels,
+      catForms,
+      storage,
+      clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
     },
   };
 }
