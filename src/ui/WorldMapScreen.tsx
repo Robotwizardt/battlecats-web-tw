@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EoCChapterData } from '../engine/battle';
-import { isStageUnlocked, type SaveData } from '../game/saveStore';
+import { BATTLE_ITEM_LIST, getMaxEnergy, isStageUnlocked, type SaveData } from '../game/saveStore';
+import type { BattleItemsLoadout } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -11,7 +12,10 @@ interface Props {
   chapterIdx: number;
   selectedStageIdx: number;
   onSelectStage: (stageIdx: number) => void;
-  onStartBattle: () => void;
+  onStartBattle: (energyCost: number) => void;
+  onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
+  onUseLeadership: () => void;
+  battleError?: string | null;
   onBack: () => void;
   onOpenLineup: () => void;
   onOpenUpgrade: () => void;
@@ -34,6 +38,9 @@ export function WorldMapScreen({
   selectedStageIdx,
   onSelectStage,
   onStartBattle,
+  onToggleBattleItem,
+  onUseLeadership,
+  battleError,
   onBack,
   onOpenLineup,
   onOpenUpgrade,
@@ -226,6 +233,19 @@ export function WorldMapScreen({
           {chapter.name} · 已解鎖 {unlockedCount}/48
         </div>
 
+        <div className="bc-energy-pill">
+          <span>⚡ {save.energy}/{getMaxEnergy(save)}</span>
+          <button
+            type="button"
+            className="bc-flag-btn"
+            disabled={!save.sandboxMode && save.leadership < 1}
+            onClick={onUseLeadership}
+            title="使用首領旗回復統率力"
+          >
+            🚩 {save.leadership}
+          </button>
+        </div>
+
         <div className="bc-map-quick-nav">
           <button type="button" className="bc-gold-btn" onClick={onOpenLineup}>
             編隊
@@ -239,6 +259,31 @@ export function WorldMapScreen({
           <SpriteCut cut={IMG006.xpIcon} scale={0.85} />
           <SpriteNumber value={String(save.xp)} font="xp" scale={0.68} gap={-2} />
         </div>
+      </div>
+
+      {battleError ? <div className="bc-toast">{battleError}</div> : null}
+
+      {/* R6: Pre-Battle 6 Battle Items Toggle Bar */}
+      <div className="bc-battle-items-bar map-float">
+        {BATTLE_ITEM_LIST.map((b) => {
+          const active = save.activeBattleItems[b.key];
+          const count = save.items[b.itemId] ?? 0;
+          const disabled = !active && !save.sandboxMode && count <= 0;
+          return (
+            <button
+              key={b.key}
+              type="button"
+              disabled={disabled}
+              className={`bc-bitem-btn ${active ? 'active' : ''}`}
+              onClick={() => onToggleBattleItem(b.key)}
+              title={`${b.name}（${b.short}）`}
+            >
+              <img src={`/assets/items/gatyaitemD_${String(b.itemId).padStart(2, '0')}_f.png`} alt={b.name} />
+              <span className="bc-bitem-name">{b.name}</span>
+              <span className="bc-bitem-cnt">{save.sandboxMode ? '∞' : `×${count}`}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Bottom City Info + Prev/Next Arrows + Official img031_tw Attack Button */}
@@ -281,7 +326,7 @@ export function WorldMapScreen({
           type="button"
           className="bc-attack-btn"
           disabled={!selUnlocked}
-          onClick={onStartBattle}
+          onClick={() => onStartBattle(selectedStage.energy || 0)}
         >
           <SpriteCut cut={IMG031.attackBtnFrame} scale={1.12} />
           <span className="bc-attack-btn-text">

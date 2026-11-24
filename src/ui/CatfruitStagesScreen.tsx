@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import type { SaveData } from '../game/saveStore';
-import type { CatfruitStageDef, GameItemDef } from '../game/types';
+import { BATTLE_ITEM_LIST, getMaxEnergy, type SaveData } from '../game/saveStore';
+import type { BattleItemsLoadout, CatfruitStageDef, GameItemDef } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { IMG006 } from './ponos/cuts';
@@ -8,10 +8,13 @@ import { IMG006 } from './ponos/cuts';
 interface Props {
   save: SaveData;
   onSelectStage: (stage: CatfruitStageDef) => void;
+  onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
+  onUseLeadership: () => void;
+  battleError?: string | null;
   onBack: () => void;
 }
 
-export function CatfruitStagesScreen({ save, onSelectStage, onBack }: Props) {
+export function CatfruitStagesScreen({ save, onSelectStage, onToggleBattleItem, onUseLeadership, battleError, onBack }: Props) {
   const stagesReq = useJson<CatfruitStageDef[]>('/data/stages_catfruit.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
 
@@ -38,6 +41,45 @@ export function CatfruitStagesScreen({ save, onSelectStage, onBack }: Props) {
         </button>
 
         <div className="bc-base-banner-title">星期貓薄荷關卡 · 農三階進化素材</div>
+      </div>
+
+      {battleError ? <div className="bc-toast">{battleError}</div> : null}
+
+      <div className="bc-cf-prep-row">
+        <div className="bc-energy-pill">
+          <span>⚡ {save.energy}/{getMaxEnergy(save)}</span>
+          <button
+            type="button"
+            className="bc-flag-btn"
+            disabled={!save.sandboxMode && save.leadership < 1}
+            onClick={onUseLeadership}
+            title="使用首領旗回復統率力"
+          >
+            🚩 {save.leadership}
+          </button>
+        </div>
+
+        <div className="bc-battle-items-bar">
+          {BATTLE_ITEM_LIST.map((b) => {
+            const active = save.activeBattleItems[b.key];
+            const count = save.items[b.itemId] ?? 0;
+            const disabled = !active && !save.sandboxMode && count <= 0;
+            return (
+              <button
+                key={b.key}
+                type="button"
+                disabled={disabled}
+                className={`bc-bitem-btn ${active ? 'active' : ''}`}
+                onClick={() => onToggleBattleItem(b.key)}
+                title={`${b.name}（${b.short}）`}
+              >
+                <img src={`/assets/items/gatyaitemD_${String(b.itemId).padStart(2, '0')}_f.png`} alt={b.name} />
+                <span className="bc-bitem-name">{b.name}</span>
+                <span className="bc-bitem-cnt">{save.sandboxMode ? '∞' : `×${count}`}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="bc-ponos-content">

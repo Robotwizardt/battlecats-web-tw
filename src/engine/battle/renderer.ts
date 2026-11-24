@@ -280,6 +280,26 @@ export function renderBattleCanvas(
       continue;
     }
 
+    if (ent.animKey === 'fx_iron_wall') {
+      const pct = Math.max(0, Math.min(1, ent.hp / Math.max(1, ent.maxHp)));
+      ctx.save();
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3;
+      ctx.fillRect(sx - 20, sy - 92, 40, 92);
+      ctx.strokeRect(sx - 20, sy - 92, 40, 92);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('盾', sx, sy - 46);
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(sx - 24, sy - 104, 48, 6);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(sx - 24, sy - 104, 48 * pct, 6);
+      ctx.restore();
+      continue;
+    }
+
     const loaded = assets.anims.get(ent.animKey);
     if (loaded) {
       const anim = loaded.bundle.anims[ent.animId] ?? loaded.bundle.anims['00'] ?? null;
@@ -367,21 +387,44 @@ export function renderBattleCanvas(
     ctx.restore();
   }
 
-  // 8. Cat Cannon laser sweep
+  // 8. Cat Cannon beam / strike (color-coded for all 8 Ototo Cat Cannons)
   if (engine.cannonBeam.active) {
-    const frontX = worldToScreenX(engine.cannonBeam.x);
-    const baseX = worldToScreenX(engine.catBaseX);
-    const beamTop = groundY - 148;
-    const beamH = 148;
-    const grad = ctx.createLinearGradient(frontX, 0, baseX, 0);
-    grad.addColorStop(0, 'rgba(224, 242, 254, 0.98)');
-    grad.addColorStop(0.18, 'rgba(56, 189, 248, 0.92)');
-    grad.addColorStop(1, 'rgba(56, 189, 248, 0.12)');
+    const cType = engine.cannonBeam.cannonType;
+    const palette: [string, string][] = [
+      ['rgba(224, 242, 254, 0.98)', 'rgba(56, 189, 248, 0.90)'],   // 0 Normal
+      ['rgba(254, 243, 199, 0.95)', 'rgba(245, 158, 11, 0.85)'],   // 1 Slow Beam
+      ['rgba(226, 232, 240, 0.92)', 'rgba(100, 116, 139, 0.72)'],  // 2 Iron Wall
+      ['rgba(254, 249, 195, 0.98)', 'rgba(250, 204, 21, 0.92)'],   // 3 Thunderbolt
+      ['rgba(207, 250, 254, 0.98)', 'rgba(6, 182, 212, 0.92)'],    // 4 Waterblast
+      ['rgba(254, 252, 232, 0.98)', 'rgba(253, 224, 71, 0.90)'],   // 5 Holy Blast
+      ['rgba(255, 237, 213, 0.98)', 'rgba(249, 115, 22, 0.92)'],   // 6 Breakerblast
+      ['rgba(243, 232, 255, 0.98)', 'rgba(168, 85, 247, 0.90)'],   // 7 Curseblast
+    ];
+    const [cHead, cBody] = palette[cType] ?? palette[0];
+    const isSpot = cType === 2 || cType === 3 || cType === 4;
     ctx.save();
-    ctx.fillStyle = grad;
-    ctx.fillRect(frontX, beamTop, Math.max(28, baseX - frontX), beamH);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(frontX - 7, beamTop - 20, 14, beamH + 30);
+    if (isSpot) {
+      const sx = worldToScreenX(engine.cannonBeam.targetX ?? engine.cannonBeam.x);
+      const colW = cType === 3 ? 130 : 100;
+      const grad = ctx.createLinearGradient(0, groundY - 260, 0, groundY + 12);
+      grad.addColorStop(0, cHead);
+      grad.addColorStop(1, cBody);
+      ctx.fillStyle = grad;
+      ctx.fillRect(sx - colW / 2, groundY - 260, colW, 272);
+    } else {
+      const frontX = worldToScreenX(engine.cannonBeam.x);
+      const baseX = worldToScreenX(engine.catBaseX);
+      const beamTop = groundY - 148;
+      const beamH = 148;
+      const grad = ctx.createLinearGradient(frontX, 0, baseX, 0);
+      grad.addColorStop(0, cHead);
+      grad.addColorStop(0.2, cBody);
+      grad.addColorStop(1, 'rgba(255,255,255,0.08)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(frontX, beamTop, Math.max(28, baseX - frontX), beamH);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(frontX - 7, beamTop - 20, 14, beamH + 30);
+    }
     ctx.restore();
   }
 
@@ -427,7 +470,9 @@ export function renderBattleCanvas(
       fx.kind === 'barrierBlock' ||
       fx.kind === 'shieldBreak' ||
       fx.kind === 'warp' ||
-      fx.kind === 'dodge'
+      fx.kind === 'dodge' ||
+      fx.kind === 'sniper' ||
+      fx.kind === 'ironWall'
     ) {
       const labelMap: Record<string, [string, string]> = {
         zombieKill: ['Z-KILL!', '#c084fc'],
@@ -436,6 +481,8 @@ export function renderBattleCanvas(
         shieldBreak: ['SHIELD BREAK!', '#e879f9'],
         warp: ['WARP', '#a855f7'],
         dodge: ['DODGE!', '#fef08a'],
+        sniper: ['SNIPE!', '#ef4444'],
+        ironWall: ['WALL!', '#cbd5e1'],
       };
       const [txt, col] = labelMap[fx.kind];
       ctx.font = '900 14px system-ui, sans-serif';

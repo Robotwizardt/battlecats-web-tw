@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
-import type { CatfruitStageDef, StageDef, TalentDef, Unit } from './types';
+import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, StageDef, TalentDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
 
@@ -25,6 +25,13 @@ export interface SaveData {
   tech: TechLevels;
   clearedStages: Record<string, number>;
   treasures: Record<string, TreasureGrade>;
+  energy: number;
+  energyUpdatedAt: number;
+  leadership: number;
+  activeBattleItems: BattleItemsLoadout;
+  claimedRankRewards: number[];
+  equippedCannon: number;
+  cannonLevels: Record<number, number>;
 }
 
 export const SAVE_STORAGE_KEY = 'nyanko_web_tw_1570_save_v1';
@@ -73,6 +80,31 @@ export const SEED_TO_FRUIT: Record<number, number> = {
   43: 40, // Epic Seed -> Epic Catfruit
 };
 
+export const EMPTY_BATTLE_LOADOUT: BattleItemsLoadout = {
+  speedUp: false,
+  treasureRadar: false,
+  richCat: false,
+  catCpu: false,
+  catJobs: false,
+  sniperCat: false,
+};
+
+export const BATTLE_ITEM_LIST: {
+  key: keyof BattleItemsLoadout;
+  itemId: number;
+  name: string;
+  short: string;
+}[] = [
+  { key: 'speedUp', itemId: 0, name: '加速', short: '2×/3×' },
+  { key: 'treasureRadar', itemId: 1, name: '寶物雷達', short: '必掉寶' },
+  { key: 'richCat', itemId: 2, name: '土豪貓', short: '滿級錢包' },
+  { key: 'catCpu', itemId: 3, name: '貓型電腦', short: 'AI出兵' },
+  { key: 'catJobs', itemId: 4, name: '洞悉先機', short: 'XP×1.5' },
+  { key: 'sniperCat', itemId: 5, name: '狙擊手', short: '遠程擊退' },
+];
+
+export const OTOTO_MATERIAL_IDS = [85, 86, 87, 88, 89, 90, 91];
+
 export const TECH_META: { key: keyof TechLevels; label: string; desc: string; baseCost: number }[] = [
   { key: 'efficiency', label: '工作狂貓效率', desc: '每級 +8% 產錢速度', baseCost: 600 },
   { key: 'wallet', label: '工作狂貓錢包', desc: '每級 +10% 錢包上限', baseCost: 600 },
@@ -94,7 +126,7 @@ export function createDefaultSave(): SaveData {
     catForms[id] = 0;
   }
   return {
-    version: 3,
+    version: 4,
     xp: 5000,
     np: 50,
     catfood: 1500,
@@ -104,6 +136,12 @@ export function createDefaultSave(): SaveData {
     unlockedAssetIds: basicIds,
     storage: [],
     items: {
+      0: 5,
+      1: 5,
+      2: 5,
+      3: 5,
+      4: 5,
+      5: 5,
       30: 3,
       31: 3,
       32: 3,
@@ -120,6 +158,13 @@ export function createDefaultSave(): SaveData {
       52: 2,
       53: 2,
       58: 1,
+      85: 15,
+      86: 15,
+      87: 15,
+      88: 15,
+      89: 15,
+      90: 15,
+      91: 15,
     },
     catLevels,
     catPlusLevels,
@@ -139,6 +184,13 @@ export function createDefaultSave(): SaveData {
     },
     clearedStages: {},
     treasures: {},
+    energy: 200,
+    energyUpdatedAt: Date.now(),
+    leadership: 5,
+    activeBattleItems: { ...EMPTY_BATTLE_LOADOUT },
+    claimedRankRewards: [],
+    equippedCannon: 0,
+    cannonLevels: { 0: 1 },
   };
 }
 
@@ -150,7 +202,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 3,
+    version: 4,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -168,7 +220,7 @@ export function normalizeSave(raw: unknown): SaveData {
         ? [...new Set(r.unlockedAssetIds.filter((n) => typeof n === 'number'))]
         : def.unlockedAssetIds,
     storage: Array.isArray(r.storage) ? r.storage.filter((n) => typeof n === 'number') : [],
-    items: r.items && typeof r.items === 'object' ? { ...r.items } : def.items,
+    items: r.items && typeof r.items === 'object' ? { ...((r.version ?? 0) < 4 ? def.items : {}), ...r.items } : def.items,
     catLevels: r.catLevels && typeof r.catLevels === 'object' ? { ...def.catLevels, ...r.catLevels } : def.catLevels,
     catPlusLevels:
       r.catPlusLevels && typeof r.catPlusLevels === 'object'
@@ -182,6 +234,30 @@ export function normalizeSave(raw: unknown): SaveData {
     tech: r.tech && typeof r.tech === 'object' ? { ...def.tech, ...r.tech } : def.tech,
     clearedStages: r.clearedStages && typeof r.clearedStages === 'object' ? { ...r.clearedStages } : {},
     treasures: r.treasures && typeof r.treasures === 'object' ? { ...r.treasures } : {},
+    energy: typeof r.energy === 'number' && Number.isFinite(r.energy) ? Math.max(0, Math.floor(r.energy)) : def.energy,
+    energyUpdatedAt:
+      typeof r.energyUpdatedAt === 'number' && Number.isFinite(r.energyUpdatedAt)
+        ? r.energyUpdatedAt
+        : def.energyUpdatedAt,
+    leadership:
+      typeof r.leadership === 'number' && Number.isFinite(r.leadership)
+        ? Math.max(0, Math.floor(r.leadership))
+        : def.leadership,
+    activeBattleItems:
+      r.activeBattleItems && typeof r.activeBattleItems === 'object'
+        ? { ...EMPTY_BATTLE_LOADOUT, ...r.activeBattleItems }
+        : { ...EMPTY_BATTLE_LOADOUT },
+    claimedRankRewards: Array.isArray(r.claimedRankRewards)
+      ? [...new Set(r.claimedRankRewards.filter((n) => typeof n === 'number'))]
+      : [],
+    equippedCannon:
+      typeof r.equippedCannon === 'number' && r.equippedCannon >= 0 && r.equippedCannon <= 7
+        ? Math.floor(r.equippedCannon)
+        : 0,
+    cannonLevels:
+      r.cannonLevels && typeof r.cannonLevels === 'object'
+        ? { 0: 1, ...r.cannonLevels }
+        : { 0: 1 },
   };
 }
 
@@ -511,23 +587,36 @@ export function applyStageVictoryToSave(
   stage: StageDef,
   xpMult: number,
   rollFn: () => number = Math.random,
+  loadout?: BattleItemsLoadout,
 ): { next: SaveData; reward: StageRewardResult } {
   const prevClears = save.clearedStages[stage.code] ?? 0;
   const firstClear = prevClears === 0;
   const baseXp = Math.max(400, (stage.id + 1) * 320 * chapter + (stage.energy || 10) * 40);
-  const xpEarned = Math.round(baseXp * (firstClear ? 1.5 : 1.0) * xpMult);
+  const jobMult = loadout?.catJobs ? 1.5 : 1.0;
+  const xpEarned = Math.round(baseXp * (firstClear ? 1.5 : 1.0) * xpMult * jobMult);
   const catfoodEarned = firstClear ? 30 : 0;
   const ticketEarned = firstClear && (stage.id === 47 || (stage.id + 1) % 8 === 0);
 
   const prevGrade: TreasureGrade = save.treasures[stage.code] ?? 0;
   let dropped: TreasureGrade = 0;
-  const r = rollFn();
-  if (r < 0.25) dropped = 3;
-  else if (r < 0.48) dropped = 2;
-  else if (r < 0.7) dropped = 1;
+  if (loadout?.treasureRadar) {
+    dropped = 3;
+  } else {
+    const r = rollFn();
+    if (r < 0.25) dropped = 3;
+    else if (r < 0.48) dropped = 2;
+    else if (r < 0.7) dropped = 1;
+  }
 
   const newGrade = Math.max(prevGrade, dropped) as TreasureGrade;
   const treasureUpgraded = newGrade > prevGrade;
+
+  // Ototo material drop (bricks..bones) on victory
+  const droppedItemIds: number[] = [];
+  const nextItems = { ...save.items };
+  const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
+  droppedItemIds.push(matId);
+  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
 
   return {
     reward: {
@@ -537,12 +626,14 @@ export function applyStageVictoryToSave(
       firstClear,
       treasureDropped: dropped,
       treasureUpgraded,
+      droppedItemIds,
     },
     next: {
       ...save,
       xp: save.xp + xpEarned,
       catfood: save.catfood + catfoodEarned,
       normalTickets: save.normalTickets + (ticketEarned ? 1 : 0),
+      items: nextItems,
       clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
       treasures: treasureUpgraded ? { ...save.treasures, [stage.code]: newGrade } : save.treasures,
     },
@@ -555,17 +646,19 @@ export function applyCatfruitVictoryToSave(
   stage: CatfruitStageDef,
   xpMult: number,
   rollFn: () => number = Math.random,
+  loadout?: BattleItemsLoadout,
 ): { next: SaveData; reward: StageRewardResult } {
   const prevClears = save.clearedStages[stage.code] ?? 0;
   const firstClear = prevClears === 0;
-  const xpEarned = Math.round((8000 + stage.energy * 60) * xpMult);
+  const jobMult = loadout?.catJobs ? 1.5 : 1.0;
+  const xpEarned = Math.round((8000 + stage.energy * 60) * xpMult * jobMult);
   const catfoodEarned = firstClear ? 30 : 0;
 
   const droppedItemIds: number[] = [];
   const nextItems = { ...save.items };
 
-  // Guaranteed primary drop: either Fruit (fruitChance) or Seed
-  const mainDrop = rollFn() < stage.fruitChance ? stage.fruitItemId : stage.seedItemId;
+  // Guaranteed primary drop: Treasure Radar forces Catfruit; otherwise fruitChance vs Seed
+  const mainDrop = loadout?.treasureRadar || rollFn() < stage.fruitChance ? stage.fruitItemId : stage.seedItemId;
   droppedItemIds.push(mainDrop);
   nextItems[mainDrop] = (nextItems[mainDrop] ?? 0) + 1;
 
@@ -636,4 +729,225 @@ export function useSaveStore() {
   }, []);
 
   return { save, updateSave };
+}
+
+// ==================== R6: Energy, Leadership, Battle Items, User Rank & Ototo Cannons ====================
+
+export const ENERGY_RECOVER_MS = 60_000; // 1 Energy per minute (authentic PONOS rate)
+
+export function getMaxEnergy(save: SaveData): number {
+  const treasureCount = Object.values(save.treasures).filter((g) => g > 0).length;
+  return 200 + (save.tech.efficiency - 1) * 15 + treasureCount * 3 + save.claimedRankRewards.length * 5;
+}
+
+export function syncEnergyInSave(save: SaveData, nowMs: number = Date.now()): SaveData {
+  const maxE = getMaxEnergy(save);
+  if (save.energy >= maxE) {
+    return nowMs > save.energyUpdatedAt ? { ...save, energyUpdatedAt: nowMs } : save;
+  }
+  const elapsed = Math.max(0, nowMs - save.energyUpdatedAt);
+  const gained = Math.floor(elapsed / ENERGY_RECOVER_MS);
+  if (gained <= 0) return save;
+  const nextEnergy = Math.min(maxE, save.energy + gained);
+  const nextTimestamp = nextEnergy >= maxE ? nowMs : save.energyUpdatedAt + gained * ENERGY_RECOVER_MS;
+  return { ...save, energy: nextEnergy, energyUpdatedAt: nextTimestamp };
+}
+
+export function useLeadershipInSave(
+  save: SaveData,
+  nowMs: number = Date.now(),
+): { next: SaveData; ok: boolean; error?: string } {
+  const synced = syncEnergyInSave(save, nowMs);
+  if (!synced.sandboxMode && synced.leadership < 1) {
+    return { next: synced, ok: false, error: '首領旗不足' };
+  }
+  const maxE = getMaxEnergy(synced);
+  return {
+    ok: true,
+    next: {
+      ...synced,
+      leadership: synced.sandboxMode ? synced.leadership : synced.leadership - 1,
+      energy: synced.energy + maxE,
+      energyUpdatedAt: nowMs,
+    },
+  };
+}
+
+export function toggleBattleItemInSave(save: SaveData, key: keyof BattleItemsLoadout): SaveData {
+  const meta = BATTLE_ITEM_LIST.find((b) => b.key === key);
+  const cur = save.activeBattleItems[key];
+  if (!cur && !save.sandboxMode && meta && (save.items[meta.itemId] ?? 0) <= 0) {
+    return save;
+  }
+  return {
+    ...save,
+    activeBattleItems: { ...save.activeBattleItems, [key]: !cur },
+  };
+}
+
+export function spendEnergyAndItemsForStage(
+  save: SaveData,
+  energyCost: number,
+  nowMs: number = Date.now(),
+): { next: SaveData; ok: boolean; error?: string; loadout: BattleItemsLoadout } {
+  const synced = syncEnergyInSave(save, nowMs);
+  const cost = Math.max(0, Math.floor(energyCost));
+  if (!synced.sandboxMode && synced.energy < cost) {
+    return {
+      next: synced,
+      ok: false,
+      error: `統率力不足（需要 ${cost}，目前 ${synced.energy}）`,
+      loadout: { ...EMPTY_BATTLE_LOADOUT },
+    };
+  }
+
+  const nextItems = { ...synced.items };
+  const nextActive = { ...synced.activeBattleItems };
+  const loadout: BattleItemsLoadout = { ...EMPTY_BATTLE_LOADOUT };
+
+  for (const b of BATTLE_ITEM_LIST) {
+    if (!synced.activeBattleItems[b.key]) continue;
+    const have = nextItems[b.itemId] ?? 0;
+    if (synced.sandboxMode) {
+      loadout[b.key] = true;
+    } else if (have > 0) {
+      loadout[b.key] = true;
+      nextItems[b.itemId] = have - 1;
+      if (nextItems[b.itemId] <= 0) {
+        nextActive[b.key] = false;
+      }
+    } else {
+      nextActive[b.key] = false;
+    }
+  }
+
+  return {
+    ok: true,
+    loadout,
+    next: {
+      ...synced,
+      energy: synced.sandboxMode ? synced.energy : synced.energy - cost,
+      energyUpdatedAt: nowMs,
+      items: nextItems,
+      activeBattleItems: nextActive,
+    },
+  };
+}
+
+export function computeUserRank(save: SaveData): number {
+  let total = 0;
+  for (const aid of save.unlockedAssetIds) {
+    total += (save.catLevels[aid] ?? 1) + (save.catPlusLevels[aid] ?? 0);
+  }
+  for (const v of Object.values(save.tech)) {
+    total += v;
+  }
+  return total;
+}
+
+export function claimUserRankRewardInSave(
+  save: SaveData,
+  milestone: UserRankRewardDef,
+): { next: SaveData; ok: boolean; error?: string; summary?: string } {
+  const curRank = computeUserRank(save);
+  if (!save.sandboxMode && curRank < milestone.rank) {
+    return { next: save, ok: false, error: `需達使用者等級 ${milestone.rank}` };
+  }
+  if (save.claimedRankRewards.includes(milestone.rank)) {
+    return { next: save, ok: false, error: '已領取此等級獎勵' };
+  }
+
+  let xp = save.xp;
+  let catfood = save.catfood;
+  let normalTickets = save.normalTickets;
+  let rareTickets = save.rareTickets;
+  let leadership = save.leadership + 1; // Every User Rank milestone grants +1 Leadership flag!
+  const items = { ...save.items };
+
+  const rid = milestone.rewardId;
+  const amt = Math.max(1, milestone.amount);
+
+  if (rid === 6) {
+    xp += amt;
+  } else if (rid === 20) {
+    normalTickets += amt;
+  } else if (rid === 21) {
+    rareTickets += amt;
+  } else if (rid === 22) {
+    catfood += amt;
+  } else if (rid === 105) {
+    leadership += amt;
+  } else if (
+    (rid >= 0 && rid <= 5) ||
+    (rid >= 30 && rid <= 44) ||
+    (rid >= 50 && rid <= 58) ||
+    (rid >= 85 && rid <= 91)
+  ) {
+    items[rid] = (items[rid] ?? 0) + amt;
+  } else {
+    // Milestone unlock rewards (cap unlocks / combo unlocks / special): bonus +10,000 XP alongside +1 Leadership
+    xp += 10000;
+  }
+
+  return {
+    ok: true,
+    summary: `${milestone.message}（另附首領旗 ×1）`,
+    next: {
+      ...save,
+      xp,
+      catfood,
+      normalTickets,
+      rareTickets,
+      leadership,
+      items,
+      claimedRankRewards: [...save.claimedRankRewards, milestone.rank].sort((a, b) => a - b),
+    },
+  };
+}
+
+export function upgradeCannonInSave(
+  save: SaveData,
+  cannon: CannonDef,
+): { next: SaveData; ok: boolean; error?: string } {
+  const curLv = save.cannonLevels[cannon.id] ?? 0;
+  if (curLv >= cannon.maxLevel) {
+    return { next: save, ok: false, error: '已達最高等級' };
+  }
+  const recipe = cannon.levels[curLv];
+  const nextItems = { ...save.items };
+  if (!save.sandboxMode && recipe) {
+    for (const mat of recipe.materials) {
+      const have = nextItems[mat.itemId] ?? 0;
+      if (have < mat.count) {
+        return { next: save, ok: false, error: `開發素材不足（需要道具 #${mat.itemId} ×${mat.count}）` };
+      }
+    }
+    for (const mat of recipe.materials) {
+      nextItems[mat.itemId] = (nextItems[mat.itemId] ?? 0) - mat.count;
+    }
+  }
+  const nextLv = curLv + 1;
+  return {
+    ok: true,
+    next: {
+      ...save,
+      items: nextItems,
+      cannonLevels: { ...save.cannonLevels, [cannon.id]: nextLv },
+      equippedCannon: curLv === 0 ? cannon.id : save.equippedCannon,
+    },
+  };
+}
+
+export function equipCannonInSave(
+  save: SaveData,
+  cannonId: number,
+): { next: SaveData; ok: boolean; error?: string } {
+  if (cannonId < 0 || cannonId > 7) return { next: save, ok: false, error: '無效砲型' };
+  if (!save.sandboxMode && (save.cannonLevels[cannonId] ?? 0) < 1) {
+    return { next: save, ok: false, error: '尚未開發此貓咪砲' };
+  }
+  return {
+    ok: true,
+    next: { ...save, equippedCannon: cannonId },
+  };
 }

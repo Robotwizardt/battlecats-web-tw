@@ -22,7 +22,7 @@ import {
   type StageRewardResult,
 } from '../game/saveStore';
 import { applyTalentsToUnit } from '../game/talents';
-import type { CatCombo, CatfruitStageDef, Enemy, GameItemDef, TalentDef, Unit } from '../game/types';
+import type { BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, Enemy, GameItemDef, TalentDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -40,6 +40,7 @@ interface Props {
   chapterIdx: number;
   stageIdx: number;
   catfruitStage?: CatfruitStageDef | null;
+  battleItems?: BattleItemsLoadout;
   onChangeStage: (chapterIdx: number, stageIdx: number) => void;
   onExitToMap: () => void;
   onNavigate: (screen: 'title' | 'base' | 'map' | 'battle' | 'gacha' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim') => void;
@@ -54,7 +55,7 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, onChangeStage, onExitToMap, onNavigate }: Props) {
+export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, battleItems, onChangeStage, onExitToMap, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
@@ -62,10 +63,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   const combosReq = useJson<CatCombo[]>('/data/combos.json');
   const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
+  const cannonsReq = useJson<CannonDef[]>('/data/cannons.json');
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [speedMult, setSpeedMult] = useState<1 | 2>(1);
+  const [speedMult, setSpeedMult] = useState<1 | 2 | 3>(battleItems?.speedUp ? 2 : 1);
   const [runToken, setRunToken] = useState(0);
 
   const [snapshot, setSnapshot] = useState<BattleSnapshot | null>(null);
@@ -199,15 +201,15 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         let capturedReward: StageRewardResult | null = null;
         updateSave((prev) => {
           const res = catfruitStage
-            ? applyCatfruitVictoryToSave(prev, catfruitStage, aggregated.xpMult)
-            : applyStageVictoryToSave(prev, currentChapter.chapter, currentStage, aggregated.xpMult);
+            ? applyCatfruitVictoryToSave(prev, catfruitStage, aggregated.xpMult, Math.random, battleItems)
+            : applyStageVictoryToSave(prev, currentChapter.chapter, currentStage, aggregated.xpMult, Math.random, battleItems);
           capturedReward = res.reward;
           return res.next;
         });
         setLastReward(capturedReward);
       }
     },
-    [currentChapter, currentStage, aggregated.xpMult, updateSave],
+    [catfruitStage, currentChapter, currentStage, aggregated.xpMult, battleItems, updateSave],
   );
 
   // Initialize battle engine & load all stage/unit/enemy anims (supports all 882 cats + 792 enemies!)
@@ -225,8 +227,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
       seed: 157000 + currentChapter.chapter * 1000 + currentStage.id * 31 + runToken,
       chapterCostMult: catfruitStage ? 1.5 : currentChapter.costMult,
       chapterEnemyMult: catfruitStage ? 1.0 : currentChapter.enemyMult,
-      catBaseHp: 1000,
+      catBaseHp: 1000 + ((save.cannonLevels[0] ?? 1) - 1) * 400,
       bonuses: aggregated.battle,
+      battleItems,
+      cannonType: save.equippedCannon ?? 0,
+      cannonLevel: save.cannonLevels[save.equippedCannon ?? 0] ?? 1,
       onEvent: (ev) => soundRef.current?.playEvent(ev),
     });
     engineRef.current = engine;
@@ -298,6 +303,9 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     enemiesMap,
     bgsReq.data,
     aggregated.battle,
+    battleItems,
+    save.equippedCannon,
+    save.cannonLevels,
     runToken,
     syncHud,
   ]);
@@ -469,15 +477,55 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
 
         <button
           type="button"
-          className={`bc-sprite-btn ${speedMult === 2 ? 'active-item' : 'dim-item'}`}
-          title="加速 (1x / 2x)"
+          className={`bc-sprite-btn ${speedMult > 1 ? 'active-item' : 'dim-item'}`}
+          title={battleItems?.speedUp || save.sandboxMode ? '加速 (1x / 2x / 3x)' : '加速 (1x / 2x)'}
           onClick={() => {
             soundRef.current?.playSfxId(UI_SFX.tap);
-            setSpeedMult((s) => (s === 1 ? 2 : 1));
+            const allow3x = Boolean(battleItems?.speedUp || save.sandboxMode);
+            setSpeedMult((s) => (s === 1 ? 2 : s === 2 && allow3x ? 3 : 1));
           }}
         >
           <SpriteCut cut={IMG002.speedUpItem} scale={0.95} />
+          <span className="bc-hud-speed-tag">{speedMult}×</span>
         </button>
+
+        {battleItems?.catCpu ? (
+          <button
+            type="button"
+            className={`bc-hud-item-toggle ${snapshot.catCpuEnabled ? 'on' : 'off'}`}
+            title="切換貓型電腦 AI 出兵 ON/OFF"
+            onClick={() => {
+              if (!engine) return;
+              soundRef.current?.playSfxId(UI_SFX.tap);
+              engine.setCatCpuEnabled(!snapshot.catCpuEnabled);
+              syncHud(engine);
+            }}
+          >
+            <img src="/assets/items/gatyaitemD_03_f.png" alt="CPU" />
+            <span>{snapshot.catCpuEnabled ? 'CPU ON' : 'CPU OFF'}</span>
+          </button>
+        ) : null}
+
+        {battleItems?.sniperCat ? (
+          <button
+            type="button"
+            className={`bc-hud-item-toggle ${snapshot.sniperEnabled ? 'on' : 'off'}`}
+            title="切換狙擊手遠程支援 ON/OFF"
+            onClick={() => {
+              if (!engine) return;
+              soundRef.current?.playSfxId(UI_SFX.tap);
+              engine.setSniperEnabled(!snapshot.sniperEnabled);
+              syncHud(engine);
+            }}
+          >
+            <img src="/assets/items/gatyaitemD_05_f.png" alt="Sniper" />
+            <span>{snapshot.sniperEnabled ? `${Math.ceil(snapshot.sniperCooldown / 30)}s` : 'OFF'}</span>
+          </button>
+        ) : null}
+
+        {battleItems?.richCat ? <span className="bc-hud-active-chip">💰土豪貓</span> : null}
+        {battleItems?.treasureRadar ? <span className="bc-hud-active-chip">📡雷達</span> : null}
+        {battleItems?.catJobs ? <span className="bc-hud-active-chip">📘XP×1.5</span> : null}
 
         <div className="bc-stage-pill">
           {catfruitStage ? '貓薄荷關卡' : currentChapter.name} · {currentStage.name}
@@ -605,9 +653,12 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
           onClick={() => {
             if (engine && engine.fireCannon()) syncHud(engine);
           }}
-          title="發射貓咪砲 (Space)"
+          title={`${cannonsReq.data?.[snapshot.cannonType]?.name ?? '貓咪砲'} Lv.${snapshot.cannonLevel} (Space)`}
         >
           <SpriteCut cut={cannonBlink ? IMG002.cannonBlink : IMG002.cannonOff} scale={1.04} />
+          <span className="bc-cannon-name-tag">
+            {cannonsReq.data?.[snapshot.cannonType]?.name ?? '貓咪砲'} Lv.{snapshot.cannonLevel}
+          </span>
           {!cannonReady && cannonSteps > 0 ? (
             <div className="bc-cannon-gauge-stack">
               {IMG002.cannonGaugeSteps.slice(0, cannonSteps).map((stepCut, i) => (

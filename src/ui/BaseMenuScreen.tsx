@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getTreasureSummary, isStageUnlocked, type SaveData } from '../game/saveStore';
+import { computeUserRank, getMaxEnergy, getTreasureSummary, isStageUnlocked, type SaveData } from '../game/saveStore';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
 import { IMG006, IMG007, IMG010, IMG011, IMG011_FUTURE, IMG050 } from './ponos/cuts';
@@ -13,6 +13,9 @@ interface Props {
   onOpenUpgrade: () => void;
   onOpenGacha: () => void;
   onOpenCatfruit: () => void;
+  onOpenUserRank: () => void;
+  onOpenOtoto: () => void;
+  onUseLeadership: () => void;
   onOpenDev: () => void;
   onBackTitle: () => void;
 }
@@ -36,6 +39,9 @@ export function BaseMenuScreen({
   onOpenUpgrade,
   onOpenGacha,
   onOpenCatfruit,
+  onOpenUserRank,
+  onOpenOtoto,
+  onUseLeadership,
   onOpenDev,
   onBackTitle,
 }: Props) {
@@ -53,6 +59,8 @@ export function BaseMenuScreen({
 
   const treas = getTreasureSummary(save);
   const clearedCount = Object.keys(save.clearedStages).length;
+  const userRank = computeUserRank(save);
+  const maxEnergy = getMaxEnergy(save);
 
   return (
     <div className="bc-base-root">
@@ -69,6 +77,19 @@ export function BaseMenuScreen({
         </button>
 
         <div className="bc-base-banner-title">貓咪基地 · {chapterIdx < 3 ? `世界篇 第${chapterIdx + 1}章` : `未來篇 第${chapterIdx - 2}章`}</div>
+
+        <div className="bc-energy-pill">
+          <span>⚡ {save.energy}/{maxEnergy}</span>
+          <button
+            type="button"
+            className="bc-flag-btn"
+            disabled={!save.sandboxMode && save.leadership < 1}
+            onClick={onUseLeadership}
+            title="使用首領旗回復統率力"
+          >
+            🚩 {save.leadership}
+          </button>
+        </div>
 
         <div className="bc-base-xp-box">
           <SpriteCut cut={IMG006.xpIcon} scale={0.85} />
@@ -128,7 +149,13 @@ export function BaseMenuScreen({
           <div className="bc-base-sub-row">
             <span>通關 {clearedCount} 關 · 寶物 {treas.pct}% (金{treas.goldCount} 銀{treas.silverCount} 銅{treas.bronzeCount})</span>
             <button type="button" className="bc-mini-dev cf" onClick={onOpenCatfruit}>
-              🌿 貓薄荷關卡
+              🌿 貓薄荷
+            </button>
+            <button type="button" className="bc-mini-dev rank" onClick={onOpenUserRank}>
+              👑 等級 {userRank}
+            </button>
+            <button type="button" className="bc-mini-dev ototo" onClick={onOpenOtoto}>
+              🔧 開發隊
             </button>
             <button type="button" className="bc-mini-dev" onClick={onOpenDev}>
               圖鑑 / Dev

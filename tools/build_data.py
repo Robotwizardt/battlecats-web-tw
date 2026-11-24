@@ -579,15 +579,15 @@ def build_items(raw: Path, assets: Path) -> list[dict]:
     out_img_dir.mkdir(parents=True, exist_ok=True)
 
     gnames = read_csv_rows(res_dir / "GatyaitemName.csv") if (res_dir / "GatyaitemName.csv").exists() else []
-    target_ids = list(range(30, 45)) + [50, 51, 52, 53, 54, 58]
+    target_ids = list(range(0, 6)) + list(range(30, 45)) + [50, 51, 52, 53, 54, 58] + list(range(85, 92)) + [105]
     items: list[dict] = []
 
     for iid in target_ids:
         raw_line = gnames[iid][0] if iid < len(gnames) and gnames[iid] else ""
         parts = raw_line.split("|")
         name = parts[0].strip() if parts and parts[0].strip() else f"道具 #{iid}"
-        desc = " ".join(x.strip() for x in parts[1:3] if x.strip() and x.strip() != "＠")
-        icon_name = f"gatyaitemD_{iid}_f.png"
+        desc = " ".join(x.strip() for x in parts[1:4] if x.strip() and x.strip() != "＠")
+        icon_name = f"gatyaitemD_{iid:02d}_f.png"
         icon_src = base_dir / icon_name
         icon_url = None
         if icon_src.exists():
@@ -595,13 +595,18 @@ def build_items(raw: Path, assets: Path) -> list[dict]:
             if not dest.exists() or dest.stat().st_size != icon_src.stat().st_size:
                 shutil.copy2(icon_src, dest)
             icon_url = f"/assets/items/{icon_name}"
-        category = (
-            "seed"
-            if iid in (30, 31, 32, 33, 34, 41, 43)
-            else "catfruit"
-            if 35 <= iid <= 44
-            else "catseye"
-        )
+        if 0 <= iid <= 5:
+            category = "battle"
+        elif iid in (30, 31, 32, 33, 34, 41, 43):
+            category = "seed"
+        elif 35 <= iid <= 44:
+            category = "catfruit"
+        elif iid in (50, 51, 52, 53, 54, 58):
+            category = "catseye"
+        elif 85 <= iid <= 91:
+            category = "material"
+        else:
+            category = "leadership"
         items.append(
             {
                 "id": iid,
@@ -612,6 +617,125 @@ def build_items(raw: Path, assets: Path) -> list[dict]:
             }
         )
     return items
+
+
+def build_user_rank(raw: Path) -> list[dict]:
+    import re
+    rg_path = raw / "DataLocal" / "rankGift.csv"
+    msg_path = raw / "resLocal" / "rankGiftMessage.tsv"
+    if not rg_path.exists():
+        return []
+    msgs_by_rank: dict[int, str] = {}
+    if msg_path.exists():
+        for ml in msg_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            m = re.search(r"//(\d+)_2", ml)
+            if m:
+                rk = int(m.group(1))
+                msgs_by_rank[rk] = ml.split("\t")[0].replace("<br>", " ").strip()
+    out: list[dict] = []
+    seen: set[int] = set()
+    for row in read_csv_rows(rg_path):
+        vals = [cell_int(c) for c in row if cell_int(c) is not None]
+        if len(vals) < 3:
+            continue
+        rank, reward_id, amount = vals[0], vals[1], vals[2]
+        if rank <= 0 or rank in seen:
+            continue
+        seen.add(rank)
+        out.append(
+            {
+                "rank": rank,
+                "rewardId": reward_id,
+                "amount": amount,
+                "message": msgs_by_rank.get(rank, f"使用者等級達到 {rank}"),
+            }
+        )
+    out.sort(key=lambda x: x["rank"])
+    return out
+
+
+def build_cannons(raw: Path, assets: Path) -> list[dict]:
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+    num_dir = raw / "Server" / "NumberServer"
+    out_img_dir = assets / "cannons"
+    out_img_dir.mkdir(parents=True, exist_ok=True)
+
+    desc_by_id: dict[int, tuple[str, str, str]] = {}
+    desc_path = res_dir / "CastleRecipeDescriptions.csv"
+    if desc_path.exists():
+        for line in desc_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            cols = line.split("|")
+            if len(cols) < 10:
+                continue
+            cid = cell_int(cols[0])
+            if cid is None:
+                continue
+            name = cols[6].strip() if cols[6].strip() else cols[1].strip()
+            short_desc = cols[9].replace("<br>", " ").strip()
+            full_desc = cols[5].replace("<br>", " ").strip()
+            desc_by_id[cid] = (name, short_desc, full_desc)
+
+    # Material column order in CastleRecipe_00X.csv: cols[2..8] -> itemId 85..91
+    mat_ids = [85, 86, 87, 88, 89, 90, 91]
+    colors = [
+        "#38bdf8",  # 0 Normal
+        "#f59e0b",  # 1 Slow Beam
+        "#94a3b8",  # 2 Iron Wall
+        "#facc15",  # 3 Thunderbolt
+        "#06b6d4",  # 4 Waterblast
+        "#fde047",  # 5 Holy Blast
+        "#f97316",  # 6 Breakerblast
+        "#a855f7",  # 7 Curseblast
+    ]
+    cannons: list[dict] = []
+    for cid in range(8):
+        name, short_desc, full_desc = desc_by_id.get(cid, (f"貓咪砲 #{cid}", "", ""))
+        recipe_path = data_dir / f"CastleRecipe_{cid:03d}.csv"
+        levels: list[dict] = []
+        if recipe_path.exists():
+            rows = read_csv_rows(recipe_path)
+            # First 30 rows represent Cannon Lv.1..30 (rows 0..2 are initial base/deco/gun or early upgrades)
+            for lv_idx, row in enumerate(rows[:30], start=1):
+                vals = [cell_int(c) or 0 for c in row]
+                while len(vals) < 10:
+                    vals.append(0)
+                mats = []
+                for m_idx, item_id in enumerate(mat_ids):
+                    cnt = vals[2 + m_idx]
+                    if cnt > 0:
+                        mats.append({"itemId": item_id, "count": cnt})
+                levels.append(
+                    {
+                        "level": lv_idx,
+                        "materials": mats,
+                    }
+                )
+        # Copy sprite sheet thumbnail for UI preview
+        icon_url = None
+        for cand in (
+            num_dir / f"nyankoCastle_000_{cid:02d}.png",
+            num_dir / f"nyankoCastle_001_{cid:02d}_00.png",
+        ):
+            if cand.exists():
+                dest = out_img_dir / cand.name
+                if not dest.exists() or dest.stat().st_size != cand.stat().st_size:
+                    shutil.copy2(cand, dest)
+                icon_url = f"/assets/cannons/{cand.name}"
+                break
+        cannons.append(
+            {
+                "id": cid,
+                "name": name,
+                "shortDesc": short_desc,
+                "description": full_desc,
+                "color": colors[cid],
+                "icon": icon_url,
+                "maxLevel": max(1, len(levels)),
+                "levels": levels,
+            }
+        )
+    return cannons
 
 
 def build_talents(raw: Path) -> dict[str, list[dict]]:
@@ -1687,6 +1811,8 @@ def main() -> None:
     items_data = build_items(raw, assets)
     talents_data = build_talents(raw)
     catfruit_stages = build_catfruit_stages(raw)
+    user_rank_data = build_user_rank(raw)
+    cannons_data = build_cannons(raw, assets)
     atlases = build_atlases(raw, assets)
     anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages)
     core_audio = export_core_audio(raw, assets)
@@ -1732,6 +1858,8 @@ def main() -> None:
     dump("items.json", items_data)
     dump("talents.json", talents_data)
     dump("stages_catfruit.json", catfruit_stages)
+    dump("user_rank.json", user_rank_data)
+    dump("cannons.json", cannons_data)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

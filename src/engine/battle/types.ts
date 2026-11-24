@@ -1,4 +1,4 @@
-import type { AttackSpec, CombatAbilities, Enemy, StageDef, Unit } from '../../game/types';
+import type { AttackSpec, BattleItemsLoadout, CombatAbilities, Enemy, StageDef, Unit } from '../../game/types';
 
 export type Side = 'cat' | 'enemy';
 export type EntityState = 'walk' | 'idle' | 'attack' | 'kb' | 'burrow' | 'reviving' | 'warped' | 'dead';
@@ -172,7 +172,9 @@ export interface HitEffect {
     | 'shieldHit'
     | 'shieldBreak'
     | 'warp'
-    | 'dodge';
+    | 'dodge'
+    | 'sniper'
+    | 'ironWall';
   damage?: number;
 }
 
@@ -181,6 +183,8 @@ export interface CannonBeamState {
   x: number;
   elapsed: number;
   duration: number;
+  cannonType: number;
+  targetX?: number;
   hitUids: Set<number>;
 }
 
@@ -219,6 +223,9 @@ export interface BattleConfig {
   catBaseHp?: number;
   walletStartLevel?: number;
   bonuses?: BattleBonuses;
+  battleItems?: BattleItemsLoadout;
+  cannonType?: number;
+  cannonLevel?: number;
   onEvent?: (ev: BattleAudioEvent) => void;
 }
 
@@ -247,4 +254,9 @@ export interface BattleSnapshot {
   bossBgmActive: boolean;
   kills: number;
   totalSpent: number;
+  cannonType: number;
+  cannonLevel: number;
+  catCpuEnabled: boolean;
+  sniperEnabled: boolean;
+  sniperCooldown: number;
 }

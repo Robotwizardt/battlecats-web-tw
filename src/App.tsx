@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { SoundManager, UI_SFX } from './engine/audio/soundManager';
-import { useSaveStore } from './game/saveStore';
-import type { CatfruitStageDef } from './game/types';
+import {
+  EMPTY_BATTLE_LOADOUT,
+  spendEnergyAndItemsForStage,
+  syncEnergyInSave,
+  toggleBattleItemInSave,
+  useLeadershipInSave,
+  useSaveStore,
+} from './game/saveStore';
+import type { BattleItemsLoadout, CatfruitStageDef } from './game/types';
 import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
 import { BaseMenuScreen } from './ui/BaseMenuScreen';
@@ -13,6 +20,8 @@ import { LineupView } from './ui/LineupView';
 import { Stage } from './ui/Stage';
 import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
+import { OtotoScreen } from './ui/OtotoScreen';
+import { UserRankScreen } from './ui/UserRankScreen';
 import { WorldMapScreen } from './ui/WorldMapScreen';
 
 type Screen =
@@ -20,6 +29,8 @@ type Screen =
   | 'base'
   | 'map'
   | 'catfruit'
+  | 'userrank'
+  | 'ototo'
   | 'battle'
   | 'gacha'
   | 'lineup'
@@ -35,6 +46,8 @@ function readInitialScreen(): Screen {
     h === 'base' ||
     h === 'map' ||
     h === 'catfruit' ||
+    h === 'userrank' ||
+    h === 'ototo' ||
     h === 'battle' ||
     h === 'gacha' ||
     h === 'lineup' ||
@@ -56,12 +69,56 @@ export default function App() {
   const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
   const [activeCatfruitStage, setActiveCatfruitStage] = useState<CatfruitStageDef | null>(null);
+  const [activeBattleLoadout, setActiveBattleLoadout] = useState<BattleItemsLoadout>({ ...EMPTY_BATTLE_LOADOUT });
+  const [battleError, setBattleError] = useState<string | null>(null);
   const { save, updateSave } = useSaveStore();
   const menuSndRef = useRef<SoundManager | null>(null);
 
   if (!menuSndRef.current) {
     menuSndRef.current = new SoundManager();
   }
+
+  // Natural Energy recovery (1 Energy / 60s)
+  useEffect(() => {
+    updateSave((prev) => syncEnergyInSave(prev));
+    const timer = window.setInterval(() => {
+      updateSave((prev) => syncEnergyInSave(prev));
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [updateSave]);
+
+  const flashBattleError = (msg: string) => {
+    setBattleError(msg);
+    window.setTimeout(() => setBattleError((cur) => (cur === msg ? null : cur)), 2600);
+  };
+
+  const handleUseLeadership = () => {
+    const res = useLeadershipInSave(save);
+    if (!res.ok) {
+      flashBattleError(res.error ?? '首領旗不足');
+      return;
+    }
+    menuSndRef.current?.playSfxId(UI_SFX.confirm);
+    updateSave((prev) => useLeadershipInSave(prev).next);
+  };
+
+  const handleToggleBattleItem = (key: keyof BattleItemsLoadout) => {
+    menuSndRef.current?.playSfxId(UI_SFX.tap);
+    updateSave((prev) => toggleBattleItemInSave(prev, key));
+  };
+
+  const launchBattle = (energyCost: number, cfStage: CatfruitStageDef | null) => {
+    const res = spendEnergyAndItemsForStage(save, energyCost);
+    if (!res.ok) {
+      menuSndRef.current?.playSfxId(UI_SFX.cancel);
+      flashBattleError(res.error ?? '統率力不足');
+      return;
+    }
+    updateSave(() => res.next);
+    setActiveBattleLoadout(res.loadout);
+    setActiveCatfruitStage(cfStage);
+    go('battle', UI_SFX.confirm);
+  };
 
   useEffect(() => {
     const snd = menuSndRef.current;
@@ -120,6 +177,9 @@ export default function App() {
           }}
           onOpenGacha={() => go('gacha', UI_SFX.confirm)}
           onOpenCatfruit={() => go('catfruit', UI_SFX.confirm)}
+          onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
+          onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
+          onUseLeadership={handleUseLeadership}
           onOpenDev={() => go('data', UI_SFX.tap)}
           onBackTitle={() => go('title', UI_SFX.cancel)}
         />
@@ -138,10 +198,10 @@ export default function App() {
             menuSndRef.current?.playSfxId(UI_SFX.tap);
             setStageIdx(idx);
           }}
-          onStartBattle={() => {
-            setActiveCatfruitStage(null);
-            go('battle', UI_SFX.confirm);
-          }}
+          onStartBattle={(energyCost) => launchBattle(energyCost, null)}
+          onToggleBattleItem={handleToggleBattleItem}
+          onUseLeadership={handleUseLeadership}
+          battleError={battleError}
           onBack={() => go('base', UI_SFX.cancel)}
           onOpenLineup={() => go('lineup', UI_SFX.tap)}
           onOpenUpgrade={() => {
@@ -158,10 +218,10 @@ export default function App() {
       <Stage>
         <CatfruitStagesScreen
           save={save}
-          onSelectStage={(st) => {
-            setActiveCatfruitStage(st);
-            go('battle', UI_SFX.confirm);
-          }}
+          onSelectStage={(st) => launchBattle(st.energy || 0, st)}
+          onToggleBattleItem={handleToggleBattleItem}
+          onUseLeadership={handleUseLeadership}
+          battleError={battleError}
           onBack={() => go('base', UI_SFX.cancel)}
         />
       </Stage>
@@ -211,6 +271,30 @@ export default function App() {
     );
   }
 
+  if (screen === 'userrank') {
+    return (
+      <Stage>
+        <UserRankScreen
+          save={save}
+          onUpdateSave={updateSave}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'ototo') {
+    return (
+      <Stage>
+        <OtotoScreen
+          save={save}
+          onUpdateSave={updateSave}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
   if (screen === 'battle') {
     return (
       <Stage>
@@ -220,6 +304,7 @@ export default function App() {
           chapterIdx={chapterIdx}
           stageIdx={stageIdx}
           catfruitStage={activeCatfruitStage}
+          battleItems={activeBattleLoadout}
           onChangeStage={(ch, st) => {
             setActiveCatfruitStage(null);
             setChapterIdx(ch);

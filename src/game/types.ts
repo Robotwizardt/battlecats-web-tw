@@ -231,7 +231,7 @@ export interface GameItemDef {
   id: number;
   name: string;
   description: string;
-  category: 'seed' | 'catfruit' | 'catseye';
+  category: 'battle' | 'seed' | 'catfruit' | 'catseye' | 'material' | 'leadership';
   icon: string | null;
 }
 
@@ -261,4 +261,36 @@ export interface CatfruitStageDef extends StageDef {
   epicItemId: number;
   fruitChance: number;
   epicChance: number;
+}
+
+export interface UserRankRewardDef {
+  rank: number;
+  rewardId: number;
+  amount: number;
+  message: string;
+}
+
+export interface CannonLevelRecipe {
+  level: number;
+  materials: TrueFormMaterial[];
+}
+
+export interface CannonDef {
+  id: number;
+  name: string;
+  shortDesc: string;
+  description: string;
+  color: string;
+  icon: string | null;
+  maxLevel: number;
+  levels: CannonLevelRecipe[];
+}
+
+export interface BattleItemsLoadout {
+  speedUp: boolean;
+  treasureRadar: boolean;
+  richCat: boolean;
+  catCpu: boolean;
+  catJobs: boolean;
+  sniperCat: boolean;
 }

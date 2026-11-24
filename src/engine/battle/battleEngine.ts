@@ -78,11 +78,20 @@ export class BattleEngine {
   money = 0;
   walletLevel = 1;
   cannonCharge = 0;
+  cannonType = 0;
+  cannonLevel = 1;
+  catCpuEnabled = false;
+  sniperEnabled = false;
+  sniperCooldown = 180;
+  private cpuCooldown = 12;
+  private ironWallTimers = new Map<number, number>();
+
   cannonBeam: CannonBeamState = {
     active: false,
     x: 0,
     elapsed: 0,
     duration: CANNON_DURATION,
+    cannonType: 0,
     hitUids: new Set(),
   };
 
@@ -138,8 +147,18 @@ export class BattleEngine {
     this.catBaseMaxHp = Math.max(1, Math.round((config.catBaseHp ?? 1000) * this.bonuses.baseHpMult));
     this.catBaseHp = this.catBaseMaxHp;
 
-    this.walletLevel = Math.max(1, Math.min(8, (config.walletStartLevel ?? 1) + this.bonuses.startWalletLevel));
-    this.money = Math.min(this.walletMax, Math.max(0, this.bonuses.startMoney));
+    this.cannonType = Math.max(0, Math.min(7, config.cannonType ?? 0));
+    this.cannonLevel = Math.max(1, Math.min(30, config.cannonLevel ?? 1));
+    this.catCpuEnabled = Boolean(config.battleItems?.catCpu);
+    this.sniperEnabled = Boolean(config.battleItems?.sniperCat);
+
+    if (config.battleItems?.richCat) {
+      this.walletLevel = 8;
+      this.money = this.walletMax;
+    } else {
+      this.walletLevel = Math.max(1, Math.min(8, (config.walletStartLevel ?? 1) + this.bonuses.startWalletLevel));
+      this.money = Math.min(this.walletMax, Math.max(0, this.bonuses.startMoney));
+    }
     this.cannonCharge = Math.min(
       CANNON_CHARGE_MAX,
       Math.round((CANNON_CHARGE_MAX * Math.max(0, this.bonuses.cannonStartPct)) / 100),
@@ -232,6 +251,11 @@ export class BattleEngine {
       bossBgmActive: this.bossBgmActive,
       kills: this.kills,
       totalSpent: this.totalSpent,
+      cannonType: this.cannonType,
+      cannonLevel: this.cannonLevel,
+      catCpuEnabled: this.catCpuEnabled,
+      sniperEnabled: this.sniperEnabled,
+      sniperCooldown: this.sniperCooldown,
     };
   }
 
@@ -346,16 +370,123 @@ export class BattleEngine {
     return this.outcome === 'playing' && !this.cannonBeam.active && this.cannonCharge >= CANNON_CHARGE_MAX;
   }
 
+  setCatCpuEnabled(enabled: boolean): void {
+    this.catCpuEnabled = enabled;
+  }
+
+  setSniperEnabled(enabled: boolean): void {
+    this.sniperEnabled = enabled;
+  }
+
+  private getFrontlineX(): number {
+    let frontEnemy = this.enemyBaseX + 260;
+    let hasEnemy = false;
+    for (const e of this.entities) {
+      if (e.side === 'enemy' && e.state !== 'dead' && e.state !== 'warped') {
+        if (!hasEnemy || e.x > frontEnemy) {
+          frontEnemy = e.x;
+          hasEnemy = true;
+        }
+      }
+    }
+    if (hasEnemy) return Math.min(this.catBaseX - 80, frontEnemy + 40);
+    let frontCat = this.catBaseX - 360;
+    for (const e of this.entities) {
+      if (e.side === 'cat' && e.state !== 'dead' && e.state !== 'warped') {
+        if (e.x < frontCat) frontCat = e.x;
+      }
+    }
+    return Math.max(this.enemyBaseX + 120, frontCat - 60);
+  }
+
   fireCannon(): boolean {
     if (!this.canFireCannon()) return false;
     this.cannonCharge = 0;
+    const frontX = this.getFrontlineX();
     this.cannonBeam = {
       active: true,
-      x: this.catBaseX,
+      x: this.cannonType === 2 || this.cannonType === 3 || this.cannonType === 4 ? frontX : this.catBaseX,
+      targetX: frontX,
       elapsed: 0,
       duration: CANNON_DURATION,
+      cannonType: this.cannonType,
       hitUids: new Set(),
     };
+
+    // Cannon 2 (Iron Wall) spawns a temporary defensive Cat Shield barricade right at the frontline!
+    if (this.cannonType === 2) {
+      const wallHp = 8000 + this.cannonLevel * 1400;
+      const wallUid = this.nextUid++;
+      const wallEnt: BattleEntity = {
+        uid: wallUid,
+        side: 'cat',
+        entityId: -99,
+        assetId: -99,
+        formIndex: 0,
+        animKey: 'fx_iron_wall',
+        name: '鐵壁貓盾',
+        x: Math.max(this.enemyBaseX + 90, Math.min(this.catBaseX - 80, frontX + 35)),
+        dir: -1,
+        zLayer: 5,
+        hp: wallHp,
+        maxHp: wallHp,
+        kbs: 1,
+        kbRemaining: 1,
+        speed: 0,
+        range: 0,
+        width: 110,
+        areaAttack: false,
+        attacks: [],
+        attackInterval: 9999,
+        attackAnimDuration: 30,
+        moneyDrop: 0,
+        traits: [],
+        targets: [],
+        abilities: {},
+        state: 'idle',
+        animId: '00',
+        animFrame: 0,
+        attackElapsed: 0,
+        attackHitsDone: [],
+        attackCooldown: 9999,
+        kbTimer: 0,
+        kbDuration: 1,
+        kbSpeed: 0,
+        kbJumpY: 0,
+        deadTimer: 0,
+        hitFlashTimer: 0,
+        freezeTimer: 0,
+        slowTimer: 0,
+        weakenTimer: 0,
+        weakenMultiplier: 100,
+        curseTimer: 0,
+        strengthenActive: false,
+        survivedUsed: true,
+        burrowsLeft: 0,
+        burrowTimer: 0,
+        burrowTargetX: 0,
+        revivesLeft: 0,
+        reviveTimer: 0,
+        barrierHp: 0,
+        shieldHp: 0,
+        shieldMaxHp: 0,
+        shieldRegenPct: 0,
+        warpTimer: 0,
+        warpTargetX: 0,
+        dodgeTimer: 0,
+      };
+      this.entities.push(wallEnt);
+      this.ironWallTimers.set(wallUid, 180 + this.cannonLevel * 10);
+      this.effects.push({
+        id: this.nextEffectId++,
+        x: wallEnt.x,
+        yOffset: -45,
+        life: 18,
+        maxLife: 18,
+        kind: 'ironWall',
+      });
+    }
+
     this.emit('cannon');
     return true;
   }
@@ -393,6 +524,7 @@ export class BattleEngine {
     }
 
     this.stepSpawner();
+    this.stepBattleItems();
     this.stepCannon();
     this.stepWaves();
     this.stepSurges();
@@ -566,29 +698,161 @@ export class BattleEngine {
     }
   }
 
+  private stepBattleItems(): void {
+    // Tick Iron Wall lifetimes
+    for (const [uid, left] of this.ironWallTimers.entries()) {
+      const ent = this.entities.find((e) => e.uid === uid);
+      if (!ent || ent.state === 'dead') {
+        this.ironWallTimers.delete(uid);
+        continue;
+      }
+      if (left <= 1) {
+        ent.hp = 0;
+        ent.state = 'dead';
+        ent.deadTimer = 24;
+        this.ironWallTimers.delete(uid);
+      } else {
+        this.ironWallTimers.set(uid, left - 1);
+      }
+    }
+
+    // Sniper the Cat: fires every 300 frames (10s) at frontmost enemy -> 5% current HP + guaranteed KB
+    if (this.sniperEnabled) {
+      if (this.sniperCooldown > 0) {
+        this.sniperCooldown -= 1;
+      }
+      if (this.sniperCooldown <= 0) {
+        let target: BattleEntity | null = null;
+        for (const e of this.entities) {
+          if (e.side !== 'enemy' || !isTargetable(e)) continue;
+          if (!target || e.x > target.x) target = e;
+        }
+        if (target) {
+          this.sniperCooldown = 300;
+          const dmg = Math.max(1, Math.round(target.hp * 0.05));
+          this.applyDirectDamage(target, dmg, true, false, 'sniper', false, false, false, false);
+          this.effects.push({
+            id: this.nextEffectId++,
+            x: target.x,
+            yOffset: -55,
+            life: 18,
+            maxLife: 18,
+            kind: 'sniper',
+          });
+        }
+      }
+    }
+
+    // Cat CPU: automated wallet upgrades, meatshield/attacker deployment & cannon firing
+    if (this.catCpuEnabled) {
+      if (this.cpuCooldown > 0) {
+        this.cpuCooldown -= 1;
+      } else {
+        this.cpuCooldown = 8;
+        if (this.canFireCannon()) {
+          const hasEnemyInRange = this.entities.some(
+            (e) => e.side === 'enemy' && e.state !== 'dead' && e.x >= this.catBaseX - CANNON_RANGE,
+          );
+          if (hasEnemyInRange) this.fireCannon();
+        }
+        if (this.canUpgradeWallet() && this.money >= (this.walletUpgradeCost ?? Infinity) * 1.15) {
+          this.upgradeWallet();
+        } else {
+          // Try spawning ready slots (prefer cheaper meatshields if enemy is past halfway, otherwise mix)
+          const enemyNear = this.entities.some(
+            (e) => e.side === 'enemy' && e.state !== 'dead' && e.x > this.stageWidth * 0.55,
+          );
+          const ready = this.slots.filter((s) => this.canSpawnSlot(s.slotIndex));
+          if (ready.length > 0) {
+            ready.sort((a, b) => (enemyNear ? a.cost - b.cost : b.cost - a.cost));
+            this.spawnSlot(ready[0].slotIndex);
+          }
+        }
+      }
+    }
+  }
+
   private stepCannon(): void {
     if (!this.cannonBeam.active) return;
     this.cannonBeam.elapsed += 1;
     const progress = this.cannonBeam.elapsed / this.cannonBeam.duration;
-    const beamFront = this.catBaseX - progress * CANNON_RANGE;
-    this.cannonBeam.x = Math.max(this.enemyBaseX, beamFront);
+    const cType = this.cannonBeam.cannonType;
+    const lv = this.cannonLevel;
+
+    // Spot cannons (2 Iron Wall, 3 Thunderbolt, 4 Waterblast) strike around targetX; sweep cannons sweep from catBaseX
+    const isSpot = cType === 2 || cType === 3 || cType === 4;
+    if (!isSpot) {
+      const beamFront = this.catBaseX - progress * CANNON_RANGE;
+      this.cannonBeam.x = Math.max(this.enemyBaseX, beamFront);
+    }
+
+    const spotX = this.cannonBeam.targetX ?? this.cannonBeam.x;
+    const spotRadius = cType === 3 ? 210 : 165;
 
     for (const ent of this.entities) {
-      if (ent.side !== 'enemy' || !isTargetable(ent)) continue;
+      if (ent.side !== 'enemy') continue;
       if (this.cannonBeam.hitUids.has(ent.uid)) continue;
-      if (ent.x >= this.cannonBeam.x && ent.x <= this.catBaseX) {
-        this.cannonBeam.hitUids.add(ent.uid);
-        this.applyDirectDamage(
-          ent,
-          Math.round(CANNON_DAMAGE * this.bonuses.cannonDamageMult),
-          true,
-          false,
-          'hit',
-          false,
-          false,
-          false,
-          false,
-        );
+
+      // Holy Blast (5) can hit burrowing underground Zombies!
+      const canHitBurrow = cType === 5 && ent.state === 'burrow';
+      if (!isTargetable(ent) && !canHitBurrow) continue;
+
+      const inHitZone = isSpot
+        ? Math.abs(ent.x - spotX) <= spotRadius && this.cannonBeam.elapsed >= 4
+        : ent.x >= this.cannonBeam.x && ent.x <= this.catBaseX;
+      if (!inHitZone) continue;
+
+      this.cannonBeam.hitUids.add(ent.uid);
+      const baseDmg = Math.round(CANNON_DAMAGE * this.bonuses.cannonDamageMult * (1 + (lv - 1) * 0.04));
+
+      if (cType === 0) {
+        // 0 Normal Cannon: damage + knockback
+        this.applyDirectDamage(ent, baseDmg, true, false, 'hit', false, false, false, false);
+      } else if (cType === 1) {
+        // 1 Slow Beam: Slow enemies (90 + lv*4 frames)
+        if (!ent.abilities.slowImmunity) {
+          ent.slowTimer = Math.max(ent.slowTimer, 90 + lv * 4);
+        }
+        this.applyDirectDamage(ent, Math.round(baseDmg * 0.25), false, false, 'hit', false, false, false, false);
+      } else if (cType === 2) {
+        // 2 Iron Wall: barrier entity already spawned in fireCannon()
+      } else if (cType === 3) {
+        // 3 Thunderbolt: Freeze enemies (45 + lv*2 frames) + lightning damage
+        if (!ent.abilities.freezeImmunity) {
+          ent.freezeTimer = Math.max(ent.freezeTimer, 45 + lv * 2);
+        }
+        this.applyDirectDamage(ent, Math.round(baseDmg * 0.8), false, false, 'hit', false, false, false, false);
+      } else if (cType === 4) {
+        // 4 Waterblast: % Max HP damage — massive bonus vs Metal (bypasses metal 1-dmg cap via crit=true!)
+        const isMetal = ent.traits.includes('Metal');
+        const pct = isMetal ? 0.15 + lv * 0.015 : 0.02 + lv * 0.004;
+        const dmg = Math.max(1, Math.round(ent.maxHp * pct));
+        this.applyDirectDamage(ent, dmg, false, isMetal, 'hit', false, false, false, false);
+      } else if (cType === 5) {
+        // 5 Holy Blast: Unburrows Zombies + % max HP damage + Freeze vs Zombie!
+        const isZombie = ent.traits.includes('Zombie');
+        if (ent.state === 'burrow') {
+          ent.state = 'walk';
+          ent.burrowTimer = 0;
+        }
+        if (isZombie) {
+          if (!ent.abilities.freezeImmunity) {
+            ent.freezeTimer = Math.max(ent.freezeTimer, 60 + lv * 3);
+          }
+          const dmg = Math.max(1, Math.round(ent.maxHp * (0.08 + lv * 0.006)));
+          this.applyDirectDamage(ent, dmg, true, false, 'zombieKill', false, true, false, false);
+        } else {
+          this.applyDirectDamage(ent, Math.round(baseDmg * 0.3), false, false, 'hit', false, false, false, false);
+        }
+      } else if (cType === 6) {
+        // 6 Breakerblast: 100% Barrier Break + strong Knockback!
+        this.applyDirectDamage(ent, Math.round(baseDmg * 0.7), true, false, 'hit', false, false, true, false);
+      } else if (cType === 7) {
+        // 7 Curseblast: Curse enemies (120 + lv*6 frames)
+        if (!ent.abilities.curseImmunity) {
+          ent.curseTimer = Math.max(ent.curseTimer, 120 + lv * 6);
+        }
+        this.applyDirectDamage(ent, Math.round(baseDmg * 0.35), false, false, 'hit', false, false, false, false);
       }
     }
 
