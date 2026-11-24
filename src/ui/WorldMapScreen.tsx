@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EoCChapterData } from '../engine/battle';
 import { BATTLE_ITEM_LIST, getMaxEnergy, isStageUnlocked, type SaveData } from '../game/saveStore';
-import type { BattleItemsLoadout } from '../game/types';
+import { describeRestriction, validateLineupForRestriction } from '../game/restrictions';
+import type { BattleItemsLoadout, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -46,6 +47,7 @@ export function WorldMapScreen({
   onOpenUpgrade,
 }: Props) {
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
+  const unitsReq = useJson<Unit[]>('/data/units.json');
   const [walkFrame, setWalkFrame] = useState(0);
   const [cam, setCam] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ active: boolean; sx: number; sy: number; cx: number; cy: number }>({
@@ -103,6 +105,11 @@ export function WorldMapScreen({
   const clears = save.clearedStages[selectedStage.code] ?? 0;
   const treasure = save.treasures[selectedStage.code] ?? 0;
   const selUnlocked = isStageUnlocked(save, chapter.chapter, selectedStage.id);
+  const unitByAsset = new Map((unitsReq.data ?? []).map((u) => [u.assetId, u]));
+  const restTags = describeRestriction(selectedStage.restriction);
+  const restCheck = save.sandboxMode
+    ? { ok: true, errors: [] }
+    : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, chapter.costMult, selectedStage.restriction);
 
   return (
     <div className="bc-map-root">
@@ -309,6 +316,11 @@ export function WorldMapScreen({
             <span>敵城 HP {selectedStage.baseHp.toLocaleString()}</span>
             <span>通關 {clears} 次</span>
             <span>倍率 ×{chapter.enemyMult}</span>
+            {restTags.length > 0 ? (
+              <span className={restCheck.ok ? 'rest-tag ok' : 'rest-tag fail'}>
+                ⚠ {restTags.join(' / ')}
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -325,7 +337,8 @@ export function WorldMapScreen({
         <button
           type="button"
           className="bc-attack-btn"
-          disabled={!selUnlocked}
+          disabled={!selUnlocked || !restCheck.ok}
+          title={!restCheck.ok ? `編隊不符出擊限制：${restCheck.errors[0] ?? ''}` : '出擊'}
           onClick={() => onStartBattle(selectedStage.energy || 0)}
         >
           <SpriteCut cut={IMG031.attackBtnFrame} scale={1.12} />

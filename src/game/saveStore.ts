@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
-import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, StageDef, TalentDef, Unit, UserRankRewardDef } from './types';
+import type { BattleItemsLoadout, CannonDef, CatfruitStageDef, SolSubChapterDef, StageDef, TalentDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
 
@@ -692,14 +692,16 @@ export function isStageUnlocked(save: SaveData, chapter: number, stageId: number
   if (save.sandboxMode) return true;
   if (chapter === 1 && stageId === 0) return true;
   if (stageId > 0) {
-    const prefix = chapter <= 3 ? `eoc${chapter}` : `itf${chapter - 3}`;
+    const prefix = chapter <= 3 ? `eoc${chapter}` : chapter <= 6 ? `itf${chapter - 3}` : `cotc${chapter - 6}`;
     const prevCode = `${prefix}-${String(stageId - 1).padStart(2, '0')}`;
     return (save.clearedStages[prevCode] ?? 0) > 0;
   }
-  if (chapter === 2 || chapter === 4) return (save.clearedStages['eoc1-47'] ?? 0) > 0;
+  if (chapter === 2 || chapter === 4 || chapter === 7) return (save.clearedStages['eoc1-47'] ?? 0) > 0;
   if (chapter === 3) return (save.clearedStages['stage49'] ?? 0) > 0;
   if (chapter === 5) return (save.clearedStages['itf1-47'] ?? 0) > 0;
   if (chapter === 6) return (save.clearedStages['itf2-47'] ?? 0) > 0;
+  if (chapter === 8) return (save.clearedStages['cotc1-47'] ?? 0) > 0;
+  if (chapter === 9) return (save.clearedStages['cotc2-47'] ?? 0) > 0;
   return false;
 }
 
@@ -949,5 +951,73 @@ export function equipCannonInSave(
   return {
     ok: true,
     next: { ...save, equippedCannon: cannonId },
+  };
+}
+
+// ==================== R7: Stories of Legend (傳奇關卡) Crown Progression ====================
+
+export function getSolStageClearKey(stageCode: string, crown: number): string {
+  return `${stageCode}-c${crown}`;
+}
+
+export function getSolCrownClearedCount(save: SaveData, sub: SolSubChapterDef, crown: number): number {
+  let count = 0;
+  for (const st of sub.stages) {
+    if ((save.clearedStages[getSolStageClearKey(st.code, crown)] ?? 0) > 0) count++;
+  }
+  return count;
+}
+
+export function isSolCrownUnlocked(save: SaveData, sub: SolSubChapterDef, crown: number): boolean {
+  if (save.sandboxMode || crown <= 1) return true;
+  return getSolCrownClearedCount(save, sub, crown - 1) >= sub.stages.length;
+}
+
+export function applySolVictoryToSave(
+  save: SaveData,
+  sub: SolSubChapterDef,
+  stage: StageDef,
+  crown: number,
+  xpMult: number,
+  rollFn: () => number = Math.random,
+  loadout?: BattleItemsLoadout,
+): { next: SaveData; reward: StageRewardResult } {
+  const clearKey = getSolStageClearKey(stage.code, crown);
+  const prevClears = save.clearedStages[clearKey] ?? 0;
+  const firstClear = prevClears === 0;
+  const isFinalStage = stage.id === sub.stages[sub.stages.length - 1]?.id;
+  const crownMult = (sub.crownMults[crown - 1] ?? 100) / 100;
+  const jobMult = loadout?.catJobs ? 1.5 : 1.0;
+
+  const baseXp = Math.max(2500, (sub.id + 1) * 1400 + (stage.energy || 50) * 65);
+  const xpEarned = Math.round(baseXp * crownMult * (firstClear ? 1.4 : 1.0) * xpMult * jobMult);
+  // Authentic PONOS SoL reward: clearing a sub-chapter's final stage on a crown for the first time grants +30 Cat Food + 1 Leadership!
+  const catfoodEarned = firstClear && isFinalStage ? 30 : 0;
+  const leadershipBonus = firstClear && isFinalStage ? 1 : 0;
+
+  const droppedItemIds: number[] = [];
+  const nextItems = { ...save.items };
+  const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
+  droppedItemIds.push(matId);
+  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
+
+  return {
+    reward: {
+      xpEarned,
+      catfoodEarned,
+      ticketEarned: false,
+      firstClear,
+      treasureDropped: 0,
+      treasureUpgraded: false,
+      droppedItemIds,
+    },
+    next: {
+      ...save,
+      xp: save.xp + xpEarned,
+      catfood: save.catfood + catfoodEarned,
+      leadership: save.leadership + leadershipBonus,
+      items: nextItems,
+      clearedStages: { ...save.clearedStages, [clearKey]: prevClears + 1 },
+    },
   };
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { computeUserRank, getMaxEnergy, getTreasureSummary, isStageUnlocked, type SaveData } from '../game/saveStore';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
-import { IMG006, IMG007, IMG010, IMG011, IMG011_FUTURE, IMG050 } from './ponos/cuts';
+import { IMG006, IMG007, IMG010, IMG011, IMG011_FUTURE, IMG011_SPACE, IMG050 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -13,6 +13,7 @@ interface Props {
   onOpenUpgrade: () => void;
   onOpenGacha: () => void;
   onOpenCatfruit: () => void;
+  onOpenSol: () => void;
   onOpenUserRank: () => void;
   onOpenOtoto: () => void;
   onUseLeadership: () => void;
@@ -28,7 +29,7 @@ const CAT_QUOTES = [
   '戰鬥中可以用 1-0 快捷鍵出兵、Q 升錢包、Space 發射貓咪砲！',
 ];
 
-const CHAPTER_CARDS = [IMG011.ch1Card, IMG011.ch2Card, IMG011.ch3Card, IMG011_FUTURE.ch1Card, IMG011_FUTURE.ch2Card, IMG011_FUTURE.ch3Card];
+const CHAPTER_CARDS = [IMG011.ch1Card, IMG011.ch2Card, IMG011.ch3Card, IMG011_FUTURE.ch1Card, IMG011_FUTURE.ch2Card, IMG011_FUTURE.ch3Card, IMG011_SPACE.ch1Card, IMG011_SPACE.ch2Card, IMG011_SPACE.ch3Card];
 
 export function BaseMenuScreen({
   save,
@@ -39,6 +40,7 @@ export function BaseMenuScreen({
   onOpenUpgrade,
   onOpenGacha,
   onOpenCatfruit,
+  onOpenSol,
   onOpenUserRank,
   onOpenOtoto,
   onUseLeadership,
@@ -76,7 +78,7 @@ export function BaseMenuScreen({
           </span>
         </button>
 
-        <div className="bc-base-banner-title">貓咪基地 · {chapterIdx < 3 ? `世界篇 第${chapterIdx + 1}章` : `未來篇 第${chapterIdx - 2}章`}</div>
+        <div className="bc-base-banner-title">貓咪基地 · {chapterIdx < 3 ? `世界篇 第${chapterIdx + 1}章` : chapterIdx < 6 ? `未來篇 第${chapterIdx - 2}章` : `宇宙篇 第${chapterIdx - 5}章`}</div>
 
         <div className="bc-energy-pill">
           <span>⚡ {save.energy}/{maxEnergy}</span>
@@ -127,9 +129,9 @@ export function BaseMenuScreen({
           </button>
 
           <div className="bc-base-chapter-row">
-            {[0, 1, 2, 3, 4, 5].map((idx) => {
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((idx) => {
               const unlocked = isStageUnlocked(save, idx + 1, 0);
-              const label = idx < 3 ? `世界${idx + 1}` : `未來${idx - 2}`;
+              const label = idx < 3 ? `世界${idx + 1}` : idx < 6 ? `未來${idx - 2}` : `宇宙${idx - 5}`;
               return (
                 <button
                   key={idx}
@@ -148,6 +150,9 @@ export function BaseMenuScreen({
 
           <div className="bc-base-sub-row">
             <span>通關 {clearedCount} 關 · 寶物 {treas.pct}% (金{treas.goldCount} 銀{treas.silverCount} 銅{treas.bronzeCount})</span>
+            <button type="button" className="bc-mini-dev sol" onClick={onOpenSol}>
+              📜 傳奇關卡
+            </button>
             <button type="button" className="bc-mini-dev cf" onClick={onOpenCatfruit}>
               🌿 貓薄荷
             </button>

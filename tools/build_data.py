@@ -1092,6 +1092,172 @@ def build_bgs(raw: Path) -> list[dict]:
     return out
 
 
+def load_stage_options(raw: Path) -> dict[tuple[int, int, int], dict]:
+    """Parse DataLocal/Stage_option.csv -> {(mapId, star0based, stageId): restrictionDict}."""
+    opt_path = raw / "DataLocal" / "Stage_option.csv"
+    out: dict[tuple[int, int, int], dict] = {}
+    if not opt_path.exists():
+        return out
+    for row in read_csv_rows(opt_path):
+        if not row or str(row[0]).strip().startswith("//"):
+            continue
+        vals = [cell_int(c) for c in row]
+        if len(vals) < 8 or vals[0] is None or vals[1] is None or vals[2] is None:
+            continue
+        mid, star, sid = vals[0], vals[1], vals[2]
+        rarity_mask = vals[3] or 0
+        max_deploy = vals[4] or 0
+        only_row1 = (vals[5] or 0) == 1
+        min_cost = vals[6] or 0
+        max_cost = vals[7] or 0
+        group_id = vals[8] if len(vals) > 8 and vals[8] is not None else 0
+        if any([rarity_mask, max_deploy, only_row1, min_cost, max_cost]):
+            out[(mid, star, sid)] = {
+                "rarityMask": rarity_mask,
+                "maxDeploy": max_deploy,
+                "onlyRow1": only_row1,
+                "minCost": min_cost,
+                "maxCost": max_cost,
+                "groupId": group_id,
+            }
+    return out
+
+
+def build_stages_sol(raw: Path) -> list[dict]:
+    """Export all 49 classic Stories of Legend (傳奇關卡) sub-chapters (000..048) with 1★-4★ crown multipliers."""
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+
+    map_names: dict[int, str] = {}
+    mn_path = res_dir / "Map_Name.csv"
+    if mn_path.exists():
+        for line in mn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            parts = line.split("|")
+            if len(parts) >= 2:
+                mid = cell_int(parts[0])
+                if mid is not None and parts[1].strip():
+                    map_names[mid] = parts[1].strip()
+
+    rn_stage_names: list[list[str]] = []
+    sn_path = res_dir / "StageName_RN_tw.csv"
+    if sn_path.exists():
+        for line in sn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            rn_stage_names.append([x.strip() for x in line.split("|") if x.strip() and x.strip() != "＠"])
+
+    crown_opts: dict[int, tuple[int, list[int]]] = {}
+    mo_path = data_dir / "Map_option.csv"
+    if mo_path.exists():
+        for row in read_csv_rows(mo_path)[1:]:
+            if len(row) < 7:
+                continue
+            sid = cell_int(row[0])
+            if sid is None:
+                continue
+            max_stars = max(1, min(4, cell_int(row[1]) or 4))
+            mults = [
+                cell_int(row[3]) or 100,
+                cell_int(row[4]) or 150,
+                cell_int(row[5]) or 200,
+                cell_int(row[6]) or 300,
+            ]
+            crown_opts[sid] = (max_stars, mults[:max_stars])
+
+    stage_opts = load_stage_options(raw)
+    subchapters: list[dict] = []
+
+    for sub_idx in range(49):
+        msd_path = data_dir / f"MapStageDataN_{sub_idx:03d}.csv"
+        msd_rows = read_csv_rows(msd_path) if msd_path.exists() else []
+        names_row = rn_stage_names[sub_idx] if sub_idx < len(rn_stage_names) else []
+        max_crowns, crown_mults = crown_opts.get(sub_idx, (4, [100, 150, 200, 300]))
+        four_star_rest = stage_opts.get((sub_idx, 3, -1)) or {
+            "rarityMask": 6,
+            "maxDeploy": 0,
+            "onlyRow1": False,
+            "minCost": 0,
+            "maxCost": 0,
+            "groupId": 0,
+        }
+
+        stages: list[dict] = []
+        for st_idx in range(12):
+            csv_path = data_dir / f"stageRN{sub_idx:03d}_{st_idx:02d}.csv"
+            if not csv_path.exists():
+                break
+            rows = read_csv_rows(csv_path)
+            if len(rows) < 2:
+                continue
+            meta = [cell_int(c) or 0 for c in rows[0]]
+            hdr = [cell_int(c) or 0 for c in rows[1]]
+            while len(hdr) < 9:
+                hdr.append(0)
+
+            energy, bgm_id, boss_hp, boss_bgm = 50, 3, 0, 4
+            if st_idx + 2 < len(msd_rows):
+                nrow = [cell_int(c) or 0 for c in msd_rows[st_idx + 2]]
+                if len(nrow) >= 5:
+                    energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+
+            waves: list[dict] = []
+            for row in rows[2:]:
+                if not row:
+                    continue
+                t_unit_row = cell_int(row[0]) or 0
+                if t_unit_row < 2:
+                    continue
+                vals = [cell_int(c) or 0 for c in row]
+                while len(vals) < 10:
+                    vals.append(0)
+                waves.append(
+                    {
+                        "enemyId": t_unit_row - 2,
+                        "tUnitRow": t_unit_row,
+                        "count": vals[1],
+                        "startFrame": vals[2] * 2,
+                        "minRespawn": vals[3] * 2,
+                        "maxRespawn": vals[4] * 2,
+                        "baseHpPercent": vals[5],
+                        "zMin": vals[6],
+                        "zMax": vals[7],
+                        "bossType": vals[8],
+                        "magnification": vals[9] if vals[9] > 0 else 100,
+                    }
+                )
+            st_name = names_row[st_idx] if st_idx < len(names_row) else f"第 {st_idx + 1} 關"
+            stages.append(
+                {
+                    "id": st_idx,
+                    "code": f"sol-{sub_idx:02d}-{st_idx:02d}",
+                    "name": st_name,
+                    "energy": energy,
+                    "width": hdr[0] or 4200,
+                    "baseHp": hdr[1] or 60000,
+                    "minSpawnInterval": hdr[2],
+                    "maxSpawnInterval": hdr[3],
+                    "bgId": hdr[4],
+                    "maxEnemies": hdr[5] or 10,
+                    "castleId": meta[0] if meta else hdr[6],
+                    "bgmId": bgm_id,
+                    "bossBgmHpPercent": boss_hp,
+                    "bossBgmId": boss_bgm,
+                    "waves": waves,
+                }
+            )
+        if stages:
+            subchapters.append(
+                {
+                    "id": sub_idx,
+                    "code": f"sol-{sub_idx:02d}",
+                    "name": map_names.get(sub_idx, f"傳奇關卡 #{sub_idx + 1}"),
+                    "maxCrowns": max_crowns,
+                    "crownMults": crown_mults,
+                    "fourStarRestriction": four_star_rest,
+                    "stages": stages,
+                }
+            )
+    return subchapters
+
+
 def build_stages_eoc1(raw: Path) -> list[dict]:
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
@@ -1379,11 +1545,115 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
             }
         )
 
+    # Cats of the Cosmos (宇宙篇) Chapters 1-3: stageSpace07..09_00..47.csv + StageName2_tw.csv + Stage_option.csv (3006..3008)
+    import math
+    cotc_names: list[str] = []
+    cotc_name_path = res_dir / "StageName2_tw.csv"
+    if cotc_name_path.exists():
+        cotc_names = [l.split("|")[0].strip() for l in cotc_name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
+    stage_opts = load_stage_options(raw)
+
+    cotc_chapters: list[dict] = []
+    for cotc_idx, (sp_num, norm_file, opt_map_id) in enumerate(
+        [(7, "stageNormal2_0.csv", 3006), (8, "stageNormal2_1.csv", 3007), (9, "stageNormal2_2.csv", 3008)],
+        start=1,
+    ):
+        norm_rows = read_csv_rows(data_dir / norm_file) if (data_dir / norm_file).exists() else []
+        st_list: list[dict] = []
+        for s_idx in range(48):
+            csv_path = data_dir / f"stageSpace{sp_num:02d}_{s_idx:02d}.csv"
+            if not csv_path.exists():
+                continue
+            rows = read_csv_rows(csv_path)
+            if not rows:
+                continue
+            hdr = [cell_int(c) or 0 for c in rows[0]]
+            while len(hdr) < 9:
+                hdr.append(0)
+            tw_idx = (45 - s_idx) if s_idx <= 45 else s_idx
+            sname = cotc_names[tw_idx] if 0 <= tw_idx < len(cotc_names) and cotc_names[tw_idx] else f"宇宙篇 第{s_idx + 1}關"
+            t = s_idx / 47.0
+            ang = t * math.pi * 4.2 + 0.4
+            rx = 90 + t * 380
+            ry = 55 + t * 225
+            map_pos = {
+                "x": round(max(50, min(970, 510 + math.cos(ang) * rx)), 1),
+                "y": round(max(50, min(595, 325 + math.sin(ang) * ry)), 1),
+                "w": 28,
+                "h": 28,
+            }
+            energy, bgm_id, boss_hp, boss_bgm = 50, 66, 0, 67
+            if s_idx + 2 < len(norm_rows):
+                nrow = [cell_int(c) or 0 for c in norm_rows[s_idx + 2]]
+                if len(nrow) >= 5:
+                    energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+            waves: list[dict] = []
+            for row in rows[1:]:
+                if not row:
+                    continue
+                t_unit_row = cell_int(row[0]) or 0
+                if t_unit_row < 2:
+                    continue
+                vals = [cell_int(c) or 0 for c in row]
+                while len(vals) < 10:
+                    vals.append(0)
+                waves.append(
+                    {
+                        "enemyId": t_unit_row - 2,
+                        "tUnitRow": t_unit_row,
+                        "count": vals[1],
+                        "startFrame": vals[2] * 2,
+                        "minRespawn": vals[3] * 2,
+                        "maxRespawn": vals[4] * 2,
+                        "baseHpPercent": vals[5],
+                        "zMin": vals[6],
+                        "zMax": vals[7],
+                        "bossType": vals[8],
+                        "magnification": vals[9] if vals[9] > 0 else 100,
+                    }
+                )
+            restriction = stage_opts.get((opt_map_id, 0, s_idx))
+            st_obj: dict[str, Any] = {
+                "id": s_idx,
+                "code": f"cotc{cotc_idx}-{s_idx:02d}",
+                "name": sname,
+                "twIndex": tw_idx,
+                "mapPos": map_pos,
+                "energy": energy,
+                "width": hdr[0],
+                "baseHp": hdr[1],
+                "minSpawnInterval": hdr[2],
+                "maxSpawnInterval": hdr[3],
+                "bgId": hdr[4],
+                "maxEnemies": hdr[5],
+                "castleId": hdr[6],
+                "bgmId": bgm_id,
+                "bossBgmHpPercent": boss_hp,
+                "bossBgmId": boss_bgm,
+                "waves": waves,
+            }
+            if restriction:
+                st_obj["restriction"] = restriction
+            st_list.append(st_obj)
+        cotc_chapters.append(
+            {
+                "chapter": 6 + cotc_idx,
+                "saga": "cotc",
+                "sagaChapter": cotc_idx,
+                "name": f"宇宙篇 第{cotc_idx}章",
+                "mapImage": "/assets/ui/img018_space.png",
+                "costMult": 1.5,
+                "enemyMult": 1.0,
+                "stages": st_list,
+            }
+        )
+
     return [
         {"chapter": 1, "saga": "eoc", "sagaChapter": 1, "name": "世界篇 第1章", "mapImage": "/assets/ui/img018_tw.png", "costMult": 1.0, "enemyMult": 1.0, "stages": stages_eoc1},
         {"chapter": 2, "saga": "eoc", "sagaChapter": 2, "name": "世界篇 第2章", "mapImage": "/assets/ui/img018_tw.png", "costMult": 1.5, "enemyMult": 1.5, "stages": ch2_stages},
         {"chapter": 3, "saga": "eoc", "sagaChapter": 3, "name": "世界篇 第3章", "mapImage": "/assets/ui/img018_tw.png", "costMult": 2.0, "enemyMult": 4.0, "stages": ch3_stages},
         *itf_chapters,
+        *cotc_chapters,
     ]
 
 
@@ -1813,6 +2083,17 @@ def main() -> None:
     catfruit_stages = build_catfruit_stages(raw)
     user_rank_data = build_user_rank(raw)
     cannons_data = build_cannons(raw, assets)
+    sol_chapters = build_stages_sol(raw)
+    ui_dir = assets / "ui"
+    ui_dir.mkdir(parents=True, exist_ok=True)
+    for src_img in (
+        raw / "Server" / "ImageServer" / "img018_space.png",
+        raw / "ImageLocal" / "img011_01_chapter_space.png",
+    ):
+        if src_img.exists():
+            dst_img = ui_dir / src_img.name
+            if not dst_img.exists() or dst_img.stat().st_size != src_img.stat().st_size:
+                shutil.copy2(src_img, dst_img)
     atlases = build_atlases(raw, assets)
     anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages)
     core_audio = export_core_audio(raw, assets)
@@ -1860,6 +2141,7 @@ def main() -> None:
     dump("stages_catfruit.json", catfruit_stages)
     dump("user_rank.json", user_rank_data)
     dump("cannons.json", cannons_data)
+    dump("stages_sol.json", sol_chapters)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

@@ -119,6 +119,15 @@ export interface StageWave {
   magnification: number;
 }
 
+export interface StageRestriction {
+  rarityMask: number;
+  maxDeploy: number;
+  onlyRow1: boolean;
+  minCost: number;
+  maxCost: number;
+  groupId?: number;
+}
+
 export interface StageDef {
   id: number;
   code: string;
@@ -137,6 +146,7 @@ export interface StageDef {
   bossBgmHpPercent: number;
   bossBgmId: number;
   waves: StageWave[];
+  restriction?: StageRestriction;
 }
 
 export interface AtlasCut {
@@ -293,4 +303,14 @@ export interface BattleItemsLoadout {
   catCpu: boolean;
   catJobs: boolean;
   sniperCat: boolean;
+}
+
+export interface SolSubChapterDef {
+  id: number;
+  code: string;
+  name: string;
+  maxCrowns: number;
+  crownMults: number[];
+  fourStarRestriction: StageRestriction;
+  stages: StageDef[];
 }

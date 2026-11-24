@@ -290,3 +290,10 @@ export const IMG011_FUTURE = {
   ch2Card: r(A11F, 331, 1, 328, 263),
   ch3Card: r(A11F, 661, 1, 328, 263),
 };
+
+const A11S = { atlas: '/assets/ui/img011_01_chapter_space.png', atlasW: 1024, atlasH: 512 };
+export const IMG011_SPACE = {
+  ch1Card: r(A11S, 1, 1, 328, 263),
+  ch2Card: r(A11S, 331, 1, 328, 263),
+  ch3Card: r(A11S, 661, 1, 328, 263),
+};

@@ -244,7 +244,7 @@ export class BattleEngine {
       cannonMaxCharge: CANNON_CHARGE_MAX,
       cannonBeam: this.cannonBeam,
       catCount: this.catCount,
-      maxCats: MAX_CATS,
+      maxCats: this.stage.restriction?.maxDeploy ? Math.min(MAX_CATS, this.stage.restriction.maxDeploy) : MAX_CATS,
       enemyCount: this.enemyCount,
       maxEnemies: Math.max(1, this.stage.maxEnemies || 10),
       bossShockwaveTimer: this.bossShockwaveTimer,
@@ -265,7 +265,8 @@ export class BattleEngine {
     if (!slot) return false;
     if (slot.cooldownLeft > 0) return false;
     if (this.money < slot.cost) return false;
-    if (this.catCount >= MAX_CATS) return false;
+    const maxCatsAllowed = this.stage.restriction?.maxDeploy ? Math.min(MAX_CATS, this.stage.restriction.maxDeploy) : MAX_CATS;
+    if (this.catCount >= maxCatsAllowed) return false;
     return true;
   }
 

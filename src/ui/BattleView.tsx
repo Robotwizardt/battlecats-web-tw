@@ -14,6 +14,7 @@ import {
 import { aggregateBonuses, matchActiveCombos } from '../game/combos';
 import {
   applyCatfruitVictoryToSave,
+  applySolVictoryToSave,
   applyStageVictoryToSave,
   getEffectiveCatLevel,
   getTreasureSummary,
@@ -22,7 +23,7 @@ import {
   type StageRewardResult,
 } from '../game/saveStore';
 import { applyTalentsToUnit } from '../game/talents';
-import type { BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, Enemy, GameItemDef, TalentDef, Unit } from '../game/types';
+import type { BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, Enemy, GameItemDef, SolSubChapterDef, StageDef, TalentDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -40,6 +41,7 @@ interface Props {
   chapterIdx: number;
   stageIdx: number;
   catfruitStage?: CatfruitStageDef | null;
+  solRun?: { sub: SolSubChapterDef; stage: StageDef; crown: number } | null;
   battleItems?: BattleItemsLoadout;
   onChangeStage: (chapterIdx: number, stageIdx: number) => void;
   onExitToMap: () => void;
@@ -55,7 +57,7 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, battleItems, onChangeStage, onExitToMap, onNavigate }: Props) {
+export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, solRun = null, battleItems, onChangeStage, onExitToMap, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
@@ -178,7 +180,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   }, [activeCombos, save]);
 
   const currentChapter = chaptersReq.data?.[chapterIdx] ?? null;
-  const currentStage = catfruitStage ?? currentChapter?.stages[stageIdx] ?? null;
+  const currentStage = solRun?.stage ?? catfruitStage ?? currentChapter?.stages[stageIdx] ?? null;
 
   const syncHud = useCallback(
     (eng: BattleEngine) => {
@@ -200,16 +202,18 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         rewardClaimedRef.current = true;
         let capturedReward: StageRewardResult | null = null;
         updateSave((prev) => {
-          const res = catfruitStage
-            ? applyCatfruitVictoryToSave(prev, catfruitStage, aggregated.xpMult, Math.random, battleItems)
-            : applyStageVictoryToSave(prev, currentChapter.chapter, currentStage, aggregated.xpMult, Math.random, battleItems);
+          const res = solRun
+            ? applySolVictoryToSave(prev, solRun.sub, solRun.stage, solRun.crown, aggregated.xpMult, Math.random, battleItems)
+            : catfruitStage
+              ? applyCatfruitVictoryToSave(prev, catfruitStage, aggregated.xpMult, Math.random, battleItems)
+              : applyStageVictoryToSave(prev, currentChapter.chapter, currentStage, aggregated.xpMult, Math.random, battleItems);
           capturedReward = res.reward;
           return res.next;
         });
         setLastReward(capturedReward);
       }
     },
-    [catfruitStage, currentChapter, currentStage, aggregated.xpMult, battleItems, updateSave],
+    [solRun, catfruitStage, currentChapter, currentStage, aggregated.xpMult, battleItems, updateSave],
   );
 
   // Initialize battle engine & load all stage/unit/enemy anims (supports all 882 cats + 792 enemies!)
@@ -225,8 +229,12 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
       enemies: enemiesMap,
       animDurations,
       seed: 157000 + currentChapter.chapter * 1000 + currentStage.id * 31 + runToken,
-      chapterCostMult: catfruitStage ? 1.5 : currentChapter.costMult,
-      chapterEnemyMult: catfruitStage ? 1.0 : currentChapter.enemyMult,
+      chapterCostMult: solRun || catfruitStage ? 1.5 : currentChapter.costMult,
+      chapterEnemyMult: solRun
+        ? (solRun.sub.crownMults[solRun.crown - 1] ?? 100) / 100
+        : catfruitStage
+          ? 1.0
+          : currentChapter.enemyMult,
       catBaseHp: 1000 + ((save.cannonLevels[0] ?? 1) - 1) * 400,
       bonuses: aggregated.battle,
       battleItems,
@@ -306,6 +314,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     battleItems,
     save.equippedCannon,
     save.cannonLevels,
+    solRun,
     runToken,
     syncHud,
   ]);
@@ -528,7 +537,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         {battleItems?.catJobs ? <span className="bc-hud-active-chip">📘XP×1.5</span> : null}
 
         <div className="bc-stage-pill">
-          {catfruitStage ? '貓薄荷關卡' : currentChapter.name} · {currentStage.name}
+          {solRun ? `傳奇 ${solRun.sub.name} (${solRun.crown}★)` : catfruitStage ? '貓薄荷關卡' : currentChapter.name} · {currentStage.name}
         </div>
       </div>
 

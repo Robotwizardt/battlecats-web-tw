@@ -8,7 +8,7 @@ import {
   useLeadershipInSave,
   useSaveStore,
 } from './game/saveStore';
-import type { BattleItemsLoadout, CatfruitStageDef } from './game/types';
+import type { BattleItemsLoadout, CatfruitStageDef, SolSubChapterDef, StageDef } from './game/types';
 import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
 import { BaseMenuScreen } from './ui/BaseMenuScreen';
@@ -21,6 +21,7 @@ import { Stage } from './ui/Stage';
 import { TitleScreen } from './ui/TitleScreen';
 import { UpgradeView } from './ui/UpgradeView';
 import { OtotoScreen } from './ui/OtotoScreen';
+import { SolStagesScreen } from './ui/SolStagesScreen';
 import { UserRankScreen } from './ui/UserRankScreen';
 import { WorldMapScreen } from './ui/WorldMapScreen';
 
@@ -29,6 +30,7 @@ type Screen =
   | 'base'
   | 'map'
   | 'catfruit'
+  | 'sol'
   | 'userrank'
   | 'ototo'
   | 'battle'
@@ -46,6 +48,7 @@ function readInitialScreen(): Screen {
     h === 'base' ||
     h === 'map' ||
     h === 'catfruit' ||
+    h === 'sol' ||
     h === 'userrank' ||
     h === 'ototo' ||
     h === 'battle' ||
@@ -69,6 +72,7 @@ export default function App() {
   const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
   const [activeCatfruitStage, setActiveCatfruitStage] = useState<CatfruitStageDef | null>(null);
+  const [activeSolRun, setActiveSolRun] = useState<{ sub: SolSubChapterDef; stage: StageDef; crown: number } | null>(null);
   const [activeBattleLoadout, setActiveBattleLoadout] = useState<BattleItemsLoadout>({ ...EMPTY_BATTLE_LOADOUT });
   const [battleError, setBattleError] = useState<string | null>(null);
   const { save, updateSave } = useSaveStore();
@@ -107,7 +111,11 @@ export default function App() {
     updateSave((prev) => toggleBattleItemInSave(prev, key));
   };
 
-  const launchBattle = (energyCost: number, cfStage: CatfruitStageDef | null) => {
+  const launchBattle = (
+    energyCost: number,
+    cfStage: CatfruitStageDef | null,
+    solRun: { sub: SolSubChapterDef; stage: StageDef; crown: number } | null = null,
+  ) => {
     const res = spendEnergyAndItemsForStage(save, energyCost);
     if (!res.ok) {
       menuSndRef.current?.playSfxId(UI_SFX.cancel);
@@ -117,6 +125,7 @@ export default function App() {
     updateSave(() => res.next);
     setActiveBattleLoadout(res.loadout);
     setActiveCatfruitStage(cfStage);
+    setActiveSolRun(solRun);
     go('battle', UI_SFX.confirm);
   };
 
@@ -177,6 +186,7 @@ export default function App() {
           }}
           onOpenGacha={() => go('gacha', UI_SFX.confirm)}
           onOpenCatfruit={() => go('catfruit', UI_SFX.confirm)}
+          onOpenSol={() => go('sol', UI_SFX.confirm)}
           onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
           onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
           onUseLeadership={handleUseLeadership}
@@ -271,6 +281,22 @@ export default function App() {
     );
   }
 
+  if (screen === 'sol') {
+    return (
+      <Stage>
+        <SolStagesScreen
+          save={save}
+          onLaunchSolStage={(sub, st, crown) => launchBattle(st.energy || 0, null, { sub, stage: st, crown })}
+          onToggleBattleItem={handleToggleBattleItem}
+          onUseLeadership={handleUseLeadership}
+          onOpenLineup={() => go('lineup', UI_SFX.tap)}
+          battleError={battleError}
+          onBack={() => go('base', UI_SFX.cancel)}
+        />
+      </Stage>
+    );
+  }
+
   if (screen === 'userrank') {
     return (
       <Stage>
@@ -304,6 +330,7 @@ export default function App() {
           chapterIdx={chapterIdx}
           stageIdx={stageIdx}
           catfruitStage={activeCatfruitStage}
+          solRun={activeSolRun}
           battleItems={activeBattleLoadout}
           onChangeStage={(ch, st) => {
             setActiveCatfruitStage(null);
