@@ -4180,3 +4180,14 @@ button {
 .bc-ev-reward-line { font-size: 12px; font-weight: 800; margin-top: 2px; }
 .bc-ev-reward-line .gold { color: #fde047; }
 .bc-ev-reward-line .ok { color: #4ade80; }
+
+/* ==================== R10: Ultra Forms & Uncanny Legends ==================== */
+.bc-action-chip.ultra-evolve {
+  background: linear-gradient(180deg, #f43f5e, #7e22ce);
+  border-color: #fde047;
+  color: #fffbeb;
+}
+.bc-guide-tf-box.ultra {
+  background: rgba(88, 28, 135, 0.35);
+  border-color: rgba(216, 180, 254, 0.55);
+}

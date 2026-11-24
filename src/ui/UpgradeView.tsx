@@ -9,6 +9,7 @@ import {
   TECH_META,
   createDefaultSave,
   evolveTrueFormInSave,
+  evolveUltraFormInSave,
   getCatLevelCap,
   getCatUpgradeCost,
   getEffectiveCatLevel,
@@ -16,6 +17,7 @@ import {
   getTreasureSummary,
   getUnlockedMaxForm,
   hasTrueFormUnlocked,
+  hasUltraFormUnlocked,
   normalizeSave,
   resolveStorageItemInSave,
   synthesizeCatfruitInSave,
@@ -39,7 +41,7 @@ interface Props {
   initialSubTab?: 'cats' | 'catfruit' | 'storage' | 'tech';
 }
 
-const FORM_LABELS = ['一階', '二階', '三階'];
+const FORM_LABELS = ['一階', '二階', '三階', '四階'];
 
 export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, initialSubTab = 'cats' }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
@@ -48,6 +50,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
 
   const [subTab, setSubTab] = useState<'cats' | 'catfruit' | 'storage' | 'tech'>(initialSubTab);
   const [evolveModalUnit, setEvolveModalUnit] = useState<Unit | null>(null);
+  const [ultraModalUnit, setUltraModalUnit] = useState<Unit | null>(null);
   const [talentModalUnit, setTalentModalUnit] = useState<Unit | null>(null);
   const [importText, setImportText] = useState('');
   const [notice, setNotice] = useState('');
@@ -180,7 +183,9 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               const curStats = computeCatStats(unit, form, effLv, 1.0, 1.0);
               const canBuy = cost !== null && (save.sandboxMode || save.xp >= cost);
               const tfUnlocked = hasTrueFormUnlocked(save, unit);
+              const ufUnlocked = hasUltraFormUnlocked(save, unit);
               const hasRecipe = Boolean(unit.trueFormEvolve && unit.forms.length >= 3);
+              const hasUfRecipe = Boolean(unit.ultraFormEvolve && unit.forms.length >= 4);
               const unitTalents = talentsData[String(unit.assetId)] ?? [];
               const hasCatseye = Boolean(RARITY_CATSEYE_ID[unit.rarity]);
               const spentTalentLvs = Object.values(save.catTalents[unit.assetId] ?? {}).reduce((a, b) => a + b, 0);
@@ -234,6 +239,16 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                         onClick={() => setEvolveModalUnit(unit)}
                       >
                         貓薄荷進化
+                      </button>
+                    ) : null}
+
+                    {hasUfRecipe && tfUnlocked && !ufUnlocked ? (
+                      <button
+                        type="button"
+                        className="bc-action-chip ultra-evolve"
+                        onClick={() => setUltraModalUnit(unit)}
+                      >
+                        四階終極進化
                       </button>
                     ) : null}
 
@@ -574,6 +589,75 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
         </div>
       ) : null}
 
+      {/* MODAL: ULTRA FORM (4th Form, Lv.60) */}
+      {ultraModalUnit && ultraModalUnit.ultraFormEvolve ? (
+        <div className="bc-modal-backdrop" onClick={() => setUltraModalUnit(null)}>
+          <div className="bc-evolve-modal" onClick={(e) => e.stopPropagation()}>
+            <h2>四階終極進化 · {ultraModalUnit.forms[3]?.name ?? ultraModalUnit.name}</h2>
+            <div className="bc-evolve-preview">
+              <div className="bc-evolve-form">
+                {ultraModalUnit.forms[2]?.icon ? <img src={ultraModalUnit.forms[2].icon} alt="" /> : null}
+                <span>{ultraModalUnit.forms[2]?.name}</span>
+              </div>
+              <span className="bc-evolve-arrow">➔</span>
+              <div className="bc-evolve-form target">
+                {ultraModalUnit.forms[3]?.icon ? <img src={ultraModalUnit.forms[3].icon} alt="" /> : null}
+                <b>{ultraModalUnit.forms[3]?.name}</b>
+              </div>
+            </div>
+
+            <div className="bc-evolve-reqs">
+              <div>
+                需求等級：<b>Lv.{ultraModalUnit.ultraFormEvolve.reqLevel}</b>（目前 Lv.
+                {getEffectiveCatLevel(save, ultraModalUnit.assetId)}）
+              </div>
+              <div>
+                需求 XP：<b>{ultraModalUnit.ultraFormEvolve.xp.toLocaleString()}</b>（目前 {save.xp.toLocaleString()}）
+              </div>
+            </div>
+
+            <div className="bc-evolve-mats">
+              {ultraModalUnit.ultraFormEvolve.materials.map((m) => {
+                const it = itemById.get(m.itemId);
+                const have = save.items[m.itemId] ?? 0;
+                const ok = save.sandboxMode || have >= m.count;
+                return (
+                  <div key={m.itemId} className={`bc-evolve-mat ${ok ? 'ok' : 'short'}`}>
+                    {it?.icon ? <img src={it.icon} alt="" /> : null}
+                    <span>{it?.name ?? `#${m.itemId}`}</span>
+                    <b>
+                      {have} / {m.count}
+                    </b>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="bc-result-btns">
+              <button
+                type="button"
+                className="bc-gold-btn primary"
+                onClick={() => {
+                  const res = evolveUltraFormInSave(save, ultraModalUnit);
+                  if (res.ok) {
+                    updateSave(() => res.next);
+                    flash(`${ultraModalUnit.forms[3]?.name ?? ultraModalUnit.name} 四階終極進化成功！`);
+                    setUltraModalUnit(null);
+                  } else {
+                    flash(res.error ?? '進化條件不足');
+                  }
+                }}
+              >
+                確認四階終極進化！
+              </button>
+              <button type="button" className="bc-gold-btn" onClick={() => setUltraModalUnit(null)}>
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* MODAL: TALENTS (NP) */}
       {talentModalUnit ? (
         <div className="bc-modal-backdrop" onClick={() => setTalentModalUnit(null)}>
@@ -589,13 +673,17 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 const curLv = save.catTalents[talentModalUnit.assetId]?.[t.slotIndex] ?? 0;
                 const maxed = curLv >= t.maxLv;
                 const nextCost = maxed ? 0 : t.npCosts[curLv] ?? 25;
+                const ultraLocked = t.isUltra && !save.sandboxMode && getEffectiveCatLevel(save, talentModalUnit.assetId) < 60;
                 const canUpgrade =
-                  hasTrueFormUnlocked(save, talentModalUnit) && !maxed && (save.sandboxMode || save.np >= nextCost);
+                  hasTrueFormUnlocked(save, talentModalUnit) &&
+                  !ultraLocked &&
+                  !maxed &&
+                  (save.sandboxMode || save.np >= nextCost);
                 return (
                   <div key={t.slotIndex} className="bc-talent-row">
                     <div className="bc-talent-info">
                       <div className="bc-talent-title">
-                        {t.isUltra ? <span className="ultra-tag">超本能</span> : null}
+                        {t.isUltra ? <span className="ultra-tag">超本能 Lv.60</span> : null}
                         <b>{t.description}</b>
                       </div>
                       <div className="bc-talent-lv">

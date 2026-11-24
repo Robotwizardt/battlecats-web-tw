@@ -88,6 +88,7 @@ export interface Unit {
   upgradeCosts: number[];
   levelCurve: number[];
   trueFormEvolve?: TrueFormEvolveReq | null;
+  ultraFormEvolve?: TrueFormEvolveReq | null;
   forms: UnitForm[];
 }
 

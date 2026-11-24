@@ -21,7 +21,7 @@ const RARITY_LABELS: Record<string, string> = {
   legend_rare: '傳說稀有',
 };
 
-const FORM_LETTERS = ['f', 'c', 's'];
+const FORM_LETTERS = ['f', 'c', 's', 'u'];
 
 export function GuideScreen({ save, onBack }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
@@ -295,7 +295,7 @@ export function GuideScreen({ save, onBack }: Props) {
                       className={`bc-crown-btn ${selectedFormIdx === idx ? 'active' : ''}`}
                       onClick={() => setSelectedFormIdx(idx)}
                     >
-                      {idx === 0 ? '一階' : idx === 1 ? '二階' : '三階'} ({f.name})
+                      {idx === 0 ? '一階' : idx === 1 ? '二階' : idx === 2 ? '三階' : '四階'} ({f.name})
                     </button>
                   ))}
                 </div>
@@ -322,6 +322,23 @@ export function GuideScreen({ save, onBack }: Props) {
                   <b>三階貓薄荷配方（Lv.{selectedCat.trueFormEvolve.reqLevel} · XP {selectedCat.trueFormEvolve.xp.toLocaleString()}）：</b>
                   <div className="bc-ototo-recipe-mats">
                     {selectedCat.trueFormEvolve.materials.map((m) => {
+                      const it = itemById.get(m.itemId);
+                      return (
+                        <span key={m.itemId} className="mat-pill ok">
+                          {it?.icon ? <img src={it.icon} alt="" /> : null}
+                          {it?.name ?? `#${m.itemId}`} ×{m.count}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {selectedCat.ultraFormEvolve ? (
+                <div className="bc-guide-tf-box ultra">
+                  <b>四階終極進化配方（Lv.{selectedCat.ultraFormEvolve.reqLevel} · XP {selectedCat.ultraFormEvolve.xp.toLocaleString()}）：</b>
+                  <div className="bc-ototo-recipe-mats">
+                    {selectedCat.ultraFormEvolve.materials.map((m) => {
                       const it = itemById.get(m.itemId);
                       return (
                         <span key={m.itemId} className="mat-pill ok">

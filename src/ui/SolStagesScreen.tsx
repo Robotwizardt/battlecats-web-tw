@@ -36,7 +36,9 @@ export function SolStagesScreen({
   onBack,
 }: Props) {
   const solReq = useJson<SolSubChapterDef[]>('/data/stages_sol.json');
+  const ulReq = useJson<SolSubChapterDef[]>('/data/stages_ul.json');
   const unitsReq = useJson<Unit[]>('/data/units.json');
+  const [saga, setSaga] = useState<'sol' | 'ul'>('sol');
   const [selectedSubIdx, setSelectedSubIdx] = useState(0);
   const [selectedCrown, setSelectedCrown] = useState(1);
 
@@ -46,11 +48,11 @@ export function SolStagesScreen({
     return m;
   }, [unitsReq.data]);
 
-  if (!solReq.data || !unitsReq.data) {
+  if (!solReq.data || !ulReq.data || !unitsReq.data) {
     return <div className="bc-screen-center loading">載入傳奇關卡（49 大章）資料中…</div>;
   }
 
-  const subchapters = solReq.data;
+  const subchapters = saga === 'ul' ? ulReq.data : solReq.data;
   const sub = subchapters[selectedSubIdx] ?? subchapters[0];
   const crown = Math.max(1, Math.min(sub.maxCrowns, selectedCrown));
   const activeRestriction = crown === 4 ? sub.fourStarRestriction : null;
@@ -72,7 +74,30 @@ export function SolStagesScreen({
           </span>
         </button>
 
-        <div className="bc-base-banner-title">📜 傳奇關卡（STORIES OF LEGEND）· 全 49 大章</div>
+        <div className="bc-upgrade-tabs">
+          <button
+            type="button"
+            className={saga === 'sol' ? 'active' : ''}
+            onClick={() => {
+              setSaga('sol');
+              setSelectedSubIdx(0);
+              setSelectedCrown(1);
+            }}
+          >
+            📜 傳奇關卡 (SoL · {solReq.data.length}章)
+          </button>
+          <button
+            type="button"
+            className={saga === 'ul' ? 'active' : ''}
+            onClick={() => {
+              setSaga('ul');
+              setSelectedSubIdx(0);
+              setSelectedCrown(1);
+            }}
+          >
+            🌌 真・傳奇關卡 (UL · {ulReq.data.length}章)
+          </button>
+        </div>
 
         <div className="bc-resource-pills">
           <button type="button" className="bc-gold-btn" onClick={onOpenLineup}>

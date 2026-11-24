@@ -512,6 +512,22 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
             else None
         )
 
+        # Parse Ultra Form (4th Form) evolution recipe from unitbuy.csv cols 26, 38..48
+        uf_req_lv = buy_ints[26] if len(buy_ints) > 26 and buy_ints[26] is not None else -1
+        uf_xp = buy_ints[38] if len(buy_ints) > 38 and buy_ints[38] is not None else 0
+        uf_mats: list[dict] = []
+        if len(forms) >= 4 and uf_req_lv > 0:
+            for pair in range(5):
+                iid = buy_ints[39 + pair * 2] if len(buy_ints) > 40 + pair * 2 else None
+                cnt = buy_ints[40 + pair * 2] if len(buy_ints) > 40 + pair * 2 else None
+                if iid and iid > 0 and cnt and cnt > 0:
+                    uf_mats.append({"itemId": int(iid), "count": int(cnt)})
+        ultra_form_evolve = (
+            {"reqLevel": int(uf_req_lv), "xp": int(uf_xp), "materials": uf_mats}
+            if len(forms) >= 4 and uf_req_lv > 0 and (uf_mats or uf_xp > 0)
+            else None
+        )
+
         units.append(
             {
                 "id": cat_id,
@@ -523,6 +539,7 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                 "upgradeCosts": upgrade_costs,
                 "levelCurve": level_curve,
                 "trueFormEvolve": true_form_evolve,
+                "ultraFormEvolve": ultra_form_evolve,
                 "forms": forms,
             }
         )
@@ -603,7 +620,7 @@ def build_items(raw: Path, assets: Path) -> list[dict]:
     out_img_dir.mkdir(parents=True, exist_ok=True)
 
     gnames = read_csv_rows(res_dir / "GatyaitemName.csv") if (res_dir / "GatyaitemName.csv").exists() else []
-    target_ids = list(range(0, 6)) + list(range(30, 45)) + [50, 51, 52, 53, 54, 58] + list(range(85, 92)) + [105]
+    target_ids = list(range(0, 6)) + list(range(30, 45)) + [50, 51, 52, 53, 54, 58] + list(range(85, 92)) + [105, 160, 161, 164, 167, 168, 169, 170, 171, 179, 180, 181, 182, 183, 184]
     items: list[dict] = []
 
     for iid in target_ids:
@@ -629,6 +646,8 @@ def build_items(raw: Path, assets: Path) -> list[dict]:
             category = "catseye"
         elif 85 <= iid <= 91:
             category = "material"
+        elif iid >= 160:
+            category = "catfruit"
         else:
             category = "leadership"
         items.append(
@@ -1483,6 +1502,141 @@ def build_stages_sol(raw: Path) -> list[dict]:
     return subchapters
 
 
+def build_stages_ul(raw: Path) -> list[dict]:
+    """Export all 49 official Uncanny Legends (真・傳奇關卡) sub-chapters (000..048) with 1★-4★ crown multipliers."""
+    data_dir = raw / "DataLocal"
+    res_dir = raw / "resLocal"
+
+    map_names: dict[int, str] = {}
+    mn_path = res_dir / "Map_Name.csv"
+    if mn_path.exists():
+        for line in mn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            parts = line.split("|")
+            if len(parts) >= 2:
+                mid = cell_int(parts[0])
+                if mid is not None and 13000 <= mid < 13100 and parts[1].strip():
+                    map_names[mid - 13000] = parts[1].strip()
+
+    rna_stage_names: list[list[str]] = []
+    sn_path = res_dir / "StageName_RNA_tw.csv"
+    if sn_path.exists():
+        for line in sn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            rna_stage_names.append([x.strip() for x in line.split("|") if x.strip() and x.strip() != "＠"])
+
+    crown_opts: dict[int, tuple[int, list[int]]] = {}
+    mo_path = data_dir / "Map_option.csv"
+    if mo_path.exists():
+        for row in read_csv_rows(mo_path)[1:]:
+            if len(row) < 7:
+                continue
+            sid = cell_int(row[0])
+            if sid is None or not (13000 <= sid < 13100):
+                continue
+            max_stars = max(1, min(4, cell_int(row[1]) or 4))
+            mults = [
+                cell_int(row[3]) or 100,
+                cell_int(row[4]) or 150,
+                cell_int(row[5]) or 200,
+                cell_int(row[6]) or 100,
+            ]
+            crown_opts[sid - 13000] = (max_stars, mults[:max_stars])
+
+    stage_opts = load_stage_options(raw)
+    subchapters: list[dict] = []
+
+    for sub_idx in range(49):
+        msd_path = data_dir / f"MapStageDataNA_{sub_idx:03d}.csv"
+        msd_rows = read_csv_rows(msd_path) if msd_path.exists() else []
+        names_row = rna_stage_names[sub_idx] if sub_idx < len(rna_stage_names) else []
+        max_crowns, crown_mults = crown_opts.get(sub_idx, (4, [100, 150, 200, 100]))
+        four_star_rest = stage_opts.get((13000 + sub_idx, 3, -1)) or {
+            "rarityMask": 6,
+            "maxDeploy": 0,
+            "onlyRow1": False,
+            "minCost": 0,
+            "maxCost": 0,
+            "groupId": 0,
+        }
+
+        stages: list[dict] = []
+        for st_idx in range(12):
+            csv_path = data_dir / f"stageRNA{sub_idx:03d}_{st_idx:02d}.csv"
+            if not csv_path.exists():
+                break
+            rows = read_csv_rows(csv_path)
+            if len(rows) < 2:
+                continue
+            meta = [cell_int(c) or 0 for c in rows[0]]
+            hdr = [cell_int(c) or 0 for c in rows[1]]
+            while len(hdr) < 9:
+                hdr.append(0)
+
+            energy, bgm_id, boss_hp, boss_bgm = 100, 3, 0, 4
+            if st_idx + 2 < len(msd_rows):
+                nrow = [cell_int(c) or 0 for c in msd_rows[st_idx + 2]]
+                if len(nrow) >= 5:
+                    energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
+
+            waves: list[dict] = []
+            for row in rows[2:]:
+                if not row:
+                    continue
+                t_unit_row = cell_int(row[0]) or 0
+                if t_unit_row < 2:
+                    continue
+                vals = [cell_int(c) or 0 for c in row]
+                while len(vals) < 10:
+                    vals.append(0)
+                waves.append(
+                    {
+                        "enemyId": t_unit_row - 2,
+                        "tUnitRow": t_unit_row,
+                        "count": vals[1],
+                        "startFrame": vals[2] * 2,
+                        "minRespawn": vals[3] * 2,
+                        "maxRespawn": vals[4] * 2,
+                        "baseHpPercent": vals[5],
+                        "zMin": vals[6],
+                        "zMax": vals[7],
+                        "bossType": vals[8],
+                        "magnification": vals[9] if vals[9] > 0 else 100,
+                    }
+                )
+            st_name = names_row[st_idx] if st_idx < len(names_row) else f"真傳奇 第 {st_idx + 1} 關"
+            stages.append(
+                {
+                    "id": st_idx,
+                    "code": f"ul-{sub_idx:02d}-{st_idx:02d}",
+                    "name": st_name,
+                    "energy": energy,
+                    "width": hdr[0] or 4800,
+                    "baseHp": hdr[1] or 200000,
+                    "minSpawnInterval": hdr[2],
+                    "maxSpawnInterval": hdr[3],
+                    "bgId": hdr[4],
+                    "maxEnemies": hdr[5] or 10,
+                    "castleId": meta[0] if meta else hdr[6],
+                    "bgmId": bgm_id,
+                    "bossBgmHpPercent": boss_hp,
+                    "bossBgmId": boss_bgm,
+                    "waves": waves,
+                }
+            )
+        if stages:
+            subchapters.append(
+                {
+                    "id": sub_idx,
+                    "code": f"ul-{sub_idx:02d}",
+                    "name": map_names.get(sub_idx, f"真傳奇 #{sub_idx + 1}"),
+                    "maxCrowns": max_crowns,
+                    "crownMults": crown_mults,
+                    "fourStarRestriction": four_star_rest,
+                    "stages": stages,
+                }
+            )
+    return subchapters
+
+
 def build_stages_eoc1(raw: Path) -> list[dict]:
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
@@ -2311,6 +2465,7 @@ def main() -> None:
     sol_chapters = build_stages_sol(raw)
     gamatoto_data = build_gamatoto(raw)
     event_stages = build_event_stages(raw)
+    ul_chapters = build_stages_ul(raw)
     ui_dir = assets / "ui"
     ui_dir.mkdir(parents=True, exist_ok=True)
     for src_img in (
@@ -2371,6 +2526,7 @@ def main() -> None:
     dump("stages_sol.json", sol_chapters)
     dump("gamatoto.json", gamatoto_data)
     dump("stages_events.json", event_stages)
+    dump("stages_ul.json", ul_chapters)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

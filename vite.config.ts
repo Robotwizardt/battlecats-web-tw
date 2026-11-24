@@ -71,7 +71,7 @@ function parseAnimBundleOnDemand(key: string): Record<string, unknown> | null {
   if (!imgPath) return null;
 
   const modLines = fs.readFileSync(modelPath, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
-  if (modLines.length < 4 || modLines[0].trim() !== '[modelanim:model]') return null;
+  if (modLines.length < 4 || !modLines[0].trim().startsWith('[modelanim:model')) return null;
   const partCount = cellInt(modLines[2]);
   const parts = [];
   for (let i = 0; i < partCount && 3 + i < modLines.length; i++) {
@@ -106,7 +106,7 @@ function parseAnimBundleOnDemand(key: string): Record<string, unknown> | null {
     const maPath = findFirst(ANIM_DIRS, [`${stem}${aid}.maanim`]);
     if (!maPath) continue;
     const lines = fs.readFileSync(maPath, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
-    if (lines.length < 3 || lines[0].trim() !== '[modelanim:animation]') continue;
+    if (lines.length < 3 || !lines[0].trim().startsWith('[modelanim:animation')) continue;
     const trackCount = cellInt(lines[2]);
     const tracks = [];
     let duration = 1;

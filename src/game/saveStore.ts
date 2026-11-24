@@ -20,6 +20,7 @@ export interface SaveData {
   catLevelCaps: Record<number, number>; // assetId -> 30..60 (via Catseyes)
   catForms: Record<number, number>; // assetId -> 0..2
   evolvedTrueForms: Record<number, boolean>; // assetId -> true once Catfruit TF unlocked
+  evolvedUltraForms: Record<number, boolean>; // assetId -> true once Lv.60 Ultra Form unlocked
   catTalents: Record<number, Record<number, number>>; // assetId -> { slotIndex -> level }
   lineup: (number | null)[];
   tech: TechLevels;
@@ -127,7 +128,7 @@ export function createDefaultSave(): SaveData {
     catForms[id] = 0;
   }
   return {
-    version: 5,
+    version: 6,
     xp: 5000,
     np: 50,
     catfood: 1500,
@@ -172,6 +173,7 @@ export function createDefaultSave(): SaveData {
     catLevelCaps: {},
     catForms,
     evolvedTrueForms: {},
+    evolvedUltraForms: {},
     catTalents: {},
     lineup: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
     tech: {
@@ -212,7 +214,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 5,
+    version: 6,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -239,6 +241,7 @@ export function normalizeSave(raw: unknown): SaveData {
     catLevelCaps: r.catLevelCaps && typeof r.catLevelCaps === 'object' ? { ...r.catLevelCaps } : {},
     catForms: r.catForms && typeof r.catForms === 'object' ? { ...def.catForms, ...r.catForms } : def.catForms,
     evolvedTrueForms: r.evolvedTrueForms && typeof r.evolvedTrueForms === 'object' ? { ...r.evolvedTrueForms } : {},
+    evolvedUltraForms: r.evolvedUltraForms && typeof r.evolvedUltraForms === 'object' ? { ...r.evolvedUltraForms } : {},
     catTalents: r.catTalents && typeof r.catTalents === 'object' ? { ...r.catTalents } : {},
     lineup: lineup.map((v) => (typeof v === 'number' ? v : null)),
     tech: r.tech && typeof r.tech === 'object' ? { ...def.tech, ...r.tech } : def.tech,
@@ -324,6 +327,12 @@ export function hasTrueFormUnlocked(save: SaveData, unit: Unit): boolean {
   return getEffectiveCatLevel(save, unit.assetId) >= 20;
 }
 
+export function hasUltraFormUnlocked(save: SaveData, unit: Unit): boolean {
+  if (unit.forms.length < 4) return false;
+  if (save.sandboxMode) return true;
+  return Boolean(save.evolvedUltraForms[unit.assetId]);
+}
+
 export function getUnlockedMaxForm(
   effectiveLevel: number,
   totalForms: number,
@@ -334,6 +343,7 @@ export function getUnlockedMaxForm(
   const maxIdx = Math.max(0, totalForms - 1);
   if (sandboxMode) return maxIdx;
   if (unit && save) {
+    if (hasUltraFormUnlocked(save, unit)) return Math.min(3, maxIdx);
     if (hasTrueFormUnlocked(save, unit)) return Math.min(2, maxIdx);
     if (effectiveLevel >= 10) return Math.min(1, maxIdx);
     return 0;
@@ -446,6 +456,43 @@ export function evolveTrueFormInSave(save: SaveData, unit: Unit): { next: SaveDa
   };
 }
 
+/** Evolve a Lv.60+ True Form cat into its 4th Ultra Form using Behemoth Stones/Gems & XP. */
+export function evolveUltraFormInSave(save: SaveData, unit: Unit): { next: SaveData; ok: boolean; error?: string } {
+  const req = unit.ultraFormEvolve;
+  if (!req || unit.forms.length < 4) return { next: save, ok: false, error: '此角色無四階終極形態配方' };
+  if (save.evolvedUltraForms[unit.assetId]) return { next: save, ok: false, error: '已完成四階終極進化' };
+  if (!hasTrueFormUnlocked(save, unit)) return { next: save, ok: false, error: '需先完成三階進化' };
+
+  const effLv = getEffectiveCatLevel(save, unit.assetId);
+  if (!save.sandboxMode) {
+    if (effLv < req.reqLevel) return { next: save, ok: false, error: `需要等級 Lv.${req.reqLevel}` };
+    if (save.xp < req.xp) return { next: save, ok: false, error: `XP 不足（需要 ${req.xp.toLocaleString()}）` };
+    for (const mat of req.materials) {
+      if ((save.items[mat.itemId] ?? 0) < mat.count) {
+        return { next: save, ok: false, error: `進化素材不足（需要道具 #${mat.itemId} ×${mat.count}）` };
+      }
+    }
+  }
+
+  const nextItems = { ...save.items };
+  if (!save.sandboxMode) {
+    for (const mat of req.materials) {
+      nextItems[mat.itemId] = (nextItems[mat.itemId] ?? 0) - mat.count;
+    }
+  }
+
+  return {
+    ok: true,
+    next: {
+      ...save,
+      xp: save.sandboxMode ? save.xp : save.xp - req.xp,
+      items: nextItems,
+      evolvedUltraForms: { ...save.evolvedUltraForms, [unit.assetId]: true },
+      catForms: { ...save.catForms, [unit.assetId]: 3 },
+    },
+  };
+}
+
 /** Use a Catseye (or Dark Catseye for Lv51..60) to raise a cat's level cap by +1. */
 export function useCatseyeInSave(save: SaveData, unit: Unit): { next: SaveData; ok: boolean; error?: string } {
   const baseEye = RARITY_CATSEYE_ID[unit.rarity];
@@ -482,6 +529,9 @@ export function upgradeTalentInSave(
 ): { next: SaveData; ok: boolean; error?: string } {
   if (!hasTrueFormUnlocked(save, unit)) {
     return { next: save, ok: false, error: '需先進化為三階形態才能解放本能' };
+  }
+  if (talent.isUltra && !save.sandboxMode && getEffectiveCatLevel(save, unit.assetId) < 60) {
+    return { next: save, ok: false, error: '超本能需角色達 Lv.60 才可解放' };
   }
   const aid = unit.assetId;
   const unitTalents = save.catTalents[aid] ?? {};
