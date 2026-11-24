@@ -1,0 +1,19 @@
+{
+  "source": "/tmp/bc_tw_15.7.0.xapk",
+  "sha256": "21683c90234692ec2df80bdaaf0f0d7a46ba07e315f003bc1cd315f863f1ebb5",
+  "package": "jp.co.ponos.battlecatstw",
+  "version_name": "15.7.0",
+  "version_code": "1507000",
+  "region": "TW",
+  "packs": {
+    "DataLocal": 8959,
+    "MapLocal": 1306,
+    "UnitLocal": 379,
+    "resLocal": 1131,
+    "ImageLocal": 950,
+    "ImageDataLocal": 9229,
+    "DownloadLocal": 6,
+    "NumberLocal": 288,
+    "BaseAssets": 234
+  }
+}

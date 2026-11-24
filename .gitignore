@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+*.xapk
+*.apk
+
+# Extracted game data / assets (regenerate locally, never commit)
+data/*/raw/
+data/*/native/
+public/assets/
+public/data/
