@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build typed JSON for the web app from decrypted Battle Cats TW data.
+"""Build typed JSON for the web app from decrypted Battle Cats TW data (Local + Server).
 
 Usage:
   python3 tools/build_data.py --raw data/tw-15.7.0/raw --out public/data --assets public/assets
@@ -10,6 +10,7 @@ import argparse
 import csv
 import json
 import shutil
+import struct
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -19,7 +20,6 @@ from PIL import Image
 from tbcml.core.game_data.cat_base.cats import (
     CatFormType,
     CatStats,
-    Rarity,
     UnitBuyData,
 )
 from tbcml.core.game_data.cat_base.enemies import EnemyStats
@@ -33,6 +33,8 @@ RARITY_LABELS = {
     "LEGEND_RARE": "传说稀有",
 }
 
+FORM_LETTERS = ("f", "c", "s", "u")
+
 TARGETS = [
     ("target_red", "红"),
     ("target_floating", "浮"),
@@ -44,6 +46,20 @@ TARGETS = [
     ("target_relic", "古代"),
     ("target_aku", "魔"),
     ("target_traitless", "无属性"),
+]
+
+ENEMY_TRAITS = [
+    ("red", "红"),
+    ("floating", "浮"),
+    ("black", "黑"),
+    ("metal", "钢"),
+    ("traitless", "无属性"),
+    ("angel", "天"),
+    ("alien", "异星"),
+    ("starred_alien", "异星(星)"),
+    ("zombie", "僵尸"),
+    ("relic", "古代"),
+    ("aku", "魔"),
 ]
 
 ABILITIES = [
@@ -68,6 +84,43 @@ ABILITIES = [
     ("dodge", "闪避"),
     ("counter_surge", "烈波无效"),
 ]
+
+
+def png_dimensions(path: Path) -> tuple[int, int] | None:
+    try:
+        with path.open("rb") as f:
+            head = f.read(24)
+        if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+            return struct.unpack(">II", head[16:24])
+    except Exception:
+        pass
+    return None
+
+
+def is_placeholder_png(path: Path) -> bool:
+    if path.suffix.lower() != ".png":
+        return False
+    dims = png_dimensions(path)
+    return dims is not None and dims[0] <= 1 and dims[1] <= 1
+
+
+def merge_asset_dirs(sources: list[Path], dest: Path) -> int:
+    """Copy files from sources in order (later overrides earlier), skipping 1x1 PNG placeholders over real images."""
+    dest.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for src_dir in sources:
+        if not src_dir.exists():
+            continue
+        for item in src_dir.iterdir():
+            if not item.is_file():
+                continue
+            target = dest / item.name
+            if target.exists() and is_placeholder_png(item) and not is_placeholder_png(target):
+                continue
+            if not target.exists() or item.stat().st_size != target.stat().st_size:
+                shutil.copy2(item, target)
+            copied += 1
+    return copied
 
 
 def cell_int(cell: str) -> Optional[int]:
@@ -120,15 +173,32 @@ def ability_on(attr: str, value: Any) -> bool:
     return False
 
 
+def find_unit_icon(units_assets_dir: Path, asset_id: int, form_index: int = 0) -> str | None:
+    letters = [FORM_LETTERS[form_index]] if form_index < len(FORM_LETTERS) else ["f"]
+    if form_index == 0:
+        letters = ["f", "c", "s"]
+    for letter in letters:
+        for candidate in (
+            f"uni{asset_id:03d}_{letter}00.png",
+            f"udi{asset_id:03d}_{letter}.png",
+        ):
+            p = units_assets_dir / candidate
+            if p.exists() and not is_placeholder_png(p):
+                return f"/assets/units/{candidate}"
+    return None
+
+
 def build_units(raw: Path, assets: Path) -> list[dict]:
     unit_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
     buy_rows = read_csv_rows(unit_dir / "unitbuy.csv")
 
-    shutil.copytree(raw / "UnitLocal", assets / "units", dirs_exist_ok=True)
+    units_assets_dir = assets / "units"
+    merge_asset_dirs([raw / "Server" / "UnitServer", raw / "UnitLocal"], units_assets_dir)
 
     units: list[dict] = []
     for cat_id in range(1, len(buy_rows) + 1):
+        asset_id = cat_id - 1
         unit_path = unit_dir / f"unit{cat_id:03d}.csv"
         if not unit_path.exists():
             continue
@@ -160,6 +230,7 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                 {
                     "name": name,
                     "description": desc,
+                    "icon": find_unit_icon(units_assets_dir, asset_id, form_index),
                     "hp": cs.hp,
                     "damage": cs.attack_1.damage if cs.attack_1 else None,
                     "range": cs.range,
@@ -188,19 +259,12 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
         except Exception:
             rarity = "NORMAL"
 
-        icon = None
-        for candidate in (
-            f"uni{cat_id:03d}_f00.png",
-            f"udi{cat_id:03d}_f.png",
-            f"udi{cat_id:03d}_c.png",
-        ):
-            if (raw / "UnitLocal" / candidate).exists():
-                icon = f"/assets/units/{candidate}"
-                break
+        icon = forms[0]["icon"] or find_unit_icon(units_assets_dir, asset_id, 0)
 
         units.append(
             {
                 "id": cat_id,
+                "assetId": asset_id,
                 "name": localized[0][0] if localized else forms[0]["name"],
                 "rarity": rarity.lower(),
                 "rarityLabel": RARITY_LABELS.get(rarity, rarity),
@@ -219,28 +283,37 @@ def build_enemies(raw: Path) -> list[dict]:
     name_path = raw / "resLocal" / "Enemyname.tsv"
     if name_path.exists():
         for line in name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-            name = line.split("|")[0].strip()
-            if name:
-                names.append(name)
+            names.append(line.split("|")[0].strip())
 
+    # t_unit.csv rows 0 and 1 are empty placeholder rows.
+    # Row 2 corresponds to 0-based enemy_id 0 (狗仔 / 000_e), and stage CSV enemy_id == t_unit row index.
     enemies: list[dict] = []
-    for enemy_id in range(1, len(rows)):
+    for row_idx in range(2, len(rows)):
+        enemy_id = row_idx - 2
         try:
-            es = EnemyStats(enemy_id, row_ints(rows[enemy_id], 104))
+            es = EnemyStats(enemy_id, row_ints(rows[row_idx], 104))
         except Exception as exc:
             print(f"warn: enemy {enemy_id}: {exc}")
             continue
+        name = names[enemy_id] if enemy_id < len(names) and names[enemy_id] else f"敌人 {enemy_id}"
+        traits = [label for attr, label in ENEMY_TRAITS if getattr(es, attr, False)]
         enemies.append(
             {
                 "id": enemy_id,
-                "name": names[enemy_id - 1] if enemy_id - 1 < len(names) else f"敌人 {enemy_id}",
+                "tUnitRow": row_idx,
+                "name": name,
                 "hp": es.hp,
                 "damage": es.attack_1.damage if es.attack_1 else None,
                 "range": es.range,
                 "speed": es.speed,
                 "kbs": es.kbs,
                 "money": es.money_drop,
+                "areaAttack": bool(es.area_attack),
+                "foreswing": es.attack_1.foreswing.frames
+                if es.attack_1 and es.attack_1.foreswing
+                else None,
                 "attackInterval": es.attack_interval.frames if es.attack_interval else None,
+                "traits": traits,
             }
         )
     return enemies
@@ -281,13 +354,11 @@ def parse_imgcut(path: Path) -> tuple[str, list[dict]] | None:
 
 
 def build_atlases(raw: Path, assets: Path) -> list[dict]:
-    image_dir = raw / "ImageLocal"
-    data_dir = raw / "ImageDataLocal"
-    if not image_dir.exists() or not data_dir.exists():
-        return []
+    ui_assets_dir = assets / "ui"
+    merge_asset_dirs([raw / "Server" / "ImageServer", raw / "ImageLocal"], ui_assets_dir)
 
-    shutil.copytree(image_dir, assets / "ui", dirs_exist_ok=True)
-
+    data_dirs = [raw / "Server" / "ImageDataServer", raw / "ImageDataLocal"]
+    cut_paths: dict[str, Path] = {}
     prefixes = (
         "img",
         "gatya",
@@ -307,16 +378,21 @@ def build_atlases(raw: Path, assets: Path) -> list[dict]:
         "bubble",
         "ui",
     )
-    atlases: list[dict] = []
-    for cut_path in sorted(data_dir.glob("*.imgcut")):
-        if not cut_path.name.startswith(prefixes):
+    for d in data_dirs:
+        if not d.exists():
             continue
-        parsed = parse_imgcut(cut_path)
+        for cut_path in sorted(d.glob("*.imgcut")):
+            if cut_path.name.startswith(prefixes):
+                cut_paths[cut_path.stem] = cut_path
+
+    atlases: list[dict] = []
+    for stem in sorted(cut_paths):
+        parsed = parse_imgcut(cut_paths[stem])
         if not parsed:
             continue
         image_name, cuts = parsed
-        image_path = image_dir / image_name
-        if not image_path.exists() or len(cuts) < 2:
+        image_path = ui_assets_dir / image_name
+        if not image_path.exists() or is_placeholder_png(image_path) or len(cuts) < 2:
             continue
         try:
             with Image.open(image_path) as im:
@@ -325,7 +401,7 @@ def build_atlases(raw: Path, assets: Path) -> list[dict]:
             continue
         atlases.append(
             {
-                "name": cut_path.stem,
+                "name": stem,
                 "image": f"/assets/ui/{image_name}",
                 "width": width,
                 "height": height,
@@ -333,6 +409,72 @@ def build_atlases(raw: Path, assets: Path) -> list[dict]:
             }
         )
     return atlases
+
+
+def audit_coverage(raw: Path, units: list[dict], assets: Path) -> dict:
+    num_dirs = [raw / "Server" / "NumberServer", raw / "NumberLocal"]
+    anim_dirs = [raw / "Server" / "ImageDataServer", raw / "ImageDataLocal"]
+    ui_dir = assets / "ui"
+
+    def has_file(dirs: list[Path], name: str) -> bool:
+        for d in dirs:
+            p = d / name
+            if p.exists() and not is_placeholder_png(p):
+                return True
+        return False
+
+    # Basic 10 cats (asset_id 0..9, first form f)
+    basic_cats_ready = 0
+    for aid in range(10):
+        ok = (
+            has_file(num_dirs, f"{aid:03d}_f.png")
+            and has_file(anim_dirs, f"{aid:03d}_f.imgcut")
+            and has_file(anim_dirs, f"{aid:03d}_f.mamodel")
+            and has_file(anim_dirs, f"{aid:03d}_f00.maanim")
+        )
+        if ok:
+            basic_cats_ready += 1
+
+    # Chapter 1 stages (stage00.csv .. stage47.csv) unique enemies
+    ch1_enemy_ids: set[int] = set()
+    for st in range(48):
+        p = raw / "DataLocal" / f"stage{st:02d}.csv"
+        if not p.exists():
+            continue
+        rows = read_csv_rows(p)
+        for row in rows[1:]:
+            if not row:
+                continue
+            eid_raw = cell_int(row[0])
+            if eid_raw and eid_raw >= 2:
+                ch1_enemy_ids.add(eid_raw - 2)
+
+    ch1_enemies_ready = 0
+    for eid in sorted(ch1_enemy_ids):
+        ok = (
+            has_file(num_dirs, f"{eid:03d}_e.png")
+            and has_file(anim_dirs, f"{eid:03d}_e.imgcut")
+            and has_file(anim_dirs, f"{eid:03d}_e.mamodel")
+            and has_file(anim_dirs, f"{eid:03d}_e00.maanim")
+        )
+        if ok:
+            ch1_enemies_ready += 1
+
+    bgs_ready = sum(
+        1 for i in range(16) if (ui_dir / f"bg{i:03d}.png").exists() and not is_placeholder_png(ui_dir / f"bg{i:03d}.png")
+    )
+    units_with_icon = sum(1 for u in units if u["icon"])
+
+    return {
+        "unitsWithIcon": units_with_icon,
+        "totalUnits": len(units),
+        "basicCatsReady": basic_cats_ready,
+        "basicCatsTotal": 10,
+        "ch1EnemiesReady": ch1_enemies_ready,
+        "ch1EnemiesTotal": len(ch1_enemy_ids),
+        "coreBgsReady": bgs_ready,
+        "coreBgsTotal": 16,
+    }
 
 
 def main() -> None:
@@ -351,6 +493,7 @@ def main() -> None:
     units = build_units(raw, assets)
     enemies = build_enemies(raw)
     atlases = build_atlases(raw, assets)
+    coverage = audit_coverage(raw, units, assets)
 
     combos_path = raw / "DataLocal" / "NyancomboData.csv"
     combos = len(read_csv_rows(combos_path)) if combos_path.exists() else 0
@@ -368,6 +511,7 @@ def main() -> None:
             "dataFiles": data_files,
             "atlases": len(atlases),
         },
+        "coverage": coverage,
         "rarities": {
             key.lower(): {"label": label, "count": sum(1 for u in units if u["rarity"] == key.lower())}
             for key, label in RARITY_LABELS.items()

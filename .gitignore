@@ -9,3 +9,4 @@ data/*/raw/
 data/*/native/
 public/assets/
 public/data/
+data/*/server_zips/

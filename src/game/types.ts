@@ -1,6 +1,7 @@
 export interface UnitForm {
   name: string;
   description: string;
+  icon: string | null;
   hp: number | null;
   damage: number | null;
   range: number | null;
@@ -17,6 +18,7 @@ export interface UnitForm {
 
 export interface Unit {
   id: number;
+  assetId: number;
   name: string;
   rarity: string;
   rarityLabel: string;
@@ -26,6 +28,7 @@ export interface Unit {
 
 export interface Enemy {
   id: number;
+  tUnitRow: number;
   name: string;
   hp: number | null;
   damage: number | null;
@@ -33,7 +36,10 @@ export interface Enemy {
   speed: number | null;
   kbs: number | null;
   money: number | null;
+  areaAttack: boolean;
+  foreswing: number | null;
   attackInterval: number | null;
+  traits: string[];
 }
 
 export interface AtlasCut {
@@ -53,6 +59,17 @@ export interface Atlas {
   cuts: AtlasCut[];
 }
 
+export interface AssetCoverage {
+  unitsWithIcon: number;
+  totalUnits: number;
+  basicCatsReady: number;
+  basicCatsTotal: number;
+  ch1EnemiesReady: number;
+  ch1EnemiesTotal: number;
+  coreBgsReady: number;
+  coreBgsTotal: number;
+}
+
 export interface Summary {
   version: string;
   region: string;
@@ -65,5 +82,6 @@ export interface Summary {
     dataFiles: number;
     atlases: number;
   };
+  coverage?: AssetCoverage;
   rarities: Record<string, { label: string; count: number }>;
 }

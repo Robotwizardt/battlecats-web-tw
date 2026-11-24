@@ -1,47 +1,55 @@
 # 资源清单（TW 15.7.0）
 
-## 已解包的 APK 内资源
-
-`data/tw-15.7.0/raw/`：
+## 已解包的 APK 本地包（`data/tw-15.7.0/raw/`）
 
 | 目录 | 文件数 | 内容 |
 |---|---:|---|
 | DataLocal | 8,959 | 猫、敌人、关卡、扭蛋、道具、联组、宝物等 CSV |
 | MapLocal | 1,306 | 地图/关卡资源 |
-| UnitLocal | 379 | 单位图标（`uni*` / `udi*`） |
+| UnitLocal | 379 | 新单位图标（`uni*` / `udi*`） |
 | resLocal | 1,131 | 本地化文本、说明、敌人名 |
-| ImageLocal | 950 | UI、背景、图集 PNG（29.9 MB） |
+| ImageLocal | 950 | UI、背景、图集 PNG（含部分 1×1 占位图） |
 | ImageDataLocal | 9,229 | 动画/切图：6,323 `.imgcut`、760 `.mamodel`、2,146 `.maanim` |
 | DownloadLocal | 6 | 下载页占位资源 |
-| NumberLocal | 288 | 数字、伤害数字、小图 |
-| BaseAssets | 234 | APK `assets/` 根目录：38 个音频（OGG/CAF，39.5 MB）、HTML/CSS/配置/公告图 |
+| NumberLocal | 288 | 少量新单位精灵图与数字资源 |
+| BaseAssets | 234 | APK `assets/` 根目录：38 个音频（OGG/CAF）、`download_0..35.tsv` 等 |
+
+## 已拉取并解密的 Server 资源包（`data/tw-15.7.0/raw/Server/`）
+
+由 `tools/fetch_server_packs.py` 按 `libnative-lib.so` 的 TW 36 项版本表与 `BaseAssets/download_0..35.tsv` 从 PONOS CDN 拉取（共 36 个 ZIP，685.42 MB，全部 MD5 校验通过）：
+
+| 目录 | 文件数 | 内容 |
+|---|---:|---|
+| Server/ImageDataServer | 15,671 | 全量服务器侧骨骼动画：2,605 `.imgcut`、2,602 `.mamodel`、10,464 `.maanim` |
+| Server/ImageServer | 3,558 | 完整战场背景（`bg000.png` 等）、城塔（`ec*` / `rc*`）、UI 图集 |
+| Server/MapServer | 5,900 | 地图、关名图、章图资源 |
+| Server/NumberServer | 2,762 | 全量猫与敌人精灵贴图（`000_f.png`、`000_e.png` 等） |
+| Server/UnitServer | 3,889 | 全量单位图标（`uni000_f00.png`、`udi000_f.png` 等） |
+| Server/Audio | 164 | BGM（`.ogg`）与 SFX（`.caf`，后续 Web 播放需转码为 `.ogg`/`.mp3`） |
 
 原生库：
 
 - `data/tw-15.7.0/native/libnative-lib.so`（11.55 MB，ARM64）
-- 仅解包，尚未反编译。
+- 已用于读取 TW 36 项下载版本表（偏移 `11546380`）；战斗逻辑尚未反编译。
 
-## 动画覆盖说明
+## 核心覆盖审计（由 `npm run data:build` 生成）
 
-- `ImageDataLocal` 不是“每个 unitXXX 一份动画”：
-  - 6,323 个 `imgcut` 包含单位、UI、背景、特效、地图等所有切图描述。
-  - 760 个 `mamodel` 是模型；2,146 个 `maanim` 是动画。
-  - 按数字前缀统计，只有 **264 个编号组**有独立动画文件（`001_*`、`002_*`…`881_*`，中间大量跳号）。
-- 这不等于解包漏了：剩余单位大多复用模型/`000` 通用资源，或属于活动/联动期间才下载的资源。
-- 要严格确认“某只猫的动画是否在本地”，需要继续解析 `unitXXX.csv` 的动画/模型引用字段（`spawn_anim`、`soul_anim` 等），做覆盖审计。
+- 猫咪图标覆盖：**786 / 882**（剩余多为未实装/占位/蛋形态槽位）
+- 10 只基本猫（`000`–`009` 一阶贴图 + 骨骼动画）：**10 / 10**
+- 世界篇第 1 章（`stage00`–`stage47`）敌人资源：**19 / 19**（其中 `021` 看板小妹使用本地化切图 `021_e_tw.imgcut`）
+- 核心战场背景（`bg000`–`bg015`）：**16 / 16**
+- UI 图集（合并 `ImageServer` + `ImageLocal` 后）：**195** 个
 
-## 没有包含在 APK 里的内容
+## 合并规则
 
-- 活动/联动期间从服务器按需下载的图片、动画、BGM。
-- 服务器下发的活动表、扭蛋池、公告、存档、排行榜。
-- APK 根目录 `assets/ad-viewer/` 的广告播放器（37 个文件，非游戏内容，未复制）。
-- `libnative-lib.so` 的战斗逻辑（已提取二进制，未反编译）。
+- `Server` 资源作为底层基线，`Local` 资源作为覆盖层；
+- 若 `Local` 中存在 `1×1` PNG 占位图而 `Server` 中已有真实图片，跳过占位图覆盖。
 
 ## 复核命令
 
 ```bash
-find data/tw-15.7.0/raw/ImageDataLocal -type f | sed 's/.*\.//' | sort | uniq -c
-find data/tw-15.7.0/raw/BaseAssets -type f | sed 's/.*\.//' | sort | uniq -c
+npm run data:fetch-server
+npm run data:build
 ```
 
-`data/tw-15.7.0/manifest.json` 记录了 XAPK 的 SHA-256、包名、版本和每个 pack 的文件数。
+`data/tw-15.7.0/manifest.json` 与 `data/tw-15.7.0/server_manifest.json` 分别记录 APK 与 36 个 Server 包的解包清单。

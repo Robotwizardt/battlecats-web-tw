@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
-const LOGICAL_WIDTH = 1080;
-const LOGICAL_HEIGHT = 1920;
+export const LOGICAL_WIDTH = 1280;
+export const LOGICAL_HEIGHT = 720;
 
 export function Stage({ children }: { children: ReactNode }) {
-  const [scale, setScale] = useState(0.4);
+  const [scale, setScale] = useState(1);
 
   useEffect(() => {
     const update = () => {
