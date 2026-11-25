@@ -12,6 +12,7 @@ import { IMG006, IMG050 } from './ponos/cuts';
 interface Props {
   save: SaveData;
   updateSave: (updater: (prev: SaveData) => SaveData) => void;
+  initialPool?: GachaPoolDef['id'];
   onBack: () => void;
   onOpenStorage: () => void;
   onPlaySfx: (id: number) => void;
@@ -24,11 +25,14 @@ const POOL_TAB_CUTS = {
   platinum: IMG050.platinumGacha,
 };
 
-export function GachaScreen({ save, updateSave, onBack, onOpenStorage, onPlaySfx }: Props) {
+export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, onOpenStorage, onPlaySfx }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const poolsReq = useJson<GachaPoolDef[]>('/data/gacha.json');
 
-  const [poolId, setPoolId] = useState<GachaPoolDef['id']>('rare');
+  const [poolId, setPoolId] = useState<GachaPoolDef['id']>(initialPool);
+  useEffect(() => {
+    setPoolId(initialPool);
+  }, [initialPool]);
   const [spinning, setSpinning] = useState(false);
   const [results, setResults] = useState<GachaPullItem[] | null>(null);
   const [errorMsg, setErrorMsg] = useState('');

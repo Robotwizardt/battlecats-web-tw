@@ -18,7 +18,6 @@ import {
   applyArchiveVictoryToSave,
   applyCatfruitVictoryToSave,
   applyDojoResultToSave,
-  getAkuAltarCap,
   getAkuEffectiveCatLevel,
   applyEventVictoryToSave,
   applySolVictoryToSave,
@@ -303,7 +302,19 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     assetsRef.current.bgGradient = bgGrad;
 
     const bgUrl = `/assets/ui/bg${String(currentStage.bgId).padStart(3, '0')}.png`;
-    const enemyCastleUrl = `/assets/ui/ec${String(currentStage.castleId).padStart(3, '0')}_tw.png`;
+    // Authentic TW EoC castle mapping: Taiwan (stage 0) has twIndex=45 -> ec045_tw.png (not Alaska ec000_tw.png!)
+    const isMainlineEoc =
+      !archiveStage &&
+      !dojoStage &&
+      !towerFloor &&
+      !akuStage &&
+      !eventStage &&
+      !solRun &&
+      !catfruitStage &&
+      currentChapter.saga === 'eoc' &&
+      typeof currentStage.twIndex === 'number';
+    const resolvedCastleId = isMainlineEoc ? currentStage.twIndex! : currentStage.castleId;
+    const enemyCastleUrl = `/assets/ui/ec${String(Math.max(0, resolvedCastleId)).padStart(3, '0')}_tw.png`;
     const catCastleUrl = `/assets/ui/rc000.png`;
 
     void Promise.all([
@@ -501,8 +512,10 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   const cannonReady = snapshot.cannonCharge >= snapshot.cannonMaxCharge && !snapshot.cannonBeam.active;
   const cannonBlink = cannonReady && Math.floor(snapshot.frame / 8) % 2 === 0;
 
-  // Pad to 10 slots (2 rows of 5, authentic Battle Cats layout)
-  const paddedSlots: (LineupSlotState | null)[] = Array.from({ length: 10 }, (_, i) => slots[i] ?? null);
+  // Authentic Battle Cats dock: 1 single row of 5 slots when <= 5 cats in lineup, 2 rows of 5 when 6..10 cats!
+  const useTwoRows = slots.length > 5;
+  const slotCount = useTwoRows ? 10 : 5;
+  const paddedSlots: (LineupSlotState | null)[] = Array.from({ length: slotCount }, (_, i) => slots[i] ?? null);
   const showComboBanner = activeCombos.length > 0 && snapshot.frame > 0 && snapshot.frame < 95;
 
   return (
@@ -527,7 +540,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         }}
       />
 
-      {/* TOP-LEFT: Authentic Pause / Options Button + Speed Up Item Icon */}
+      {/* TOP-LEFT: Authentic Pause Button + Plain Gold-Outlined Stage Name (matching appstore_tw_1.jpg!) + Speed Up + Cat God */}
       <div className="bc-hud-tl">
         <button
           type="button"
@@ -541,9 +554,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
           <SpriteCut cut={IMG002.optionsBtn} scale={0.95} />
         </button>
 
+        <span className="bc-official-stage-title">{currentStage.name}</span>
+
         <button
           type="button"
-          className={`bc-sprite-btn ${speedMult > 1 ? 'active-item' : 'dim-item'}`}
+          className={`bc-speed-item-btn ${speedMult > 1 ? 'active-item' : 'dim-item'}`}
           title={battleItems?.speedUp || save.sandboxMode ? '加速 (1x / 2x / 3x)' : '加速 (1x / 2x)'}
           onClick={() => {
             soundRef.current?.playSfxId(UI_SFX.tap);
@@ -551,7 +566,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
             setSpeedMult((s) => (s === 1 ? 2 : s === 2 && allow3x ? 3 : 1));
           }}
         >
-          <SpriteCut cut={IMG002.speedUpItem} scale={0.95} />
+          <img src="/assets/items/gatyaitemD_00_f.png" alt="加速" draggable={false} />
           <span className="bc-hud-speed-tag">{speedMult}×</span>
         </button>
 
@@ -596,14 +611,17 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         {!dojoStage && !towerFloor && !akuStage && !eventStage && !solRun && !catfruitStage ? (
           <button
             type="button"
-            className="bc-hud-god-btn"
+            className="bc-god-sprite-btn"
             title="召喚貓咪神奇蹟（消耗貓罐頭）"
             onClick={() => {
               soundRef.current?.playSfxId(UI_SFX.tap);
               setGodOpen(true);
             }}
           >
-            ⚡ 貓咪神
+            <SpriteCut cut={IMG002.godBg} scale={0.44} />
+            <span className="bc-god-icon-inner">
+              <SpriteCut cut={IMG002.godIcon} scale={0.58} />
+            </span>
           </button>
         ) : null}
 
@@ -620,10 +638,6 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
             {snapshot.dojoScore.toLocaleString()}
           </span>
         ) : null}
-
-        <div className="bc-stage-pill">
-          {dojoStage ? `🥋 ${dojoStage.name}` : towerFloor ? `🗼 ${towerFloor.name}` : akuStage ? (getAkuAltarCap(save) !== null ? `😈 魔界篇(封印Lv.${getAkuAltarCap(save)})` : '😈 魔界篇(已破封)') : eventStage ? eventStage.name : solRun ? `傳奇 ${solRun.sub.name} (${solRun.crown}★)` : catfruitStage ? '貓薄荷關卡' : currentChapter.name} · {currentStage.name}
-        </div>
       </div>
 
       {/* TOP-RIGHT: Authentic img001_tw Big Gold Money Digits */}
@@ -688,11 +702,15 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
           </span>
         </button>
 
-        {/* BOTTOM-CENTER: Authentic 2x5 Cat Deploy Cards using uniXXX_f00.png */}
-        <div className="bc-slot-grid-2x5">
+        {/* BOTTOM-CENTER: Authentic 1x5 or 2x5 Cat Deploy Cards snugly seated over zig-zag dirt dock */}
+        <div className={`bc-slot-grid-ponos ${useTwoRows ? 'two-rows' : 'one-row'}`}>
           {paddedSlots.map((slot, idx) => {
             if (!slot) {
-              return <div key={idx} className="bc-deploy-slot empty" />;
+              return (
+                <div key={idx} className="bc-deploy-slot empty">
+                  <div className="bc-slot-frame empty-frame subtle" />
+                </div>
+              );
             }
             const affordable = snapshot.money >= slot.cost && snapshot.outcome === 'playing';
             const onCd = slot.cooldownLeft > 0;
@@ -750,9 +768,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
           title={`${cannonsReq.data?.[snapshot.cannonType]?.name ?? '貓咪砲'} Lv.${snapshot.cannonLevel} (Space)`}
         >
           <SpriteCut cut={cannonBlink ? IMG002.cannonBlink : IMG002.cannonOff} scale={1.04} />
-          <span className="bc-cannon-name-tag">
-            {cannonsReq.data?.[snapshot.cannonType]?.name ?? '貓咪砲'} Lv.{snapshot.cannonLevel}
-          </span>
+          {snapshot.cannonType > 0 ? (
+            <span className="bc-cannon-name-tag">
+              {cannonsReq.data?.[snapshot.cannonType]?.name ?? '貓咪砲'} Lv.{snapshot.cannonLevel}
+            </span>
+          ) : null}
           {!cannonReady && cannonSteps > 0 ? (
             <div className="bc-cannon-gauge-stack">
               {IMG002.cannonGaugeSteps.slice(0, cannonSteps).map((stepCut, i) => (

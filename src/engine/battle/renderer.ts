@@ -71,8 +71,8 @@ export function renderBattleCanvas(
 ): void {
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
-  // Authentic Battle Cats 16:9 ground line (~71% down so bottom ~29% holds 2x5 deploy HUD cleanly)
-  const groundY = Math.round(h * 0.7);
+  // Authentic Battle Cats 16:9 ground line (~72% down so green grass + zig-zag brown sawtooth border sits right behind deploy cards!)
+  const groundY = Math.round(h * 0.72);
   const scale = camera.scale;
 
   // Screen shake during boss shockwave
@@ -89,15 +89,23 @@ export function renderBattleCanvas(
 
   const worldToScreenX = (wx: number) => (wx - camera.offsetX) * scale;
 
-  // 1. Official DataLocal/bg.csv Sky & Ground gradients
+  // 1. Seamless Official DataLocal/bg.csv Sky & Ground gradients
+  // Official bgXXX.png (1024x512): x=0..768, y=0..318 is sky+clouds, y=318..512 is grass + iconic brown zig-zag sawtooth border + dirt!
+  const img = assets.bgImage && assets.bgImage.complete && assets.bgImage.naturalWidth > 1 ? assets.bgImage : null;
+  const srcHorizonW = img ? Math.min(768, img.naturalWidth) : 768;
+  const srcHorizonH = img ? Math.min(318, Math.floor(img.naturalHeight * 0.62)) : 318;
+  const dstHorizonW = srcHorizonW * scale * 1.48;
+  const dstHorizonH = srcHorizonH * scale * 1.48;
+  const horizonTopY = Math.max(30, Math.round(groundY - dstHorizonH + 14));
+
   const g = assets.bgGradient;
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonTopY + 18);
   if (g) {
     skyGrad.addColorStop(0, rgb(g.skyTop));
     skyGrad.addColorStop(1, rgb(g.skyBottom));
   } else {
-    skyGrad.addColorStop(0, '#2d25a0');
-    skyGrad.addColorStop(1, '#88dafe');
+    skyGrad.addColorStop(0, '#4a98e8');
+    skyGrad.addColorStop(1, '#9be2ff');
   }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(-20, -20, w + 40, groundY + 20);
@@ -114,12 +122,7 @@ export function renderBattleCanvas(
   ctx.fillRect(-20, groundY, w + 40, h - groundY + 40);
 
   // 2. Parallax tiled background scenery (bgXXX.png 1024x512)
-  if (assets.bgImage && assets.bgImage.complete && assets.bgImage.naturalWidth > 1) {
-    const img = assets.bgImage;
-    const srcHorizonW = Math.min(768, img.naturalWidth);
-    const srcHorizonH = Math.min(266, Math.floor(img.naturalHeight * 0.52));
-    const dstHorizonW = srcHorizonW * scale * 1.48;
-    const dstHorizonH = srcHorizonH * scale * 1.48;
+  if (img) {
     const parallaxX = (-(camera.offsetX * 0.52) * scale) % dstHorizonW;
     for (let x = parallaxX - dstHorizonW; x < w + dstHorizonW; x += dstHorizonW) {
       ctx.drawImage(
@@ -129,20 +132,30 @@ export function renderBattleCanvas(
         srcHorizonW,
         srcHorizonH,
         x,
-        groundY - dstHorizonH + 18,
+        horizonTopY,
         dstHorizonW,
         dstHorizonH,
       );
     }
 
+    // Seamless same-RGB alpha feather right across horizonTopY so sky melts smoothly into bgXXX.png
+    const [sr, sg, sb] = g ? g.skyBottom : [155, 226, 255];
+    const seamGrad = ctx.createLinearGradient(0, horizonTopY - 2, 0, horizonTopY + 52);
+    seamGrad.addColorStop(0, `rgba(${sr}, ${sg}, ${sb}, 1)`);
+    seamGrad.addColorStop(0.25, `rgba(${sr}, ${sg}, ${sb}, 0.72)`);
+    seamGrad.addColorStop(1, `rgba(${sr}, ${sg}, ${sb}, 0)`);
+    ctx.fillStyle = seamGrad;
+    ctx.fillRect(-20, horizonTopY - 2, w + 40, 56);
+
+    // Full ground slice (y=318..512) including grass + iconic brown zig-zag sawtooth edge!
     const srcGndY = srcHorizonH;
-    const srcGndH = Math.min(130, img.naturalHeight - srcGndY);
+    const srcGndH = img.naturalHeight - srcGndY;
     if (srcGndH > 8) {
       const dstGndW = srcHorizonW * scale * 1.48;
-      const dstGndH = srcGndH * scale * 1.48;
+      const dstGndH = Math.max(h - groundY + 60, srcGndH * scale * 1.48);
       const groundShift = (-camera.offsetX * scale) % dstGndW;
       for (let x = groundShift - dstGndW; x < w + dstGndW; x += dstGndW) {
-        ctx.drawImage(img, 0, srcGndY, srcHorizonW, srcGndH, x, groundY - 8, dstGndW, dstGndH);
+        ctx.drawImage(img, 0, srcGndY, srcHorizonW, srcGndH, x, groundY - 46, dstGndW, dstGndH);
       }
     }
   }

@@ -15,6 +15,7 @@ import { AtlasView } from './ui/AtlasView';
 import { BaseMenuScreen } from './ui/BaseMenuScreen';
 import { BattleView } from './ui/BattleView';
 import { CatfruitStagesScreen } from './ui/CatfruitStagesScreen';
+import { ChapterSelectScreen } from './ui/ChapterSelectScreen';
 import { DataView } from './ui/DataView';
 import { GachaScreen } from './ui/GachaScreen';
 import { LineupView } from './ui/LineupView';
@@ -36,6 +37,7 @@ import { WorldMapScreen } from './ui/WorldMapScreen';
 
 type Screen =
   | 'title'
+  | 'chapters'
   | 'base'
   | 'map'
   | 'catfruit'
@@ -63,6 +65,7 @@ function readInitialScreen(): Screen {
   const h = window.location.hash.replace(/^#/, '');
   if (
     h === 'title' ||
+    h === 'chapters' ||
     h === 'base' ||
     h === 'map' ||
     h === 'catfruit' ||
@@ -95,7 +98,9 @@ function readInitialScreen(): Screen {
 export default function App() {
   const [screen, setScreen] = useState<Screen>(readInitialScreen);
   const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map'>('base');
+  const [prevHubScreen, setPrevHubScreen] = useState<'chapters' | 'base'>('base');
   const [upgradeTab, setUpgradeTab] = useState<'cats' | 'shop' | 'catfruit' | 'storage' | 'tech'>('cats');
+  const [gachaInitialPool, setGachaInitialPool] = useState<'normal' | 'rare'>('rare');
   const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
   const [activeCatfruitStage, setActiveCatfruitStage] = useState<CatfruitStageDef | null>(null);
@@ -190,6 +195,9 @@ export default function App() {
     if (screen === 'base' || screen === 'map') {
       setPrevGameScreen(screen);
     }
+    if (screen === 'chapters' || screen === 'base') {
+      setPrevHubScreen(screen);
+    }
     setScreen(next);
     window.location.hash = next === 'title' ? '' : next;
   };
@@ -198,12 +206,38 @@ export default function App() {
     return (
       <Stage>
         <TitleScreen
+          save={save}
+          updateSave={updateSave}
           onStart={() => {
             menuSndRef.current?.unlockFromGesture();
             menuSndRef.current?.playBgm(0);
-            go('base', UI_SFX.confirm);
+            go('chapters', UI_SFX.confirm);
           }}
           onOpenDev={() => go('data', UI_SFX.tap)}
+        />
+      </Stage>
+    );
+  }
+
+  if (screen === 'chapters') {
+    return (
+      <Stage>
+        <ChapterSelectScreen
+          save={save}
+          chapterIdx={chapterIdx}
+          onEnterChapterBase={(idx) => {
+            setChapterIdx(idx);
+            setStageIdx(0);
+            go('base', UI_SFX.confirm);
+          }}
+          onOpenSol={() => go('sol', UI_SFX.confirm)}
+          onOpenEvents={() => go('events', UI_SFX.confirm)}
+          onOpenDojo={() => go('dojo', UI_SFX.confirm)}
+          onOpenAku={() => go('aku', UI_SFX.confirm)}
+          onOpenTower={() => go('tower', UI_SFX.confirm)}
+          onOpenAllStages={() => go('allstages', UI_SFX.confirm)}
+          onUseLeadership={handleUseLeadership}
+          onBackTitle={() => go('title', UI_SFX.cancel)}
         />
       </Stage>
     );
@@ -215,11 +249,6 @@ export default function App() {
         <BaseMenuScreen
           save={save}
           chapterIdx={chapterIdx}
-          onSelectChapter={(idx) => {
-            menuSndRef.current?.playSfxId(UI_SFX.tap);
-            setChapterIdx(idx);
-            setStageIdx(0);
-          }}
           onEnterMap={() => {
             setActiveCatfruitStage(null);
             go('map', UI_SFX.confirm);
@@ -229,7 +258,14 @@ export default function App() {
             setUpgradeTab('cats');
             go('upgrade', UI_SFX.tap);
           }}
-          onOpenGacha={() => go('gacha', UI_SFX.confirm)}
+          onOpenStorage={() => {
+            setUpgradeTab('storage');
+            go('upgrade', UI_SFX.tap);
+          }}
+          onOpenGacha={(pool) => {
+            setGachaInitialPool(pool ?? 'rare');
+            go('gacha', UI_SFX.confirm);
+          }}
           onOpenTreasures={() => go('treasures', UI_SFX.confirm)}
           onOpenCatfruit={() => go('catfruit', UI_SFX.confirm)}
           onOpenSol={() => go('sol', UI_SFX.confirm)}
@@ -253,7 +289,7 @@ export default function App() {
           }}
           onUseLeadership={handleUseLeadership}
           onOpenDev={() => go('data', UI_SFX.tap)}
-          onBackTitle={() => go('title', UI_SFX.cancel)}
+          onBackChapters={() => go('chapters', UI_SFX.cancel)}
         />
       </Stage>
     );
@@ -307,6 +343,7 @@ export default function App() {
         <GachaScreen
           save={save}
           updateSave={updateSave}
+          initialPool={gachaInitialPool}
           onBack={() => go('base', UI_SFX.cancel)}
           onOpenStorage={() => {
             setUpgradeTab('storage');
@@ -354,7 +391,7 @@ export default function App() {
           onUseLeadership={handleUseLeadership}
           onOpenLineup={() => go('lineup', UI_SFX.tap)}
           battleError={battleError}
-          onBack={() => go('base', UI_SFX.cancel)}
+          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
         />
       </Stage>
     );
@@ -369,7 +406,7 @@ export default function App() {
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
           battleError={battleError}
-          onBack={() => go('base', UI_SFX.cancel)}
+          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
         />
       </Stage>
     );
@@ -384,7 +421,7 @@ export default function App() {
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
           battleError={battleError}
-          onBack={() => go('base', UI_SFX.cancel)}
+          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
         />
       </Stage>
     );
@@ -399,7 +436,7 @@ export default function App() {
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
           battleError={battleError}
-          onBack={() => go('base', UI_SFX.cancel)}
+          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
         />
       </Stage>
     );
@@ -415,7 +452,7 @@ export default function App() {
           onUseLeadership={handleUseLeadership}
           onOpenLineup={() => go('lineup', UI_SFX.tap)}
           battleError={battleError}
-          onBack={() => go('base', UI_SFX.cancel)}
+          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
         />
       </Stage>
     );
@@ -458,7 +495,7 @@ export default function App() {
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
           battleError={battleError}
-          onBack={() => go('base', UI_SFX.cancel)}
+          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
         />
       </Stage>
     );

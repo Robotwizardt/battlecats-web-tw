@@ -433,7 +433,9 @@ button {
   text-align: center;
 }
 
-.empty {
+.data-grid .empty,
+.cards-grid .empty,
+.app .empty {
   grid-column: 1 / -1;
   padding: 40px 0;
   color: #8a6a43;
@@ -5137,4 +5139,3351 @@ button {
 .blue-orb-glyph {
   font-size: 38px;
   line-height: 1;
+}
+
+
+/* ==================== R17: 1:1 PONOS Reverse-Engineered Authentic UI (TW 15.7.0) ==================== */
+
+/* Shared Japanese Kumiko Wooden Top & Bottom Bars (img008_tw.png, 62px at 720p) */
+.ponos-wood-topbar {
+  position: relative;
+  z-index: 25;
+  flex: none;
+  height: 62px;
+  padding: 0 14px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 150, 0.08) 0 18px,
+      rgba(50, 24, 6, 0.14) 18px 20px,
+      transparent 20px 38px
+    ),
+    linear-gradient(180deg, #b57b3c 0%, #8e5924 44%, #6a3e16 86%, #45240b 100%);
+  border-bottom: 4px solid #1a0d04;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 232, 180, 0.48),
+    inset 0 -3px 0 rgba(35, 16, 4, 0.65),
+    0 3px 8px rgba(0, 0, 0, 0.45);
+}
+
+.ponos-wood-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6));
+}
+
+.ponos-wood-subtitle {
+  padding: 3px 10px;
+  border: 2px solid #201106;
+  border-radius: 6px;
+  background: rgba(24, 12, 4, 0.68);
+  color: #ffe9a3;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 #000;
+}
+
+.ponos-wood-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ponos-wood-resources {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.ponos-energy-slot,
+.ponos-cf-slot,
+.ponos-xp-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 40px;
+  padding: 0 10px;
+  border: 2.5px solid #1a0d04;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(22, 14, 8, 0.88), rgba(10, 6, 3, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 235, 180, 0.2);
+}
+
+.ponos-energy-lbl {
+  color: #fbbf24;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.ponos-energy-val {
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.ponos-plus-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.ponos-plus-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ponos-cf-val {
+  color: #ffd54f;
+  font-size: 15px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 0 #000;
+}
+
+.ponos-wood-bottombar {
+  position: relative;
+  z-index: 25;
+  flex: none;
+  height: 62px;
+  padding: 0 16px 0 116px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 150, 0.08) 0 18px,
+      rgba(50, 24, 6, 0.14) 18px 20px,
+      transparent 20px 38px
+    ),
+    linear-gradient(0deg, #b57b3c 0%, #8e5924 44%, #6a3e16 86%, #45240b 100%);
+  border-top: 4px solid #1a0d04;
+  box-shadow:
+    inset 0 3px 0 rgba(255, 232, 180, 0.42),
+    0 -3px 8px rgba(0, 0, 0, 0.42);
+}
+
+/* Official Bottom-Left Round Yellow Back Button (0x0586d00: x=3, y=540, 96x96 in 640p) */
+.ponos-back-btn-bl {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  z-index: 40;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.65));
+  transition: transform 0.08s ease;
+}
+
+.ponos-back-btn-bl:hover {
+  transform: scale(1.04);
+}
+
+.ponos-back-btn-bl:active {
+  transform: scale(0.95);
+}
+
+.ponos-back-arrow-inner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-54%, -50%);
+  pointer-events: none;
+}
+
+.ponos-bottom-inner {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-bottom-right {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ponos-bottom-quick-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ponos-wood-pill-btn {
+  height: 38px;
+  padding: 0 16px;
+  border: 3px solid #1a0d04;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fff3be, #e7a928);
+  color: #1f1105;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #1a0d04;
+}
+
+.ponos-wood-pill-btn.active {
+  background: linear-gradient(180deg, #ffe047, #f97316);
+  color: #fff;
+  text-shadow: 0 1.5px 0 #1a0d04;
+}
+
+.ponos-wood-pill-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #1a0d04;
+}
+
+.ponos-bottom-stat-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 18px;
+  border: 2.5px solid #1a0d04;
+  border-radius: 8px;
+  background: rgba(20, 11, 4, 0.72);
+  color: #ffe99e;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+/* ==================== Title Screen 1:1 Additions ==================== */
+
+.bc-title-root {
+  cursor: default;
+}
+
+.bc-title-logo-wrap {
+  top: 20px;
+}
+
+.bc-title-actions {
+  top: 386px;
+  gap: 12px;
+}
+
+.bc-title-mailbox {
+  position: absolute;
+  left: 22px;
+  bottom: 42px;
+  z-index: 15;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+  transition: transform 0.1s ease;
+}
+
+.bc-title-mailbox:hover {
+  transform: scale(1.06);
+}
+
+.bc-title-copy {
+  position: absolute;
+  left: 18px;
+  bottom: 12px;
+  z-index: 15;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
+}
+
+.bc-title-ver {
+  position: absolute;
+  right: 18px;
+  bottom: 10px;
+  z-index: 15;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow:
+    -1.5px -1.5px 0 #000,
+    1.5px -1.5px 0 #000,
+    -1.5px 1.5px 0 #000,
+    1.5px 1.5px 0 #000;
+}
+
+.ponos-dialog-box {
+  width: 460px;
+  max-width: 92%;
+  padding: 20px 24px;
+  border: 4px solid #1a0d04;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fff6d1, #f6c95e);
+  box-shadow:
+    inset 0 0 0 3px #fffdf2,
+    0 18px 42px rgba(0, 0, 0, 0.72);
+  color: #1f1207;
+}
+
+.ponos-dialog-box h2 {
+  margin: 0 0 10px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.ponos-dialog-desc {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  font-weight: 700;
+  color: #3d240d;
+  text-align: center;
+}
+
+.ponos-dialog-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ==================== Chapter / Mode Select Hall (1:1 PONOS) ==================== */
+
+.ponos-chapter-root {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  background:
+    radial-gradient(circle at 50% 44%, #fff3b0 0%, #f7c348 54%, #e59019 100%);
+}
+
+.ponos-chapter-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 24px;
+  overflow: hidden;
+}
+
+.ponos-aku-portal-btn {
+  position: absolute;
+  right: 16px;
+  top: 10px;
+  z-index: 12;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.55));
+  transition: transform 0.1s ease;
+}
+
+.ponos-aku-portal-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+
+.ponos-aku-portal-btn.locked {
+  opacity: 0.45;
+  filter: grayscale(0.85) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.4));
+  cursor: not-allowed;
+}
+
+.ponos-chapter-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: 14px 16px;
+  max-width: 1084px;
+}
+
+.ponos-subchapter-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+
+.ponos-big-card {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45));
+  transition: transform 0.1s ease;
+}
+
+.ponos-big-card:hover:not(:disabled) {
+  transform: translateY(-4px) scale(1.03);
+}
+
+.ponos-big-card.selected {
+  filter: drop-shadow(0 0 12px rgba(255, 240, 120, 0.95)) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5));
+}
+
+.ponos-big-card.locked {
+  filter: grayscale(0.75) brightness(0.72) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+  cursor: not-allowed;
+}
+
+.ponos-card-footer {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 2px solid #000;
+  border-radius: 999px;
+  background: rgba(16, 10, 4, 0.85);
+  color: #ffe875;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ponos-card-outbreak {
+  position: absolute;
+  right: -4px;
+  top: -8px;
+  pointer-events: none;
+}
+
+.ponos-card-lock-banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 5px 12px;
+  border: 2.5px solid #000;
+  border-radius: 8px;
+  background: rgba(15, 10, 6, 0.88);
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* ==================== Cat Base (1:1 Green Karakusa Fusuma Room) ==================== */
+
+.ponos-base-root {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  background: #23452c;
+}
+
+.ponos-fusuma-backdrop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 58px;
+  bottom: 58px;
+  z-index: 1;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #142819;
+}
+
+.ponos-fusuma-dark-gap {
+  position: absolute;
+  left: 636px;
+  top: 0;
+  bottom: 0;
+  width: 140px;
+  background: #080506;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 4px;
+  z-index: 1;
+}
+
+.ponos-fusuma-door {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+}
+
+.ponos-fusuma-door.right {
+  cursor: pointer;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ponos-fusuma-door.right.ajar {
+  transform: translateX(118px);
+}
+
+.ponos-ur-badge-btn {
+  height: 36px;
+  padding: 0 12px;
+  border: 2.5px solid #1a0d04;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #ffe270, #d98c16);
+  color: #1f1104;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #1a0d04;
+}
+
+.ponos-ur-badge-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ponos-base-stage {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  min-height: 0;
+  padding: 12px 18px 8px 34px;
+  display: grid;
+  grid-template-columns: 410px 1fr 124px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.ponos-base-left-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  pointer-events: auto;
+}
+
+.ponos-base-sub-utilities {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ponos-fridge-btn {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.6));
+  transition: transform 0.08s ease;
+}
+
+.ponos-fridge-btn:hover {
+  transform: scale(1.06);
+}
+
+.ponos-fridge-lbl {
+  margin-top: -4px;
+}
+
+.ponos-red-count {
+  position: absolute;
+  right: -6px;
+  top: -4px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 2.5px solid #000;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 19px;
+  text-align: center;
+}
+
+.ponos-shop-pill-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55));
+  transition: transform 0.08s ease;
+}
+
+.ponos-shop-pill-btn:hover {
+  transform: scale(1.04);
+}
+
+.ponos-base-cat-area {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 4px;
+  pointer-events: none;
+}
+
+.ponos-teal-bubble {
+  position: relative;
+  line-height: 0;
+  margin-bottom: -18px;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5));
+}
+
+.ponos-teal-bubble-content {
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  top: 22px;
+  bottom: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  line-height: 1.35;
+  color: #fffef5;
+}
+
+.bubble-goal-head b {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffe869;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.8);
+}
+
+.bubble-goal-sub {
+  font-size: 12px;
+  font-weight: 800;
+  color: #e6fff8;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+}
+
+.bubble-go-link {
+  margin-top: 2px;
+  padding: 3px 12px;
+  border: 2px solid #000;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe066, #f59e0b);
+  color: #1c1005;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #000;
+}
+
+.bubble-quote-text {
+  font-size: 15px;
+  font-weight: 900;
+  color: #fffdf5;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.75);
+}
+
+.ponos-base-cat-sprite {
+  position: relative;
+  line-height: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.52));
+}
+
+.ponos-base-cat-blink {
+  position: absolute;
+  left: 100px;
+  top: 108px;
+  pointer-events: none;
+}
+
+.ponos-gacha-shelf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 10px;
+  border: 3.5px solid #1c0f05;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #9a632b, #6f4017 70%, #522c0c);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 224, 160, 0.4),
+    0 8px 16px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+}
+
+.ponos-cathead-gacha {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55));
+  transition: transform 0.1s ease;
+}
+
+.ponos-cathead-gacha:hover:not(:disabled) {
+  transform: scale(1.07);
+}
+
+.ponos-cathead-gacha.locked {
+  opacity: 0.42;
+  filter: grayscale(0.85);
+  cursor: not-allowed;
+}
+
+.ponos-ticket-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border: 2px solid #000;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 18px;
+  text-align: center;
+}
+
+.ponos-ticket-badge.gold {
+  background: #fde047;
+  color: #1f1105;
+}
+
+.ponos-ticket-badge.silver {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.ponos-base-dock-icons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.ponos-dock-sprite-btn {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.6));
+  transition: transform 0.08s ease;
+}
+
+.ponos-dock-sprite-btn.sq {
+  margin-top: -12px;
+}
+
+.ponos-dock-sprite-btn:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.05);
+}
+
+.ponos-dock-sprite-btn.locked {
+  opacity: 0.4;
+  filter: grayscale(0.9);
+  cursor: not-allowed;
+}
+
+.ponos-dock-achieved {
+  position: absolute;
+  right: -8px;
+  top: -8px;
+  pointer-events: none;
+}
+
+.ponos-menu-popup {
+  width: 640px;
+  max-width: 92%;
+  padding: 18px 22px 22px;
+  border: 4px solid #1a0d04;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fff5cd, #f2be52);
+  box-shadow:
+    inset 0 0 0 3px #fffef3,
+    0 20px 44px rgba(0, 0, 0, 0.78);
+}
+
+.ponos-menu-popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.ponos-close-x {
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.ponos-menu-popup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ponos-menu-popup-grid button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ==================== World Map Screen (1:1 PONOS) ==================== */
+
+.ponos-map-root {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #1b6ca8;
+  user-select: none;
+}
+
+.ponos-map-root.outbreak-mode {
+  background: #2b1644;
+}
+
+.ponos-outbreak-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 10px;
+  border: 2.5px solid #1a0d04;
+  border-radius: 9px;
+  background: rgba(34, 15, 56, 0.85);
+  color: #e9d5ff;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ponos-outbreak-btn.active {
+  background: linear-gradient(180deg, #9333ea, #581c87);
+  border-color: #f0abfc;
+  color: #fff;
+}
+
+.ponos-map-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ponos-map-viewport:active {
+  cursor: grabbing;
+}
+
+.ponos-map-items-rail {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 2.5px solid #1a0d04;
+  border-radius: 10px;
+  background: rgba(20, 13, 7, 0.78);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.ponos-mini-item {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 3px;
+  border: 2px solid #4a3520;
+  border-radius: 7px;
+  background: rgba(255, 250, 232, 0.14);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ponos-mini-item.active {
+  border-color: #ffe047;
+  background: rgba(250, 204, 21, 0.35);
+  box-shadow: 0 0 8px rgba(255, 224, 71, 0.8);
+}
+
+.ponos-mini-item:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.ponos-mini-item img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.ponos-mini-item span {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.85);
+  color: #ffe875;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.ponos-map-stage-strip {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 12px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ponos-city-plaque {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 18px;
+  border: 4px solid #1a0d04;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5efe0 100%);
+  color: #1c1208;
+  box-shadow:
+    inset 0 0 0 3px #f3c458,
+    0 5px 12px rgba(0, 0, 0, 0.55);
+}
+
+.plaque-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.plaque-idx {
+  padding: 2px 9px;
+  border: 2px solid #1a0d04;
+  border-radius: 6px;
+  background: #f59e0b;
+  color: #1a0d04;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.plaque-title-row h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  color: #1a0d04;
+}
+
+.plaque-meta-row {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #5b3b18;
+}
+
+.plaque-meta-row .rest-ok {
+  color: #15803d;
+}
+
+.plaque-meta-row .rest-fail {
+  color: #dc2626;
+}
+
+.ponos-equip-sq-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.65));
+  transition: transform 0.08s ease;
+}
+
+.ponos-equip-sq-btn:hover {
+  transform: scale(1.06);
+}
+
+/* ==================== Warm Cream PONOS Pages (Lineup & Upgrade) ==================== */
+
+.ponos-cream-page {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  background: linear-gradient(180deg, #ffde85 0%, #fff7db 42%, #ffdd82 100%);
+  color: #1e1207;
+}
+
+.ponos-cream-page::before {
+  content: '';
+  position: absolute;
+  inset: 62px 0;
+  background-image: url('/assets/ui/img016.png');
+  background-size: 420px 420px;
+  opacity: 0.24;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Lineup Screen (1:1 PONOS) */
+.ponos-lineup-body {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  padding: 8px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ponos-lineup-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+}
+
+.ponos-combo-book-btn {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.4));
+}
+
+.combo-cnt-pill {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  padding: 2px 7px;
+  border: 2px solid #000;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.ponos-preset-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 2.5px solid #2b1808;
+  border-radius: 9px;
+  background: rgba(255, 252, 238, 0.92);
+}
+
+.ponos-preset-arrow {
+  width: 26px;
+  height: 26px;
+  border: 2px solid #2b1808;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffe270, #e59a18);
+  color: #1f1104;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ponos-preset-label {
+  font-size: 13px;
+  font-weight: 900;
+  color: #2b1808;
+  min-width: 145px;
+  text-align: center;
+}
+
+.ponos-mini-cream-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 2px solid #2b1808;
+  border-radius: 6px;
+  background: #fff7db;
+  color: #2b1808;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ponos-trait-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ponos-trait-btn {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 6px;
+  border: 2px solid #2b1808;
+  border-radius: 7px;
+  background: rgba(255, 252, 238, 0.9);
+  color: #2b1808;
+  font-size: 12px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ponos-trait-btn.icon {
+  padding: 2px;
+}
+
+.ponos-trait-btn.active {
+  border-color: #dc2626;
+  background: #fde047;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.35);
+}
+
+.ponos-deck-2x5 {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px 10px;
+  padding: 10px 12px;
+  border: 3px solid #2b1808;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(240, 178, 62, 0.42), rgba(215, 145, 36, 0.38));
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45);
+}
+
+.ponos-deck-slot {
+  position: relative;
+  height: 112px;
+  padding: 6px 8px 5px;
+  border: 3px solid #2b1808;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(43, 24, 8, 0.45);
+}
+
+.ponos-deck-slot.row1 {
+  background: linear-gradient(180deg, #fffdf2 0%, #ffe38e 100%);
+}
+
+.ponos-deck-slot.row2 {
+  background: linear-gradient(180deg, #fffaf0 0%, #f5d284 100%);
+}
+
+.ponos-deck-slot.selected {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.42), 0 3px 0 rgba(43, 24, 8, 0.5);
+}
+
+.ponos-slot-num {
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  font-size: 16px;
+  font-weight: 900;
+  color: rgba(110, 62, 16, 0.52);
+  line-height: 1;
+}
+
+.ponos-slot-art {
+  height: 68px;
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.ponos-slot-art img {
+  max-width: 100%;
+  max-height: 66px;
+  object-fit: contain;
+}
+
+.ponos-slot-foot {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(30, 18, 8, 0.86);
+  color: #fff8e6;
+}
+
+.ponos-slot-foot .slot-name {
+  font-size: 11px;
+  font-weight: 900;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.ponos-slot-foot .slot-lv {
+  flex: none;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.ponos-slot-form-btn {
+  position: absolute;
+  left: 5px;
+  bottom: 28px;
+  padding: 1px 6px;
+  border: 1.5px solid #1a0d04;
+  border-radius: 5px;
+  background: #fde047;
+  color: #1a0d04;
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ponos-slot-clear {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #1a0d04;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ponos-slot-empty-q {
+  margin: auto;
+  font-size: 32px;
+  font-weight: 900;
+  color: rgba(110, 62, 16, 0.35);
+}
+
+.ponos-tray-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 3px solid #2b1808;
+  border-radius: 12px;
+  background: rgba(255, 251, 236, 0.88);
+}
+
+.ponos-tray-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 900;
+  color: #4a2a0b;
+}
+
+.ponos-combo-inline {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fef08a;
+  border: 1.5px solid #b45309;
+  color: #7c2d12;
+}
+
+.ponos-combo-inline.muted {
+  background: transparent;
+  border-color: transparent;
+  color: #78552b;
+}
+
+.ponos-unit-tray {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.ponos-tray-card {
+  position: relative;
+  padding: 6px 5px;
+  border: 2.5px solid #2b1808;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #ffffff, #ffefc2);
+  color: #1f1104;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.ponos-tray-card.equipped {
+  background: linear-gradient(180deg, #fef08a, #f5b935);
+  border-color: #b45309;
+}
+
+.equipped-stamp {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.tray-art {
+  height: 52px;
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.tray-art img {
+  max-width: 100%;
+  max-height: 50px;
+  object-fit: contain;
+}
+
+.tray-name {
+  width: 100%;
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray-meta {
+  font-size: 10px;
+  font-weight: 800;
+  color: #6b441b;
+}
+
+.ponos-combo-modal-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.ponos-combo-modal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 10px;
+  border: 2px solid #2b1808;
+  border-radius: 8px;
+  background: #fffdf2;
+  font-size: 13px;
+}
+
+/* ==================== Upgrade Screen (1:1 PONOS img022_tw + img023_tw) ==================== */
+
+.ponos-np-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 10px;
+  border: 2.5px solid #1a0d04;
+  border-radius: 8px;
+  background: rgba(18, 11, 5, 0.9);
+  color: #f472b6;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.ponos-upgrade-main {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  padding: 10px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ponos-upgrade-filter-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ponos-rarity-tab {
+  height: 32px;
+  padding: 0 12px;
+  border: 2.5px solid #2b1808;
+  border-radius: 8px;
+  background: rgba(255, 252, 238, 0.92);
+  color: #2b1808;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ponos-rarity-tab.active {
+  background: linear-gradient(180deg, #ffe047, #f59e0b);
+  color: #1c1005;
+  box-shadow: 0 2px 0 #1a0d04;
+}
+
+.ponos-upgrade-count-hint {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 900;
+  color: #5a3814;
+}
+
+.ponos-upgrade-carousel {
+  flex: none;
+  height: 244px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.ponos-img23-card {
+  position: relative;
+  flex: none;
+  width: 269px;
+  height: 216px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.45));
+  transition: transform 0.1s ease, filter 0.1s ease;
+}
+
+.ponos-img23-card:hover {
+  transform: translateY(-3px);
+}
+
+.ponos-img23-card.selected {
+  transform: translateY(-5px) scale(1.03);
+  filter: drop-shadow(0 0 0 3px #ffe047) drop-shadow(0 0 12px rgba(255, 200, 0, 0.95)) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5));
+}
+
+.ponos-img23-card.shop-locked .img23-window img {
+  filter: brightness(0.88);
+}
+
+.img23-window {
+  position: absolute;
+  left: 10px;
+  top: 28px;
+  width: 248px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 26px;
+  pointer-events: none;
+}
+
+.img23-window img {
+  max-width: 148px;
+  max-height: 82px;
+  object-fit: contain;
+}
+
+.img23-window.tech-win {
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 4px 14px;
+  gap: 4px;
+  line-height: 1.25;
+}
+
+.tech-glyph-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #0e4a52;
+}
+
+.tech-glyph-sub {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2f5b62;
+  max-width: 205px;
+  text-align: left;
+}
+
+.img23-name-tag {
+  position: absolute;
+  left: 2px;
+  top: -24px;
+  max-width: 240px;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.2;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 0 #000;
+}
+
+.img23-name-tag.new {
+  color: #86efac;
+}
+
+.img23-new-stamp {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+}
+
+.img23-form-btn {
+  position: absolute;
+  left: 16px;
+  top: 132px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.img23-level-val {
+  position: absolute;
+  right: 14px;
+  top: 109px;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  text-shadow:
+    -1.5px -1.5px 0 #000,
+    1.5px -1.5px 0 #000,
+    -1.5px 1.5px 0 #000,
+    1.5px 1.5px 0 #000;
+  pointer-events: none;
+}
+
+.img23-cost-val {
+  position: absolute;
+  left: 96px;
+  right: 68px;
+  bottom: 11px;
+  text-align: right;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffe047;
+  text-shadow: 0 2px 0 #000;
+  pointer-events: none;
+}
+
+.ponos-upgrade-bottom-panel {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 410px;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.ponos-upgrade-bottom-panel.empty {
+  display: grid;
+  place-items: center;
+  grid-template-columns: 1fr;
+  border: 3px solid #2b1808;
+  border-radius: 12px;
+  background: rgba(24, 18, 12, 0.85);
+  color: #ffe9ad;
+  font-weight: 900;
+}
+
+/* Authentic Notched Dark-Slate Detail Panel matching img022_tw.png */
+.ponos-upgrade-detail-box {
+  padding: 14px 18px;
+  border: 3.5px solid #14100d;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.22),
+    0 5px 12px rgba(0, 0, 0, 0.35);
+  color: #fffef5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detail-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.detail-head-row h3 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.detail-rarity-badge {
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 900;
+  background: #f59e0b;
+  color: #1a0d04;
+}
+
+.detail-rarity-badge.tech {
+  background: #22d3ee;
+  color: #083344;
+}
+
+.detail-lv-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #3f3f46;
+  color: #fde047;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.detail-lv-pill.new-tag {
+  background: #16a34a;
+  color: #fff;
+}
+
+.detail-form-tabs {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+
+.detail-form-tabs button {
+  padding: 3px 9px;
+  border: 2px solid #000;
+  border-radius: 6px;
+  background: #3f3f46;
+  color: #e4e4e7;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.detail-form-tabs button.active {
+  background: #f59e0b;
+  color: #1a0d04;
+}
+
+.detail-form-tabs button:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.detail-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #e4e4e7;
+  font-weight: 700;
+}
+
+.detail-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 13px;
+  color: #d4d4d8;
+}
+
+.detail-stats-row b {
+  color: #ffe066;
+}
+
+.detail-stats-row .hint {
+  color: #7dd3fc;
+}
+
+.ponos-upgrade-action-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-upgrade-action-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ponos-evolve-oval-btn {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.45));
+  transition: transform 0.08s ease;
+}
+
+.ponos-evolve-oval-btn:hover {
+  transform: scale(1.05);
+}
+
+.evolve-oval-text {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.ponos-upgrade-btn-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.ponos-powerup-big-btn {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.45));
+  transition: transform 0.08s ease;
+}
+
+.ponos-powerup-big-btn:disabled {
+  filter: grayscale(0.85) brightness(0.75) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
+  cursor: not-allowed;
+}
+
+.ponos-powerup-big-btn.ready:hover {
+  transform: scale(1.03);
+}
+
+.ponos-powerup-big-btn.ready:active {
+  transform: scale(0.97);
+}
+
+.powerup-btn-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+}
+
+.powerup-cost-tag {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: rgba(20, 12, 4, 0.85);
+  color: #ffe047;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.ponos-upgrade-extra-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.ponos-sub-action-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 2.5px solid #1a0d04;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fff5cc, #eab308);
+  color: #1a0d04;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #1a0d04;
+}
+
+.ponos-sub-action-btn.talent.unlocked {
+  background: linear-gradient(180deg, #f9a8d4, #db2777);
+  color: #fff;
+}
+
+.ponos-sub-action-btn.catseye {
+  background: linear-gradient(180deg, #7dd3fc, #0284c7);
+  color: #fff;
+}
+
+/* Upgrade Subviews (Storage / Catfruit / Save) on Cream Background */
+.ponos-upgrade-subview {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 22px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ponos-cream-card {
+  padding: 14px 16px;
+  border: 3px solid #2b1808;
+  border-radius: 12px;
+  background: rgba(255, 252, 240, 0.94);
+  color: #1e1207;
+}
+
+.ponos-cream-card.blueorb {
+  background: linear-gradient(180deg, #e0f2fe, #bae6fd);
+  border-color: #0369a1;
+  color: #082f49;
+}
+
+.ponos-cream-card.blueorb p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #0c4a6e;
+  font-weight: 700;
+}
+
+.ponos-cream-card.blueorb .blueorb-chip {
+  background: #0284c7;
+  color: #fff;
+  border-color: #075985;
+}
+
+.ponos-subview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: #2b1808;
+}
+
+.ponos-empty-cream {
+  padding: 36px;
+  text-align: center;
+  border: 2.5px dashed #8a602c;
+  border-radius: 12px;
+  background: rgba(255, 252, 240, 0.78);
+  color: #5b3b18;
+  font-weight: 900;
+}
+
+/* ==================== Battle HUD 1:1 Fixes (R17) ==================== */
+
+.bc-sprite-btn {
+  position: relative;
+}
+
+.bc-hud-speed-tag {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 1px 6px;
+  border: 2px solid #000;
+  border-radius: 999px;
+  background: #fde047;
+  color: #1a0d04;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.15;
+  pointer-events: none;
+}
+
+.bc-hud-bottom {
+  height: 190px;
+  padding: 0 12px 6px;
+  align-items: flex-end;
+}
+
+.bc-slot-grid-ponos {
+  display: grid;
+  pointer-events: auto;
+}
+
+.bc-slot-grid-ponos.one-row {
+  grid-template-columns: repeat(5, 138px);
+  grid-template-rows: 92px;
+  gap: 0 12px;
+  margin-bottom: 14px;
+}
+
+.bc-slot-grid-ponos.two-rows {
+  grid-template-columns: repeat(5, 136px);
+  grid-template-rows: repeat(2, 84px);
+  gap: 6px 10px;
+  margin-bottom: 2px;
+}
+
+.bc-slot-grid-ponos.two-rows .bc-slot-frame {
+  height: 84px;
+}
+
+/* ==================== R17 Visual Polish Pass (Screenshot-Verified Fixes) ==================== */
+
+.ponos-deck-slot.empty,
+.bc-deploy-slot.empty {
+  grid-column: auto;
+  padding: 0;
+}
+
+.bc-deploy-slot.empty {
+  border: none;
+  background: transparent;
+}
+
+.bc-slot-frame.empty-frame {
+  display: grid;
+  place-items: center;
+  background: #232323;
+  border-color: #141414;
+}
+
+.bc-speed-item-btn {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  padding: 4px;
+  border: 3px solid #000;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff5c8, #e0a024);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.65);
+  transition: transform 0.08s ease;
+}
+
+.bc-speed-item-btn img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.bc-speed-item-btn.dim-item {
+  opacity: 0.72;
+  filter: grayscale(0.45);
+}
+
+.bc-speed-item-btn.active-item {
+  opacity: 1;
+  background: linear-gradient(180deg, #ffe066, #f59e0b);
+  box-shadow: 0 0 10px rgba(255, 224, 71, 0.9), 0 3px 0 rgba(0, 0, 0, 0.75);
+}
+
+.bc-speed-item-btn:active {
+  transform: scale(0.94);
+}
+
+.bc-cannon-name-tag {
+  top: 2px;
+  bottom: auto;
+}
+
+/* World Map: Zero overlap with bottom-left back button & warm parchment background */
+.ponos-map-root {
+  background: #e8dec1;
+}
+
+.ponos-map-stage-strip {
+  left: 114px;
+}
+
+/* Upgrade: Zero overlap with bottom-left back button, clean cost alignment & selected glow */
+.ponos-upgrade-bottom-panel {
+  padding-left: 98px;
+}
+
+.img23-cost-val {
+  right: 78px;
+}
+
+.ponos-img23-card.selected {
+  outline: 3.5px solid #ffe047;
+  outline-offset: -1px;
+  border-radius: 4px;
+}
+
+/* Cat Base: Hide dark gap completely behind closed right fusuma door until pulled */
+.ponos-fusuma-dark-gap {
+  left: 644px;
+  width: 118px;
+}
+
+/* Chapter Select: Keep card art/titles clear when locked & warm backdrop on Event Card */
+.ponos-card-lock-banner {
+  top: auto;
+  bottom: 8px;
+  transform: translateX(-50%);
+}
+
+.ponos-big-card.event-card {
+  background: radial-gradient(circle at 50% 45%, #fde68a 0%, #f59e0b 55%, #b45309 100%);
+}
+
+/* ==================== R18: Exact libnative-lib.so & Official Atlas Layout Overhaul ==================== */
+
+/* 1. Real img008_tw.png Horizontal Cedar Wood + Japanese Hexagonal Kumiko Lattice Bars */
+.ponos-wood-topbar {
+  background: linear-gradient(180deg, #ab6e35 0%, #8c5221 48%, #6d3c13 88%, #472308 100%);
+  border-bottom: 4px solid #1a0c04;
+  overflow: hidden;
+}
+
+.ponos-wood-bottombar {
+  background: linear-gradient(0deg, #ab6e35 0%, #8c5221 48%, #6d3c13 88%, #472308 100%);
+  border-top: 4px solid #1a0c04;
+  overflow: visible;
+}
+
+.ponos-kumiko-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 9px;
+  display: flex;
+  align-items: center;
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.ponos-kumiko-overlay.bottom {
+  top: auto;
+  bottom: 6px;
+  opacity: 0.58;
+}
+
+.ponos-wood-title-wrap,
+.ponos-wood-center,
+.ponos-wood-resources,
+.ponos-bottom-inner,
+.ponos-bottom-right {
+  position: relative;
+  z-index: 2;
+}
+
+/* Native borderless resource counters directly over the wooden bar (no clunky black web pills!) */
+.ponos-energy-native,
+.ponos-cf-native,
+.ponos-xp-native {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(24, 11, 3, 0.44);
+}
+
+.ponos-energy-native .energy-lbl {
+  color: #fde047;
+  font-size: 13px;
+  font-weight: 900;
+  text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
+}
+
+.ponos-energy-native .energy-num,
+.ponos-cf-native .cf-num {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+}
+
+.ponos-cf-native .cf-num {
+  color: #ffe26a;
+}
+
+/* 2. Chapter Select: Official Single-Row 3-Card Sliding Ribbon + Yellow Speech Bubble (img011 cut 8) */
+.ponos-chapter-carousel-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px 20px 18px;
+  overflow: hidden;
+}
+
+.ponos-chapter-bubble {
+  position: relative;
+  line-height: 0;
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.35));
+}
+
+.ponos-chapter-bubble-txt {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  top: 14px;
+  bottom: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #201004;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.35;
+}
+
+.ponos-ribbon-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.ponos-ribbon-arrow {
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.55));
+  transition: transform 0.08s ease;
+}
+
+.ponos-ribbon-arrow:hover {
+  transform: scale(1.08);
+}
+
+.ponos-ribbon-arrow.right {
+  transform: scaleX(-1);
+}
+
+.ponos-ribbon-arrow.right:hover {
+  transform: scaleX(-1) scale(1.08);
+}
+
+.ponos-ribbon-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+
+.ponos-ribbon-card {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.ponos-ribbon-card.center {
+  z-index: 5;
+  filter: drop-shadow(0 0 12px rgba(255, 245, 160, 0.85)) drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55));
+}
+
+.ponos-ribbon-card.center:hover:not(.locked) {
+  transform: scale(1.04);
+}
+
+.ponos-ribbon-card.side {
+  opacity: 0.78;
+  filter: brightness(0.84) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45));
+}
+
+.ponos-ribbon-card.side:hover {
+  opacity: 0.96;
+  transform: translateY(-4px);
+}
+
+.ponos-ribbon-card.locked {
+  filter: grayscale(0.8) brightness(0.68) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45));
+}
+
+.ponos-ribbon-card.event-card {
+  background: radial-gradient(circle at 50% 45%, #fde68a 0%, #f59e0b 55%, #b45309 100%);
+}
+
+.ponos-chapter-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ponos-chapter-dot-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 2.5px solid #1a0d04;
+  border-radius: 7px;
+  background: rgba(255, 243, 198, 0.88);
+  color: #241205;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ponos-chapter-dot-btn.active {
+  background: linear-gradient(180deg, #ffe44d, #f97316);
+  color: #fff;
+  text-shadow: 0 1.5px 0 #1a0d04;
+}
+
+.ponos-chapter-dot-btn.locked {
+  opacity: 0.55;
+}
+
+/* 3. Cat Base: Pixel-Exact Absolute Layout from libnative-lib.so (0x0640ec4..0x0646cb8) */
+.ponos-base-exact-layer {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+/* Upper-left wooden User Rank Bar (img007 cut 24) + Cat Calendar (cut 56) */
+.base-abs-ur-strip {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.base-wood-rank-btn {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55));
+}
+
+.base-wood-rank-btn.locked {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.rank-bar-lbl {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
+  pointer-events: none;
+}
+
+.rank-bar-num {
+  position: absolute;
+  right: 42px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #ffe26a;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.rank-bar-info {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.base-calendar-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55));
+  transition: transform 0.08s ease;
+}
+
+.base-calendar-btn:hover {
+  transform: scale(1.07);
+}
+
+/* Upper-right Official Square Buttons (0x0645c60..0x0645f40): 加碼多多 / 任務 / 選單 */
+.base-abs-top-right-icons {
+  position: absolute;
+  right: 16px;
+  top: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.base-sq-icon-btn {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.58));
+  transition: transform 0.08s ease;
+}
+
+.base-sq-icon-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+
+.base-sq-icon-btn.locked {
+  opacity: 0.45;
+  filter: grayscale(0.85) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
+  cursor: not-allowed;
+}
+
+/* Left-center 3 Giant Yellow Buttons + White Fridge + Item Shop */
+.base-abs-left-buttons {
+  position: absolute;
+  left: 34px;
+  top: 94px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  pointer-events: auto;
+}
+
+/* Center-right Dark-Teal Speech Bubble + Giant White Cat */
+.base-abs-teal-bubble {
+  position: absolute;
+  left: 520px;
+  top: 96px;
+  line-height: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5));
+}
+
+.base-abs-big-cat {
+  position: absolute;
+  left: 586px;
+  bottom: 0;
+  line-height: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.52));
+}
+
+/* Bottom-right HORIZONTAL Wooden Gacha Pedestal (0x0640ec4..0x0641550: side-by-side right above bottom bar!) */
+.base-abs-gacha-pedestal {
+  position: absolute;
+  right: 20px;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 10px 22px 6px;
+  border: 3.5px solid #1b0e04;
+  border-bottom: none;
+  border-radius: 16px 16px 0 0;
+  background: linear-gradient(180deg, #aa6d32 0%, #834c1d 55%, #5c310d 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 224, 160, 0.48),
+    0 -4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+/* 4. World Map: Compact img031 County Window + Right-Aligned 編成 & 戰鬥開始!! */
+.ponos-map-outbreak-float {
+  position: absolute;
+  left: 14px;
+  top: 10px;
+  z-index: 15;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55));
+}
+
+.ponos-map-outbreak-float.active {
+  filter: drop-shadow(0 0 10px #d946ef) drop-shadow(0 4px 5px rgba(0, 0, 0, 0.6));
+}
+
+.outbreak-float-cnt {
+  position: absolute;
+  right: -6px;
+  bottom: -2px;
+  padding: 1px 7px;
+  border: 2px solid #000;
+  border-radius: 999px;
+  background: #4c1d95;
+  color: #f5d0fe;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.ponos-map-exact-bottom {
+  position: absolute;
+  left: 118px;
+  right: 20px;
+  bottom: 14px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.ponos-county-cluster,
+.ponos-map-attack-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.ponos-county-sprite-win {
+  position: relative;
+  line-height: 0;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+}
+
+.county-win-overlay {
+  position: absolute;
+  inset: 10px 18px 10px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  line-height: 1.2;
+}
+
+.county-win-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.county-win-top h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  color: #160c04;
+}
+
+.county-win-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.county-clear-grp,
+.county-energy-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.county-clear-grp b {
+  font-size: 18px;
+  font-weight: 900;
+  color: #1a0d04;
+}
+
+.county-energy-grp .energy-blue {
+  font-size: 20px;
+  font-weight: 900;
+  color: #0284c7;
+  text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
+}
+
+.county-rest-note {
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.county-rest-note.ok {
+  color: #15803d;
+}
+
+.county-rest-note.fail {
+  color: #dc2626;
+}
+
+/* 5. Lineup Screen: Authentic img029_tw 94x74 Slot Frames & Horizontal Unit Ribbon */
+.ponos-deck-2x5.native-slots {
+  justify-items: center;
+  padding: 10px 24px;
+  gap: 10px 18px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.ponos-native-slot {
+  position: relative;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.35));
+  transition: transform 0.08s ease;
+}
+
+.ponos-native-slot.selected {
+  transform: scale(1.04);
+  filter: drop-shadow(0 0 0 3px #ef4444) drop-shadow(0 0 10px rgba(239, 68, 68, 0.8));
+}
+
+.ponos-native-slot-num {
+  position: absolute;
+  left: 8px;
+  top: 5px;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+  color: rgba(65, 34, 8, 0.65);
+  pointer-events: none;
+}
+
+.ponos-native-slot-art {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.ponos-native-slot-art img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.ponos-native-slot-lv {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(18, 10, 4, 0.82);
+  color: #ffe26a;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.ponos-tray-wrap.native-tray {
+  background: rgba(255, 248, 224, 0.78);
+  border: 3px solid #2b1808;
+  padding: 8px 14px 10px;
+}
+
+.tray-title-sprite {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tray-title-sprite small {
+  font-size: 12px;
+  font-weight: 900;
+  color: #5b3712;
+}
+
+.ponos-unit-ribbon {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px 6px;
+}
+
+.ponos-ribbon-unit-card {
+  position: relative;
+  flex: none;
+  width: 146px;
+  height: 124px;
+  padding: 6px;
+  border: 3px solid #2b1808;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ffffff 0%, #ffe9a8 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(43, 24, 8, 0.45);
+}
+
+.ponos-ribbon-unit-card.equipped {
+  border-color: #b45309;
+  background: linear-gradient(180deg, #fef08a 0%, #f5b935 100%);
+}
+
+.ribbon-unit-art {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.ribbon-unit-art img {
+  max-width: 100%;
+  max-height: 76px;
+  object-fit: contain;
+}
+
+.native-equipped-stamp {
+  position: absolute;
+  right: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.ribbon-unit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(24, 14, 6, 0.86);
+  color: #fff8e6;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.ribbon-unit-foot .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ribbon-unit-foot .lv {
+  flex: none;
+  color: #ffe26a;
+}
+
+/* 6. Upgrade Screen: Official img023_tw Rarity Sprite Banner Switcher */
+.ponos-upgrade-rarity-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.rarity-switcher-center {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rarity-arrow-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+}
+
+.rarity-arrow-btn.flip {
+  transform: scaleX(-1);
+}
+
+.rarity-banner-display {
+  min-width: 240px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rarity-banner-fallback {
+  font-size: 28px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: -2.5px -2.5px 0 #000, 2.5px -2.5px 0 #000, -2.5px 2.5px 0 #000, 2.5px 2.5px 0 #000;
+}
+
+.rarity-quick-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rarity-mini-chip {
+  height: 26px;
+  padding: 0 8px;
+  border: 2px solid #2b1808;
+  border-radius: 6px;
+  background: rgba(255, 250, 230, 0.8);
+  color: #3a1f08;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.rarity-mini-chip.active {
+  background: linear-gradient(180deg, #ffe047, #f59e0b);
+  color: #1a0d04;
+}
+
+/* 7. Battle Screen: Official Cat God Swirl Sprite Button (img002_tw) */
+.bc-god-sprite-btn {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.65));
+  transition: transform 0.08s ease;
+}
+
+.bc-god-sprite-btn:hover {
+  transform: scale(1.06);
+}
+
+.bc-god-icon-inner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* ==================== R19: 100% App-Store-Matched Official PONOS UI (appstore_tw_0..4.jpg) ==================== */
+
+/* 1. Smooth Caramel-Brown Top & Bottom Wooden Bars (matching appstore_tw_0.jpg & tw_2.jpg exactly!) */
+.ponos-wood-topbar.official-smooth {
+  background: linear-gradient(180deg, #b97c3c 0%, #985e27 42%, #794517 85%, #4f2a0a 100%);
+  border-bottom: 3.5px solid #1b0c03;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 226, 170, 0.52),
+    0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+.ponos-wood-bottombar.official-smooth {
+  background: linear-gradient(0deg, #b97c3c 0%, #985e27 42%, #794517 85%, #4f2a0a 100%);
+  border-top: 3.5px solid #1b0c03;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 226, 170, 0.46),
+    0 -3px 6px rgba(0, 0, 0, 0.4);
+  padding: 0 18px 0 118px;
+}
+
+.ponos-official-xp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.ponos-official-xp .xp-zh-lbl {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow:
+    -2px -2px 0 #000,
+    2px -2px 0 #000,
+    -2px 2px 0 #000,
+    2px 2px 0 #000;
+}
+
+.ponos-official-xp .xp-gold-digits,
+.ponos-official-catfood .cf-gold-digits {
+  display: inline-flex;
+  align-items: center;
+  min-width: 72px;
+  justify-content: flex-end;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+}
+
+.ponos-official-catfood {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cf-can-wrap {
+  position: relative;
+  display: inline-flex;
+  line-height: 0;
+}
+
+.cf-plus-mini {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  pointer-events: none;
+}
+
+/* 2. Title Screen: Bottom-Right Mailbox & © PONOS Corp. (exact match to appstore_tw_4.jpg!) */
+.bc-title-mailbox.right-corner {
+  left: auto;
+  right: 18px;
+  bottom: 30px;
+}
+
+.bc-title-copy.right-corner {
+  left: auto;
+  right: 12px;
+  bottom: 6px;
+}
+
+.bc-title-ver.top-left {
+  right: auto;
+  bottom: auto;
+  left: 14px;
+  top: 10px;
+  font-size: 13px;
+}
+
+/* 3. Cat Base Official Layout (Miraheze Cat_Base_Menu: Left ⇄+UR+Cal, 3 Yellow Btns, 選單/加碼多多/任務 under 隊伍編成!) */
+.base-abs-ur-strip.official-left {
+  left: 8px;
+  top: 6px;
+  gap: 6px;
+}
+
+.base-switch-chapter-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+  transition: transform 0.08s ease;
+}
+
+.base-switch-chapter-btn:hover {
+  transform: scale(1.08);
+}
+
+.base-abs-info-circle {
+  position: absolute;
+  right: 18px;
+  top: 12px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.58));
+  transition: transform 0.08s ease;
+}
+
+.base-abs-info-circle:hover {
+  transform: scale(1.08);
+}
+
+.base-abs-left-buttons.official-stack {
+  left: 24px;
+  top: 76px;
+  gap: 12px;
+}
+
+.base-left-three-icons {
+  margin-top: 4px;
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding-left: 8px;
+}
+
+.base-abs-teal-bubble.official-pos {
+  left: 500px;
+  top: 32px;
+}
+
+.base-abs-big-cat.official-pos {
+  left: 585px;
+  bottom: 10px;
+}
+
+.base-abs-fridge-btn {
+  position: absolute;
+  right: 298px;
+  bottom: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.58));
+  transition: transform 0.08s ease;
+}
+
+.base-abs-fridge-btn:hover {
+  transform: scale(1.06);
+}
+
+.ponos-menu-official-sprites {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 2px dashed rgba(60, 30, 8, 0.25);
+}
+
+/* 4. World Map: Pixel-for-Pixel Match to appstore_tw_0.jpg & jp_0.jpg! */
+.map-top-city-ribbon {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 8px;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.map-top-city-cards {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.map-blue-arrow {
+  width: 44px;
+  height: 68px;
+  border: none;
+  background: transparent;
+  color: rgba(59, 130, 246, 0.82);
+  font-size: 46px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.08s ease;
+}
+
+.map-blue-arrow:hover:not(:disabled) {
+  transform: scale(1.12);
+  color: rgba(37, 99, 235, 0.96);
+}
+
+.map-blue-arrow:disabled {
+  opacity: 0.22;
+  cursor: not-allowed;
+}
+
+.map-top-city-card {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.42));
+  transition: transform 0.1s ease;
+}
+
+.map-top-city-card.selected {
+  transform: scale(1.05);
+  filter: drop-shadow(0 0 0 3px #facc15) drop-shadow(0 5px 10px rgba(0, 0, 0, 0.55));
+}
+
+.map-top-city-card.locked {
+  opacity: 0.62;
+  filter: grayscale(0.7) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
+  cursor: not-allowed;
+}
+
+.top-city-overlay {
+  position: absolute;
+  inset: 6px 14px 6px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  line-height: 1.15;
+}
+
+.top-city-clear {
+  position: absolute;
+  left: -4px;
+  top: -12px;
+  padding: 1px 6px;
+  border: 1.5px solid #000;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #fde047, #d97706);
+  color: #1c1004;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.top-city-treasure {
+  position: absolute;
+  right: -12px;
+  top: -14px;
+  pointer-events: none;
+}
+
+.top-city-name {
+  margin-top: 8px;
+  font-size: 22px;
+  font-weight: 900;
+  color: #1a0e05;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+}
+
+.top-city-energy {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.top-city-energy b {
+  font-size: 17px;
+  font-weight: 900;
+  color: #0284c7;
+  text-shadow:
+    -1.5px -1.5px 0 #000,
+    1.5px -1.5px 0 #000,
+    -1.5px 1.5px 0 #000,
+    1.5px 1.5px 0 #000;
+}
+
+/* Official Red Dot Pins on Map */
+.bc-city-pin.official-dot {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+}
+
+.official-red-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #e11d48;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55);
+}
+
+.official-red-dot.cleared {
+  background: #dc2626;
+}
+
+.bc-city-pin.official-dot.locked .official-red-dot {
+  background: #9ca3af;
+}
+
+.bc-map-walking-cat.official {
+  bottom: 12px;
+}
+
+/* Bottom-Left Purple Outbreak Badge above Back Arrow (appstore_jp_0.jpg) */
+.ponos-map-outbreak-bl {
+  position: absolute;
+  left: 24px;
+  bottom: 58px;
+  z-index: 16;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.55));
+}
+
+.ponos-map-outbreak-bl.active {
+  filter: drop-shadow(0 0 12px #d946ef) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.65));
+}
+
+/* Bottom-Right Cluster matching appstore_tw_0.jpg */
+.map-official-br-cluster {
+  position: absolute;
+  right: 18px;
+  bottom: 8px;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.map-br-rest-pill {
+  padding: 3px 10px;
+  border: 2px solid #000;
+  border-radius: 6px;
+  background: rgba(20, 12, 5, 0.85);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.map-br-rest-pill.ok {
+  color: #4ade80;
+}
+
+.map-br-rest-pill.fail {
+  color: #f87171;
+}
+
+.map-br-energy-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.map-official-energy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 10px 0 14px;
+  border: 3px solid #1a0d04;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe678 0%, #f5b423 100%);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55);
+}
+
+.energy-pill-box {
+  min-width: 96px;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: #140c06;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 900;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-br-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.map-equip-tagged {
+  position: relative;
+}
+
+.equip-slot-num-tag {
+  position: absolute;
+  left: 50%;
+  top: 7px;
+  transform: translateX(-50%);
+  z-index: 2;
+  color: #ffe26a;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.map-br-items-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.map-circle-item-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.circle-item-disc {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 3px solid #1b1510;
+  background: radial-gradient(circle at 35% 30%, #6b7280, #27272a);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.55);
+}
+
+.circle-item-disc img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.map-circle-item-btn.active .circle-item-disc {
+  border-color: #fde047;
+  background: radial-gradient(circle at 35% 30%, #fef08a, #d97706);
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.9), 0 3px 5px rgba(0, 0, 0, 0.6);
+}
+
+.map-circle-item-btn:disabled {
+  opacity: 0.65;
+  filter: grayscale(0.75);
+  cursor: not-allowed;
+}
+
+.circle-item-cnt {
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow:
+    -1.5px -1.5px 0 #000,
+    1.5px -1.5px 0 #000,
+    -1.5px 1.5px 0 #000,
+    1.5px 1.5px 0 #000;
+}
+
+/* 5. Battle Screen Official Plain Gold-Outlined Stage Name (matching appstore_tw_1.jpg!) */
+.bc-official-stage-title {
+  color: #ffd84d;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  margin: 0 4px;
+  text-shadow:
+    -2.5px -2.5px 0 #000,
+    2.5px -2.5px 0 #000,
+    -2.5px 2.5px 0 #000,
+    2.5px 2.5px 0 #000,
+    0 4px 5px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+
+.bc-slot-frame.empty-frame.subtle {
+  background: rgba(20, 12, 6, 0.42);
+  border: 3px solid rgba(0, 0, 0, 0.55);
+  box-shadow: none;
 }
