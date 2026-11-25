@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
 import { getAuthenticCatLevelCap, getEoc1ClearedCount } from './progression';
-import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatfruitStageDef, DojoStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, Unit, UserRankRewardDef } from './types';
+import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CastleMixRecipeDef, CatfruitStageDef, DojoStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, ShopItemDef, SolSubChapterDef, StageDef, TalentDef, TalentOrbDef, TalentOrbsData, TimedScoreRewardDef, TowerFloorDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
 
@@ -45,6 +45,17 @@ export interface SaveData {
   shrineOfferings: number;
   shrineGoldPity: number;
   dojoBestScores: Record<string, number>;
+  // ===== Save v11 (Milestone C: Ototo Base parts / Talent Orbs / ItF timed scores / Fusuma Door) =====
+  equippedFoundation: number; // 0..7 — equipped Ototo Base foundation (基座)
+  foundationLevels: Record<number, number>; // cannonId -> foundation Lv (0 = not developed)
+  equippedStyle: number; // 0..7 — equipped Ototo Base style (裝飾)
+  styleLevels: Record<number, number>; // cannonId -> style Lv (0 = not developed)
+  talentOrbsOwned: Record<number, number>; // orbId -> owned count
+  catEquippedOrbs: Record<number, number[]>; // assetId -> [(slot) orbId] (0 = empty slot)
+  claimedTimedRewards: Record<string, number[]>; // stageCode -> claimed score thresholds
+  stageBestTimedScores: Record<string, number>; // stageCode -> best ItF timed score
+  doorPullCount: number; // 福引拉繩 count -> Flower Cat at 100 pulls
+  flowerCatUnlocked: boolean;
 }
 
 export const SAVE_STORAGE_KEY = 'nyanko_web_tw_1570_save_v1';
@@ -117,6 +128,10 @@ export const BATTLE_ITEM_LIST: {
 ];
 
 export const OTOTO_MATERIAL_IDS = [85, 86, 87, 88, 89, 90, 91];
+/** Every regular Ototo Base material (7 base mats + 菊石 #140). */
+export const OTOTO_ALL_REGULAR_IDS = [85, 86, 87, 88, 89, 90, 91, 140];
+/** Z-materials (Z材) made at the Ototo Base by mixing 5 regular materials. */
+export const OTOTO_Z_MATERIAL_IDS = [187, 188, 189, 190, 191, 192, 193, 194];
 
 export interface TechMetaDef {
   key: keyof TechLevels;
@@ -175,7 +190,7 @@ const UNIT_EXP_TIER_MULTS = [10, 20, 30, 35, 40, 45, 50, 55, 60, 65] as const;
 /** Authentic Day-1 zero-start save: begins with only Lv.1 Cat (#000) and progresses step-by-step like the real game! */
 export function createDefaultSave(): SaveData {
   return {
-    version: 10,
+    version: 11,
     xp: 0,
     np: 0,
     catfood: 30,
@@ -225,6 +240,16 @@ export function createDefaultSave(): SaveData {
     shrineOfferings: 0,
     shrineGoldPity: 0,
     dojoBestScores: {},
+    equippedFoundation: 0,
+    foundationLevels: { 0: 1 },
+    equippedStyle: 0,
+    styleLevels: { 0: 1 },
+    talentOrbsOwned: {},
+    catEquippedOrbs: {},
+    claimedTimedRewards: {},
+    stageBestTimedScores: {},
+    doorPullCount: 0,
+    flowerCatUnlocked: false,
   };
 }
 
@@ -242,6 +267,20 @@ export function createSandboxSave(): SaveData {
   }
   const treasures: Record<string, TreasureGrade> = {};
   const prefixes = ['eoc1', 'eoc2', 'eoc3', 'itf1', 'itf2', 'itf3', 'cotc1', 'cotc2', 'cotc3'];
+  // Authentic cats that actually own Talent Orb slots (1 & 2 slots) so orb UIs are testable.
+  const orbCatIds = [30, 83];
+  for (const id of orbCatIds) {
+    catLevels[id] = 20;
+    catPlusLevels[id] = 10;
+    catForms[id] = 1;
+  }
+  // Real starter Talent Orbs: D-rank ×3 (synthesis D→C needs 2) + S-rank ×2 (equip / unequip / sell for NP)
+  const talentOrbsOwned: Record<number, number> = {};
+  for (const orbId of [0, 5, 10]) talentOrbsOwned[orbId] = 3;
+  for (const orbId of [4, 9, 14, 24, 39, 49, 59, 69, 74, 79, 209, 239, 244, 249, 254, 274, 279]) talentOrbsOwned[orbId] = 2;
+  // Z-materials only exist after mixing 5 regular mats — grant both for testing.
+  const zMaterials: Record<number, number> = {};
+  for (const zid of OTOTO_Z_MATERIAL_IDS) zMaterials[zid] = 10;
   for (let ch = 0; ch < prefixes.length; ch++) {
     for (let i = 0; i < 48; i++) {
       const code =
@@ -257,13 +296,15 @@ export function createSandboxSave(): SaveData {
     normalTickets: 20,
     rareTickets: 10,
     sandboxMode: true,
-    unlockedAssetIds: basicIds,
+    unlockedAssetIds: [...basicIds, ...orbCatIds].sort((a, b) => a - b),
     items: {
       0: 10, 1: 10, 2: 10, 3: 10, 4: 10, 5: 10,
       30: 5, 31: 5, 32: 5, 33: 5, 34: 5,
       35: 3, 36: 3, 37: 3, 38: 3, 39: 3, 40: 3,
       50: 5, 51: 5, 52: 5, 53: 5, 58: 3,
+      55: 10, 56: 10, 57: 10, 140: 25,
       85: 25, 86: 25, 87: 25, 88: 25, 89: 25, 90: 25, 91: 25,
+      ...zMaterials,
     },
     catLevels,
     catPlusLevels,
@@ -300,6 +341,9 @@ export function createSandboxSave(): SaveData {
     ],
     energy: 750,
     leadership: 20,
+    foundationLevels: { 0: 10 },
+    styleLevels: { 0: 10 },
+    talentOrbsOwned,
   };
 }
 
@@ -311,7 +355,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 10,
+    version: 11,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -413,6 +457,51 @@ export function normalizeSave(raw: unknown): SaveData {
         ? Math.max(0, Math.min(30, Math.floor(r.shrineGoldPity)))
         : 0,
     dojoBestScores: r.dojoBestScores && typeof r.dojoBestScores === 'object' ? { ...r.dojoBestScores } : {},
+    // ===== Save v11 (Milestone C) — every field falls back to the v10 default, so old saves keep working =====
+    equippedFoundation:
+      typeof r.equippedFoundation === 'number' && r.equippedFoundation >= 0 && r.equippedFoundation <= 7
+        ? Math.floor(r.equippedFoundation)
+        : def.equippedFoundation,
+    foundationLevels:
+      r.foundationLevels && typeof r.foundationLevels === 'object'
+        ? { ...def.foundationLevels, ...r.foundationLevels }
+        : def.foundationLevels,
+    equippedStyle:
+      typeof r.equippedStyle === 'number' && r.equippedStyle >= 0 && r.equippedStyle <= 7
+        ? Math.floor(r.equippedStyle)
+        : def.equippedStyle,
+    styleLevels:
+      r.styleLevels && typeof r.styleLevels === 'object' ? { ...def.styleLevels, ...r.styleLevels } : def.styleLevels,
+    talentOrbsOwned:
+      r.talentOrbsOwned && typeof r.talentOrbsOwned === 'object' ? { ...r.talentOrbsOwned } : def.talentOrbsOwned,
+    catEquippedOrbs: (() => {
+      const src = r.catEquippedOrbs;
+      if (!src || typeof src !== 'object') return {} as Record<number, number[]>;
+      const out: Record<number, number[]> = {};
+      for (const [key, value] of Object.entries(src)) {
+        const assetId = Number(key);
+        if (!Number.isFinite(assetId) || !Array.isArray(value)) continue;
+        out[assetId] = value.filter((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
+      }
+      return out;
+    })(),
+    claimedTimedRewards: (() => {
+      const src = r.claimedTimedRewards;
+      if (!src || typeof src !== 'object') return {} as Record<string, number[]>;
+      const out: Record<string, number[]> = {};
+      for (const [key, value] of Object.entries(src)) {
+        if (!Array.isArray(value)) continue;
+        out[key] = [...new Set(value.filter((n) => typeof n === 'number' && Number.isFinite(n)))].sort((a, b) => a - b);
+      }
+      return out;
+    })(),
+    stageBestTimedScores:
+      r.stageBestTimedScores && typeof r.stageBestTimedScores === 'object' ? { ...r.stageBestTimedScores } : {},
+    doorPullCount:
+      typeof r.doorPullCount === 'number' && Number.isFinite(r.doorPullCount)
+        ? Math.max(0, Math.floor(r.doorPullCount))
+        : def.doorPullCount,
+    flowerCatUnlocked: Boolean(r.flowerCatUnlocked),
   };
 }
 
@@ -805,6 +894,10 @@ export interface StageRewardResult {
   dojoScore?: number;
   dojoNewRecord?: boolean;
   dojoRankLabel?: string;
+  /** ItF timed-score result (only for stages that carry `timedRewards`). */
+  timedScore?: number;
+  /** Timed-score reward tiers newly claimed by this clear. */
+  timedRewardsClaimed?: TimedScoreRewardDef[];
 }
 
 export function applyStageVictoryToSave(
@@ -814,6 +907,7 @@ export function applyStageVictoryToSave(
   xpMult: number,
   rollFn: () => number = Math.random,
   loadout?: BattleItemsLoadout,
+  clearFrames?: number,
 ): { next: SaveData; reward: StageRewardResult } {
   const prevClears = save.clearedStages[stage.code] ?? 0;
   const firstClear = prevClears === 0;
@@ -874,33 +968,41 @@ export function applyStageVictoryToSave(
     }
   }
 
-  return {
-    reward: {
-      xpEarned,
-      catfoodEarned,
-      ticketEarned,
-      firstClear,
-      treasureDropped: dropped,
-      treasureUpgraded,
-      droppedItemIds,
-      unlockedCatAssetId,
-    },
-    next: {
-      ...save,
-      xp: save.xp + xpEarned,
-      catfood: save.catfood + catfoodEarned,
-      normalTickets: save.normalTickets + (ticketEarned ? 1 : 0),
-      items: nextItems,
-      unlockedAssetIds,
-      catLevels,
-      catPlusLevels,
-      catForms,
-      lineup,
-      lineupSlots,
-      clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
-      treasures: treasureUpgraded ? { ...save.treasures, [stage.code]: newGrade } : save.treasures,
-    },
+  const reward: StageRewardResult = {
+    xpEarned,
+    catfoodEarned,
+    ticketEarned,
+    firstClear,
+    treasureDropped: dropped,
+    treasureUpgraded,
+    droppedItemIds,
+    unlockedCatAssetId,
   };
+  const next: SaveData = {
+    ...save,
+    xp: save.xp + xpEarned,
+    catfood: save.catfood + catfoodEarned,
+    normalTickets: save.normalTickets + (ticketEarned ? 1 : 0),
+    items: nextItems,
+    unlockedAssetIds,
+    catLevels,
+    catPlusLevels,
+    catForms,
+    lineup,
+    lineupSlots,
+    clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
+    treasures: treasureUpgraded ? { ...save.treasures, [stage.code]: newGrade } : save.treasures,
+  };
+
+  // ItF timed-score rewards (authentic: the faster the clear, the higher the score tier)
+  if (stage.timedRewards && stage.timedRewards.length > 0 && typeof clearFrames === 'number') {
+    const timed = applyTimedScoreRewardsInSave(next, stage, clearFrames);
+    reward.timedScore = timed.score;
+    if (timed.newlyClaimed.length > 0) reward.timedRewardsClaimed = timed.newlyClaimed;
+    return { reward, next: timed.next };
+  }
+
+  return { reward, next };
 }
 
 /** Award Catfruit Seed/Fruit/Epic drops on clearing a Weekday Catfruit Stage! */
@@ -1840,6 +1942,7 @@ export function claimMissionRewardInSave(
     xp?: number;
     np?: number;
     rareTickets?: number;
+    normalTickets?: number;
     leadership?: number;
     itemId?: number;
     itemCount?: number;
@@ -1863,6 +1966,7 @@ export function claimMissionRewardInSave(
       np: save.np + (reward.np ?? 0),
       catfood: save.catfood + (reward.catfood ?? 0),
       rareTickets: save.rareTickets + (reward.rareTickets ?? 0),
+      normalTickets: save.normalTickets + (reward.normalTickets ?? 0),
       leadership: save.leadership + (reward.leadership ?? 0),
       items: nextItems,
       claimedMissions: [...save.claimedMissions, missionId],
@@ -2247,4 +2351,401 @@ export function exchangeBlueOrbsForRareTicketInSave(
       rareTickets: save.rareTickets + 1,
     },
   };
+}
+
+// ==================== R17: Milestone C — Item Shop / Ototo Base Parts / Castle Mix ====================
+
+/** Buy one Item Shop entry with Catfood. XP entries apply the authentic 學習力 +5% / level bonus. */
+export function buyShopItemInSave(
+  save: SaveData,
+  item: ShopItemDef,
+): { ok: boolean; error?: string; next: SaveData; gainedLabel?: string } {
+  const price = Math.max(0, Math.floor(item.priceCatfood ?? 0));
+  if (!save.sandboxMode && save.catfood < price) {
+    return { ok: false, error: `貓罐頭不足（需要 ${price}，目前 ${save.catfood}）`, next: save };
+  }
+  const nextCatfood = save.sandboxMode ? save.catfood : save.catfood - price;
+
+  if (item.category === 'xp') {
+    const studyLevels = (save.tech.study ?? 1) + (save.techPlus?.study ?? 0);
+    const xpGain = Math.round((item.xpAmount ?? 10000) * (1 + studyLevels * 0.05));
+    return {
+      ok: true,
+      next: { ...save, catfood: nextCatfood, xp: save.xp + xpGain },
+      gainedLabel: `XP +${xpGain.toLocaleString()}`,
+    };
+  }
+
+  const bundle = Math.max(1, Math.floor(item.bundleCount ?? 1));
+  const nextItems = { ...save.items };
+  nextItems[item.itemId] = (nextItems[item.itemId] ?? 0) + bundle;
+  return {
+    ok: true,
+    next: { ...save, catfood: nextCatfood, items: nextItems },
+    gainedLabel: `${item.name} ×${bundle}`,
+  };
+}
+
+type OtotoPartRecipe = { level: number; materials: { itemId: number; count: number }[] };
+
+/**
+ * Upgrade one Ototo Base part: the Cat Cannon itself (`gun`), its foundation (基座) or its style (裝飾).
+ * Consumes the official material recipe of `public/data/cannons.json` unless in sandbox mode.
+ */
+export function upgradeOtotoPartInSave(
+  save: SaveData,
+  cannon: CannonDef,
+  part: 'gun' | 'foundation' | 'style',
+): { ok: boolean; error?: string; next: SaveData; newLevel?: number } {
+  let curLv: number;
+  let maxLv: number;
+  let recipes: OtotoPartRecipe[] | undefined;
+  let label: string;
+
+  if (part === 'gun') {
+    curLv = save.cannonLevels[cannon.id] ?? 0;
+    maxLv = cannon.maxLevel ?? cannon.levels?.length ?? 0;
+    recipes = cannon.levels;
+    label = '貓咪砲';
+  } else if (part === 'foundation') {
+    curLv = save.foundationLevels[cannon.id] ?? 0;
+    recipes = cannon.foundationLevels ?? [];
+    maxLv = cannon.foundationMaxLevel ?? recipes.length;
+    label = '基座';
+  } else {
+    curLv = save.styleLevels[cannon.id] ?? 0;
+    recipes = cannon.styleLevels ?? [];
+    maxLv = cannon.styleMaxLevel ?? recipes.length;
+    label = '裝飾';
+  }
+
+  if (maxLv <= 0) return { ok: false, error: `此貓咪砲沒有${label}`, next: save };
+  if (curLv >= maxLv) return { ok: false, error: `${label}已達最高等級`, next: save };
+
+  const recipe = recipes?.[curLv];
+  const nextItems = { ...save.items };
+  if (!save.sandboxMode && recipe) {
+    for (const mat of recipe.materials) {
+      if ((nextItems[mat.itemId] ?? 0) < mat.count) {
+        return { ok: false, error: `${label}開發素材不足（需要道具 #${mat.itemId} ×${mat.count}）`, next: save };
+      }
+    }
+    for (const mat of recipe.materials) nextItems[mat.itemId] = (nextItems[mat.itemId] ?? 0) - mat.count;
+  }
+
+  const newLevel = curLv + 1;
+  const next: SaveData = { ...save, items: nextItems };
+  if (part === 'gun') {
+    next.cannonLevels = { ...save.cannonLevels, [cannon.id]: newLevel };
+    if (curLv === 0) next.equippedCannon = cannon.id;
+  } else if (part === 'foundation') {
+    next.foundationLevels = { ...save.foundationLevels, [cannon.id]: newLevel };
+    if (curLv === 0) next.equippedFoundation = cannon.id;
+  } else {
+    next.styleLevels = { ...save.styleLevels, [cannon.id]: newLevel };
+    if (curLv === 0) next.equippedStyle = cannon.id;
+  }
+  return { ok: true, next, newLevel };
+}
+
+/** Equip an already-developed Ototo Base part (cat cannon / foundation / style). */
+export function equipOtotoPartInSave(
+  save: SaveData,
+  partId: number,
+  part: 'gun' | 'foundation' | 'style',
+): { ok: boolean; error?: string; next: SaveData } {
+  if (!Number.isFinite(partId) || partId < 0 || partId > 7) {
+    return { ok: false, error: '無效砲型', next: save };
+  }
+  if (part === 'gun') {
+    if (!save.sandboxMode && (save.cannonLevels[partId] ?? 0) < 1) {
+      return { ok: false, error: '尚未開發此貓咪砲', next: save };
+    }
+    return { ok: true, next: { ...save, equippedCannon: partId } };
+  }
+  if (part === 'foundation') {
+    if (!save.sandboxMode && (save.foundationLevels[partId] ?? 0) < 1) {
+      return { ok: false, error: '尚未開發此基座', next: save };
+    }
+    return { ok: true, next: { ...save, equippedFoundation: partId } };
+  }
+  if (!save.sandboxMode && (save.styleLevels[partId] ?? 0) < 1) {
+    return { ok: false, error: '尚未開發此裝飾', next: save };
+  }
+  return { ok: true, next: { ...save, equippedStyle: partId } };
+}
+
+/** 城寶混和 — mix 5 regular Ototo materials into 1 Z-material (`public/data/castle_mix.json`). */
+export function mixCastleMaterialInSave(
+  save: SaveData,
+  recipe: CastleMixRecipeDef,
+  times = 1,
+): { ok: boolean; error?: string; next: SaveData } {
+  const n = Math.max(1, Math.floor(times));
+  const needSource = recipe.sourceCount * n;
+  const nextItems = { ...save.items };
+  if (!save.sandboxMode) {
+    const have = nextItems[recipe.sourceItemId] ?? 0;
+    if (have < needSource) {
+      return { ok: false, error: `${recipe.sourceName}不足（需要 ${needSource}，目前 ${have}）`, next: save };
+    }
+    nextItems[recipe.sourceItemId] = have - needSource;
+  }
+  const gained = recipe.resultCount * n;
+  nextItems[recipe.resultItemId] = (nextItems[recipe.resultItemId] ?? 0) + gained;
+  return { ok: true, next: { ...save, items: nextItems } };
+}
+
+// ==================== R17: Milestone C — Talent Orbs (本能玉) ====================
+
+function getOrbSlotCount(assetId: number, orbsData: TalentOrbsData): number {
+  const slots = orbsData?.slotsByAsset?.[String(assetId)];
+  return typeof slots === 'number' && slots > 0 ? slots : 0;
+}
+
+function getOrbGrade(orbId: number, orbsData: TalentOrbsData) {
+  const orb = orbsData.orbs.find((o) => o.id === orbId);
+  if (!orb) return { orb: undefined, grade: undefined };
+  const grade = orbsData.grades.find((g) => g.gradeId === orb.gradeId);
+  return { orb, grade };
+}
+
+/** D→C→B→A→S synthesis: 2 / 2 / 3 / 3 orbs of the same trait become 1 of the next grade. */
+export function combineTalentOrbsInSave(
+  save: SaveData,
+  orb: TalentOrbDef,
+  orbsData: TalentOrbsData,
+): { ok: boolean; error?: string; next: SaveData; nextOrb?: TalentOrbDef } {
+  const grade = orbsData.grades.find((g) => g.gradeId === orb.gradeId);
+  const mergeCount = grade?.mergeCount ?? -1;
+  if (!grade || mergeCount < 0) {
+    return { ok: false, error: '此本能玉已達最高階級', next: save };
+  }
+  const owned = save.talentOrbsOwned[orb.id] ?? 0;
+  if (owned < mergeCount) {
+    return { ok: false, error: `本能玉數量不足（需要 ${mergeCount} 個，目前 ${owned} 個）`, next: save };
+  }
+  const nextOrb = orbsData.orbs.find(
+    (o) => o.gradeId === orb.gradeId + 1 && o.content === orb.content && (o.attribute ?? null) === (orb.attribute ?? null),
+  );
+  if (!nextOrb) {
+    return { ok: false, error: '找不到可合成的本能玉', next: save };
+  }
+  const nextOwned: Record<number, number> = { ...save.talentOrbsOwned };
+  const left = save.sandboxMode ? owned : owned - mergeCount;
+  if (left > 0) nextOwned[orb.id] = left;
+  else delete nextOwned[orb.id];
+  nextOwned[nextOrb.id] = (nextOwned[nextOrb.id] ?? 0) + 1;
+  return { ok: true, next: { ...save, talentOrbsOwned: nextOwned }, nextOrb };
+}
+
+/** Equip an owned Talent Orb into a cat's orb slot (replacing an existing orb costs the grade's removeNp). */
+export function equipTalentOrbInSave(
+  save: SaveData,
+  assetId: number,
+  slotIndex: number,
+  orbId: number,
+  orbsData: TalentOrbsData,
+): { ok: boolean; error?: string; next: SaveData } {
+  const maxSlots = getOrbSlotCount(assetId, orbsData);
+  if (slotIndex < 0 || slotIndex >= maxSlots) {
+    return { ok: false, error: '此角色未開放本能玉欄位', next: save };
+  }
+  const { orb } = getOrbGrade(orbId, orbsData);
+  if (!orb) return { ok: false, error: '無效的本能玉', next: save };
+  if (!save.sandboxMode && (save.talentOrbsOwned[orbId] ?? 0) < 1) {
+    return { ok: false, error: '沒有這個本能玉', next: save };
+  }
+
+  const slots = [...(save.catEquippedOrbs[assetId] ?? [])];
+  while (slots.length < maxSlots) slots.push(0);
+  const prevOrbId = slots[slotIndex] ?? 0;
+
+  const nextOwned: Record<number, number> = { ...save.talentOrbsOwned };
+  let nextNp = save.np;
+  if (!save.sandboxMode) {
+    if (prevOrbId > 0 && prevOrbId !== orbId) {
+      const { grade: prevGrade } = getOrbGrade(prevOrbId, orbsData);
+      const removeCost = prevGrade?.removeNp ?? 10;
+      if (nextNp < removeCost) {
+        return { ok: false, error: `NP 不足（更換本能玉需要 ${removeCost} NP）`, next: save };
+      }
+      nextNp -= removeCost;
+      nextOwned[prevOrbId] = (nextOwned[prevOrbId] ?? 0) + 1;
+    }
+    const left = (nextOwned[orbId] ?? 0) - 1;
+    if (left > 0) nextOwned[orbId] = left;
+    else delete nextOwned[orbId];
+  }
+  slots[slotIndex] = orbId;
+
+  return {
+    ok: true,
+    next: {
+      ...save,
+      np: nextNp,
+      talentOrbsOwned: nextOwned,
+      catEquippedOrbs: { ...save.catEquippedOrbs, [assetId]: slots },
+    },
+  };
+}
+
+/** Remove an equipped Talent Orb (costs the grade's removeNp) and return it to the inventory. */
+export function unequipTalentOrbInSave(
+  save: SaveData,
+  assetId: number,
+  slotIndex: number,
+  orbsData: TalentOrbsData,
+): { ok: boolean; error?: string; next: SaveData } {
+  const slots = [...(save.catEquippedOrbs[assetId] ?? [])];
+  const orbId = slots[slotIndex] ?? 0;
+  if (!orbId) return { ok: false, error: '此欄位沒有本能玉', next: save };
+  const { grade } = getOrbGrade(orbId, orbsData);
+  const cost = save.sandboxMode ? 0 : (grade?.removeNp ?? 10);
+  if (save.np < cost) {
+    return { ok: false, error: `NP 不足（拆卸本能玉需要 ${cost} NP）`, next: save };
+  }
+  slots[slotIndex] = 0;
+  const nextOwned = { ...save.talentOrbsOwned };
+  nextOwned[orbId] = (nextOwned[orbId] ?? 0) + 1;
+  return {
+    ok: true,
+    next: {
+      ...save,
+      np: save.np - cost,
+      talentOrbsOwned: nextOwned,
+      catEquippedOrbs: { ...save.catEquippedOrbs, [assetId]: slots },
+    },
+  };
+}
+
+/** Trade Talent Orbs for NP (authentic sell values: D 1 / C 1 / B 2 / A 7 / S 25 NP). */
+export function sellTalentOrbForNpInSave(
+  save: SaveData,
+  orbId: number,
+  count: number,
+  orbsData: TalentOrbsData,
+): { ok: boolean; error?: string; next: SaveData; gainedNp?: number } {
+  const n = Math.max(1, Math.floor(count));
+  const owned = save.talentOrbsOwned[orbId] ?? 0;
+  if (owned < n) {
+    return { ok: false, error: `本能玉數量不足（需要 ${n} 個，目前 ${owned} 個）`, next: save };
+  }
+  const { orb, grade } = getOrbGrade(orbId, orbsData);
+  if (!orb || !grade) return { ok: false, error: '無效的本能玉', next: save };
+  const gainedNp = grade.sellNp * n;
+  const nextOwned = { ...save.talentOrbsOwned };
+  const left = owned - n;
+  if (left > 0) nextOwned[orbId] = left;
+  else delete nextOwned[orbId];
+  return {
+    ok: true,
+    gainedNp,
+    next: { ...save, talentOrbsOwned: nextOwned, np: save.np + gainedNp },
+  };
+}
+
+// ==================== R17: Milestone C — 福引 (Fusuma Door) / ItF timed scores ====================
+
+/** Asset id of the authentic Flower Cat (花盆貓) unlocked by the 100-pull 福引 door. */
+export const FLOWER_CAT_ASSET_ID = 127;
+export const FUSUMA_DOOR_UNLOCK_PULLS = 100;
+
+/**
+ * Pull the 福引 (Fusuma Door) rope once. The 100th pull unlocks Flower Cat (#127).
+ */
+export function pullFusumaDoorInSave(save: SaveData): {
+  next: SaveData;
+  unlockedFlowerCat: boolean;
+  doorPullCount: number;
+} {
+  const doorPullCount = save.doorPullCount + 1;
+  let unlockedFlowerCat = false;
+  let next: SaveData = { ...save, doorPullCount };
+
+  if (doorPullCount >= FUSUMA_DOOR_UNLOCK_PULLS && !save.flowerCatUnlocked) {
+    unlockedFlowerCat = true;
+    const unlockedAssetIds = next.unlockedAssetIds.includes(FLOWER_CAT_ASSET_ID)
+      ? next.unlockedAssetIds
+      : [...next.unlockedAssetIds, FLOWER_CAT_ASSET_ID].sort((a, b) => a - b);
+    next = {
+      ...next,
+      unlockedAssetIds,
+      catLevels: { ...next.catLevels, [FLOWER_CAT_ASSET_ID]: next.catLevels[FLOWER_CAT_ASSET_ID] ?? 1 },
+      catForms: { ...next.catForms, [FLOWER_CAT_ASSET_ID]: next.catForms[FLOWER_CAT_ASSET_ID] ?? 0 },
+      flowerCatUnlocked: true,
+    };
+  }
+
+  return { next, unlockedFlowerCat, doorPullCount };
+}
+
+/** ItF timed score: 9999 at 0s, −35 per second of clear time, clamped to 1000..9999. */
+export function computeItfTimedScore(clearFrames: number): number {
+  return Math.max(1000, Math.min(9999, Math.round(9999 - (Math.max(0, clearFrames) / 30) * 35)));
+}
+
+/**
+ * Award every `stage.timedRewards` tier reached by the clear time and record the new best score.
+ * Reward `itemId` enum (stageNormal1): 13 → catfood, 12 → rare tickets, 11 → normal tickets,
+ * 6 → XP, 0..5 → battle items.
+ */
+export function applyTimedScoreRewardsInSave(
+  save: SaveData,
+  stage: StageDef,
+  clearFrames: number,
+): { next: SaveData; score: number; newBest: boolean; newlyClaimed: TimedScoreRewardDef[] } {
+  const score = computeItfTimedScore(clearFrames);
+  const prevBest = save.stageBestTimedScores[stage.code] ?? 0;
+  const newBest = score > prevBest;
+  const already = save.claimedTimedRewards[stage.code] ?? [];
+  const claimedSet = new Set(already);
+  const newlyClaimed: TimedScoreRewardDef[] = [];
+
+  let nextXp = save.xp;
+  let nextCatfood = save.catfood;
+  let nextNormalTickets = save.normalTickets;
+  let nextRareTickets = save.rareTickets;
+  const nextItems = { ...save.items };
+
+  for (const tier of stage.timedRewards ?? []) {
+    if (score < tier.score) continue;
+    if (claimedSet.has(tier.score)) continue;
+    claimedSet.add(tier.score);
+    newlyClaimed.push(tier);
+    const count = Math.max(1, Math.floor(tier.count ?? 1));
+    switch (tier.itemId) {
+      case 13:
+        nextCatfood += count;
+        break;
+      case 12:
+        nextRareTickets += count;
+        break;
+      case 11:
+        nextNormalTickets += count;
+        break;
+      case 6:
+        nextXp += count;
+        break;
+      default:
+        nextItems[tier.itemId] = (nextItems[tier.itemId] ?? 0) + count;
+        break;
+    }
+  }
+
+  const next: SaveData = {
+    ...save,
+    xp: nextXp,
+    catfood: nextCatfood,
+    normalTickets: nextNormalTickets,
+    rareTickets: nextRareTickets,
+    items: nextItems,
+    stageBestTimedScores: { ...save.stageBestTimedScores, [stage.code]: Math.max(prevBest, score) },
+    claimedTimedRewards:
+      newlyClaimed.length > 0
+        ? { ...save.claimedTimedRewards, [stage.code]: [...claimedSet].sort((a, b) => a - b) }
+        : save.claimedTimedRewards,
+  };
+
+  return { next, score, newBest, newlyClaimed };
 }

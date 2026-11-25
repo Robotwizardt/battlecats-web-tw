@@ -34,8 +34,10 @@ import {
   useCatseyeInSave,
   type SaveData,
 } from '../game/saveStore';
-import type { GameItemDef, TalentDef, Unit } from '../game/types';
+import { getCatOrbSlots } from '../game/talentOrbs';
+import type { GameItemDef, TalentDef, TalentOrbsData, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
+import { TalentOrbModal } from './TalentOrbModal';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -82,6 +84,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
+  const orbsReq = useJson<TalentOrbsData>('/data/talent_orbs.json');
 
   const [dockView, setDockView] = useState<DockView>(() =>
     initialSubTab === 'storage' ? 'storage' : initialSubTab === 'catfruit' ? 'catfruit' : 'upgrade',
@@ -93,6 +96,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
   const [evolveModalUnit, setEvolveModalUnit] = useState<Unit | null>(null);
   const [ultraModalUnit, setUltraModalUnit] = useState<Unit | null>(null);
   const [talentModalUnit, setTalentModalUnit] = useState<Unit | null>(null);
+  const [orbModalUnit, setOrbModalUnit] = useState<Unit | null>(null);
   const [importText, setImportText] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -368,6 +372,8 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     const hasUfRecipe = Boolean(unit.ultraFormEvolve && unit.forms.length >= 4);
     const unitTalents = talentsData[String(unit.assetId)] ?? [];
     const hasCatseye = Boolean(RARITY_CATSEYE_ID[unit.rarity]);
+    const orbSlots = getCatOrbSlots(unit.assetId, orbsReq.data);
+    const equippedOrbs = (save.catEquippedOrbs?.[unit.assetId] ?? []).filter((id) => typeof id === 'number' && id > 0);
     const spentTalentLvs = Object.values(save.catTalents[unit.assetId] ?? {}).reduce((a, b) => a + b, 0);
     const capHint = getNextLevelCapHint(save, unit, userRank);
 
@@ -410,6 +416,22 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 onClick={() => setTalentModalUnit(unit)}
               >
                 本能{spentTalentLvs > 0 ? ` +${spentTalentLvs}` : ''}
+              </button>
+            ) : null}
+
+            {orbSlots > 0 ? (
+              <button
+                type="button"
+                className="ponos-upg-mini-pill orb"
+                onClick={() => setOrbModalUnit(unit)}
+                title={
+                  tfUnlocked || save.sandboxMode
+                    ? '裝著 / 合成本能玉'
+                    : '需先完成三階進化才能裝著本能玉（或開啟沙盒模式）'
+                }
+                style={{ background: 'linear-gradient(180deg, #5eead4 0%, #0f766e 100%)' }}
+              >
+                本能玉 {equippedOrbs.length}/{orbSlots}
               </button>
             ) : null}
 
@@ -704,7 +726,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
           <div className="ponos-cream-card blueorb">
             <div className="blueorb-head">
               <div>
-                <b>🔵 普通轉蛋藍球倉庫（持有 {save.blueOrbStorage.length} 顆）</b>
+                <b>普通轉蛋藍球倉庫（持有 {save.blueOrbStorage.length} 顆）</b>
                 <p>藍球可強化對應基礎科技至 +10，或集滿 5 顆兌換 1 張稀有轉蛋券（金券）！</p>
               </div>
               <button
@@ -738,13 +760,13 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                         const res = useBlueOrbInSave(save, idx);
                         if (res.ok) {
                           updateSave(() => res.next);
-                          flash(`🔵 ${meta?.label ?? key} 強化至 +${plus + 1}！`);
+                          flash(`${meta?.label ?? key} 強化至 +${plus + 1}！`);
                         } else {
                           flash(res.error ?? '已滿 +10');
                         }
                       }}
                     >
-                      🔵 {meta?.label ?? key} ({plus >= MAX_TECH_PLUS ? '已滿+10' : `+${plus}→+${plus + 1}`})
+                      {meta?.label ?? key} ({plus >= MAX_TECH_PLUS ? '已滿+10' : `+${plus}→+${plus + 1}`})
                     </button>
                   );
                 })}
@@ -1183,6 +1205,17 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
             </div>
           </div>
         </div>
+      ) : null}
+
+      {/* MODAL: TALENT ORBS (本能玉装著 / 合成 / 換 NP) */}
+      {orbModalUnit && orbsReq.data ? (
+        <TalentOrbModal
+          unit={orbModalUnit}
+          save={save}
+          orbsData={orbsReq.data}
+          updateSave={updateSave}
+          onClose={() => setOrbModalUnit(null)}
+        />
       ) : null}
 
       {notice ? <div className="toast">{notice}</div> : null}

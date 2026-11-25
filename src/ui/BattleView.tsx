@@ -32,7 +32,8 @@ import {
   type StageRewardResult,
 } from '../game/saveStore';
 import { applyTalentsToUnit } from '../game/talents';
-import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, CharaGroupDef, DojoStageDef, Enemy, EventStageDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, TreasureChapterDef, Unit } from '../game/types';
+import { applyTalentOrbsToUnit } from '../game/talentOrbs';
+import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, CharaGroupDef, DojoStageDef, Enemy, EventStageDef, SolSubChapterDef, StageDef, TalentDef, TalentOrbsData, TowerFloorDef, TreasureChapterDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -84,6 +85,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
   const combosReq = useJson<CatCombo[]>('/data/combos.json');
   const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
   const cannonsReq = useJson<CannonDef[]>('/data/cannons.json');
+  const orbsReq = useJson<TalentOrbsData>('/data/talent_orbs.json');
   const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
   const charaGroupsReq = useJson<Record<string, CharaGroupDef>>('/data/charagroups.json');
 
@@ -185,10 +187,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       const fi = Math.min(save.catForms[aid] ?? 0, baseUnit.forms.length - 1);
       const lv = akuStage ? getAkuEffectiveCatLevel(save, aid) : getEffectiveCatLevel(save, aid);
       const u = applyTalentsToUnit(baseUnit, fi, talentsReq.data?.[String(aid)], save.catTalents[aid]);
-      list.push({ unit: u, formIndex: fi, level: lv });
+      const withOrbs = applyTalentOrbsToUnit(u, fi, save.catEquippedOrbs?.[aid], orbsReq.data);
+      list.push({ unit: withOrbs, formIndex: fi, level: lv });
     }
     return list;
-  }, [save, unitByAsset, talentsReq.data, akuStage]);
+  }, [save, unitByAsset, talentsReq.data, orbsReq.data, akuStage]);
 
   const activeCombos = useMemo(() => {
     if (!combosReq.data) return [];
@@ -225,6 +228,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     aggregated,
     treasureBonuses,
     battleItems,
+    cannons: cannonsReq.data,
+    orbs: orbsReq.data,
     archiveStage,
     dojoStage,
     towerFloor,
@@ -246,6 +251,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     aggregated,
     treasureBonuses,
     battleItems,
+    cannons: cannonsReq.data,
+    orbs: orbsReq.data,
     archiveStage,
     dojoStage,
     towerFloor,
@@ -287,7 +294,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
           ? applySolVictoryToSave(cur.save, cur.solRun.sub, cur.solRun.stage, cur.solRun.crown, cur.aggregated.xpMult, Math.random, cur.battleItems)
         : cur.catfruitStage
           ? applyCatfruitVictoryToSave(cur.save, cur.catfruitStage, cur.aggregated.xpMult, Math.random, cur.battleItems)
-          : applyStageVictoryToSave(cur.save, cur.currentChapter.chapter, cur.currentStage, cur.aggregated.xpMult, Math.random, cur.battleItems);
+          : applyStageVictoryToSave(cur.save, cur.currentChapter.chapter, cur.currentStage, cur.aggregated.xpMult, Math.random, cur.battleItems, snap.frame);
       setLastReward(res.reward);
       cur.updateSave(() => res.next);
     }
@@ -298,7 +305,14 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
   const workerUnlocked = save.sandboxMode || (save.clearedStages['eoc1-00'] ?? 0) > 0;
   const cannonUnlocked = save.sandboxMode || (save.clearedStages['eoc1-01'] ?? 0) > 0;
 
-  const dataReady = Boolean(currentChapter && currentStage && activeLineup.length > 0 && enemiesMap.size > 0);
+  const dataReady = Boolean(
+    currentChapter &&
+      currentStage &&
+      activeLineup.length > 0 &&
+      enemiesMap.size > 0 &&
+      cannonsReq.data &&
+      orbsReq.data,
+  );
   const battleKey = [
     chapterIdx,
     stageIdx,
@@ -324,6 +338,12 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     const archiveCostMult =
       cur.archiveStage?.outbreakChapter === 0 ? 1.0 : cur.archiveStage?.outbreakChapter === 2 ? 2.0 : 1.5;
 
+    // Ototo Base foundation (基座) & style (裝飾) currently equipped by the player.
+    const foundationType = cur.save.equippedFoundation ?? 0;
+    const styleType = cur.save.equippedStyle ?? 0;
+    const foundationDef = cur.cannons?.find((c) => c.id === foundationType) ?? null;
+    const styleDef = cur.cannons?.find((c) => c.id === styleType) ?? null;
+
     const engine = new BattleEngine({
       stage: cur.currentStage,
       lineup: cur.activeLineup,
@@ -347,6 +367,12 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       battleItems: cur.battleItems,
       cannonType: cur.save.equippedCannon ?? 0,
       cannonLevel: cur.save.cannonLevels[cur.save.equippedCannon ?? 0] ?? 1,
+      foundationType,
+      foundationLevel: cur.save.foundationLevels?.[foundationType] ?? 0,
+      foundationTrait: foundationDef?.foundationTrait ?? null,
+      styleType,
+      styleLevel: cur.save.styleLevels?.[styleType] ?? 0,
+      styleEffect: styleDef?.styleEffect ?? null,
       workerUnlocked: cur.save.sandboxMode || (cur.save.clearedStages['eoc1-00'] ?? 0) > 0,
       cannonUnlocked: cur.save.sandboxMode || (cur.save.clearedStages['eoc1-01'] ?? 0) > 0,
       timeLimitFrames: cur.dojoStage ? cur.dojoStage.timeLimitSeconds * 30 : 0,
@@ -903,6 +929,14 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               {typeof lastReward.dojoScore === 'number' ? (
                 <span className="ribbon-bonus">🥋 {lastReward.dojoScore.toLocaleString()} ({lastReward.dojoRankLabel})</span>
               ) : null}
+              {typeof lastReward.timedScore === 'number' ? (
+                <span className="ribbon-bonus timed">限時分數 {lastReward.timedScore.toLocaleString()}</span>
+              ) : null}
+              {(lastReward.timedRewardsClaimed ?? []).map((r) => (
+                <span key={`timed-${r.score}-${r.itemId}`} className="ribbon-bonus timed-reward">
+                  {r.label}
+                </span>
+              ))}
             </div>
           ) : null}
           <div className="bc-real-result-actions">

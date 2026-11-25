@@ -1,6 +1,6 @@
 import type { CombatAbilities } from '../../game/types';
 import type { SeededRng } from './rng.ts';
-import type { BattleBonuses, BattleEntity, TraitFruitBonuses } from './types';
+import type { BattleBonuses, BattleEntity, OtotoStyleEffect, TraitFruitBonuses } from './types';
 
 /** True if cat targets overlap enemy traits (or false if cursed). */
 export function matchesTrait(targets: string[], traits: string[], cursed: boolean): boolean {
@@ -35,6 +35,17 @@ export function getFruitFactor(
     if (val > best) best = val;
   }
   return Math.max(0, Math.min(1, best));
+}
+
+/** Best (highest) Talent Orb trait value among the traits the enemy actually has. */
+export function bestOrbTraitValue(map: Record<string, number> | undefined | null, traits: string[]): number {
+  if (!map || traits.length === 0) return 0;
+  let best = 0;
+  for (const t of traits) {
+    const v = map[t];
+    if (typeof v === 'number' && v > best) best = v;
+  }
+  return best;
 }
 
 export function canEntityTargetOpponent(attacker: BattleEntity, target: BattleEntity): boolean {
@@ -82,16 +93,27 @@ export function calculateHitDamage(
     dmg *= attackerWeakenMult / 100;
   }
 
+  // Talent Orb offensive effects (only for un-cursed cats holding a Talent Orb)
+  const orb = attackerSide === 'cat' && !attackerCursed ? attackerAbilities.orbEffects : undefined;
+
   // 3. Offensive trait multipliers (cat -> enemy), boosted by ItF/CotC Fruit Treasures & Cat Combos 14/15!
   if (attackerSide === 'cat' && matchesTrait(attackerTargets, target.traits, attackerCursed)) {
     const f = getFruitFactor(attackerTargets, target.traits, traitFruits);
     if (attackerAbilities.insaneDamage) {
       dmg *= 5.0 + 1.0 * f; // 5.0x -> 6.0x
     } else if (attackerAbilities.massiveDamage) {
-      dmg *= (3.0 + 1.0 * f) * (1 + (bonuses?.massiveUpPct ?? 0) / 100);
+      const orbMassive = bestOrbTraitValue(orb?.massiveByTrait, target.traits);
+      dmg *= (3.0 + 1.0 * f + orbMassive) * (1 + (bonuses?.massiveUpPct ?? 0) / 100);
     } else if (attackerAbilities.strong) {
-      dmg *= (1.5 + 0.3 * f) * (1 + (bonuses?.strongUpPct ?? 0) / 100);
+      const orbStrongAtk = bestOrbTraitValue(orb?.strongAtkByTrait, target.traits);
+      dmg *= (1.5 + 0.3 * f + orbStrongAtk) * (1 + (bonuses?.strongUpPct ?? 0) / 100);
     }
+  }
+
+  // 3a. Talent Orb "Attack Up vs Trait" (applies to any enemy carrying the trait, no Strong/Massive needed)
+  if (orb) {
+    const atkVal = bestOrbTraitValue(orb.atkUpByTrait, target.traits);
+    if (atkVal > 0) dmg *= 1 + atkVal / 2500;
   }
 
   // 3b. Sub-Trait Slayers & Collab Killers (Behemoth 2.5x, Colossus 1.6x, Sage 1.2x, Witch 5x, EVA 5x, Villain combo)
@@ -194,6 +216,22 @@ export function applyDefenderResistance(
   if ((bonuses?.villainSlayerUpPct ?? 0) > 0 && attackerTraits.includes('怪人')) {
     out /= Math.max(1, (bonuses!.villainSlayerUpPct ?? 0) / 1000);
   }
+
+  // Talent Orb defensive effects (only while the cat is not cursed)
+  if (defender.side === 'cat' && defender.curseTimer <= 0 && defender.abilities.orbEffects) {
+    const orb = defender.abilities.orbEffects;
+    const defUp = bestOrbTraitValue(orb.defUpByTrait, attackerTraits);
+    if (defUp > 0) out *= Math.max(0.1, 1 - defUp / 100);
+    if (defender.abilities.strong && matchesTrait(defender.targets, attackerTraits, false)) {
+      const strongDef = bestOrbTraitValue(orb.strongDefByTrait, attackerTraits);
+      if (strongDef > 0) out *= Math.max(0.1, 1 - strongDef / 100);
+    }
+    if (defender.abilities.resistant && matchesTrait(defender.targets, attackerTraits, false)) {
+      const resDef = bestOrbTraitValue(orb.resistantByTrait, attackerTraits);
+      if (resDef > 0) out *= Math.max(0.1, 1 - resDef / 100);
+    }
+  }
+
   return Math.max(1, Math.round(out));
 }
 
@@ -216,8 +254,18 @@ export function applyOnHitProcs(
   rng: SeededRng,
   traitFruits?: TraitFruitBonuses | null,
   bonuses?: BattleBonuses | null,
+  styleEffect?: OtotoStyleEffect | null,
+  styleLevel?: number,
 ): ProcResult {
   const res: ProcResult = { triggeredKb: false, kbDistMult: 1 };
+
+  // Ototo Style CC-duration resistance (enemy CC hitting our cat base side)
+  let styleFactor = 1;
+  if (attackerSide === 'enemy' && target.side === 'cat' && (styleLevel ?? 0) > 0) {
+    const stylePct = Math.min(20, Math.max(0, styleLevel ?? 0));
+    styleFactor = 1 - stylePct / 100;
+  }
+  const styleMult = (kind: OtotoStyleEffect): number => (styleEffect === kind ? styleFactor : 1);
 
   // Cats only proc trait-based CC against matching traits (unless enemy attacking cat, which always applies)
   if (attackerSide === 'cat' && !matchesTrait(attackerTargets, target.traits, attackerCursed)) {
@@ -248,7 +296,7 @@ export function applyOnHitProcs(
   ) {
     const comboFrz = attackerSide === 'cat' ? 1 + (bonuses?.freezeUpPct ?? 0) / 100 : 1;
     const talentFrzRes = Math.max(0.1, 1 - (target.abilities.freezeResist ?? 0) / 100);
-    const dur = Math.max(1, Math.round(attackerAbilities.freeze.duration * fruitDurMult * comboFrz * sageResistMult * talentFrzRes));
+    const dur = Math.max(1, Math.round(attackerAbilities.freeze.duration * fruitDurMult * comboFrz * sageResistMult * talentFrzRes * styleMult('freeze')));
     target.freezeTimer = Math.max(target.freezeTimer, dur);
   }
 
@@ -259,7 +307,7 @@ export function applyOnHitProcs(
   ) {
     const comboSlw = attackerSide === 'cat' ? 1 + (bonuses?.slowUpPct ?? 0) / 100 : 1;
     const talentSlwRes = Math.max(0.1, 1 - (target.abilities.slowResist ?? 0) / 100);
-    const dur = Math.max(1, Math.round(attackerAbilities.slow.duration * fruitDurMult * comboSlw * sageResistMult * talentSlwRes));
+    const dur = Math.max(1, Math.round(attackerAbilities.slow.duration * fruitDurMult * comboSlw * sageResistMult * talentSlwRes * styleMult('slow')));
     target.slowTimer = Math.max(target.slowTimer, dur);
   }
 
@@ -270,7 +318,7 @@ export function applyOnHitProcs(
   ) {
     const comboWkn = attackerSide === 'cat' ? 1 + (bonuses?.weakenUpPct ?? 0) / 100 : 1;
     const talentWknRes = Math.max(0.1, 1 - (target.abilities.weakenResist ?? 0) / 100);
-    const dur = Math.max(1, Math.round(attackerAbilities.weaken.duration * fruitDurMult * comboWkn * sageResistMult * talentWknRes));
+    const dur = Math.max(1, Math.round(attackerAbilities.weaken.duration * fruitDurMult * comboWkn * sageResistMult * talentWknRes * styleMult('weaken')));
     target.weakenTimer = Math.max(target.weakenTimer, dur);
     target.weakenMultiplier = attackerAbilities.weaken.multiplier;
   }
@@ -281,7 +329,7 @@ export function applyOnHitProcs(
     rng.chance(attackerAbilities.curse.prob)
   ) {
     const talentCurseRes = Math.max(0.1, 1 - (target.abilities.curseResist ?? 0) / 100);
-    const dur = Math.max(1, Math.round(attackerAbilities.curse.duration * fruitDurMult * sageResistMult * talentCurseRes));
+    const dur = Math.max(1, Math.round(attackerAbilities.curse.duration * fruitDurMult * sageResistMult * talentCurseRes * styleMult('curse')));
     target.curseTimer = Math.max(target.curseTimer, dur);
   }
 

@@ -7,7 +7,7 @@ import type { GachaPoolDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
-import { GATYA001, IMG006, IMG007_UI, IMG010, IMG050 } from './ponos/cuts';
+import { GATYA001, IMG006, IMG007_UI, IMG010, IMG050, type CutRect } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -18,27 +18,28 @@ interface Props {
   onPlaySfx: (id: number) => void;
 }
 
-const POOL_BANNER_IMG: Record<GachaPoolDef['id'], string | null> = {
-  normal: null,
-  rare: '/assets/ui/gatya_bnr1004.png',
-  uberfest: '/assets/ui/gatya_bnr1026.png',
-  platinum: '/assets/ui/gatya_bnr1008.png',
-};
+/** Official PONOS TW 15.7.0 gacha title plates (img050.imgcut): 貓咪轉蛋 / 白金轉蛋 / 稀有轉蛋. */
+function getPoolTopTitle(pool: GachaPoolDef): CutRect {
+  if (pool.id === 'normal') return IMG050.normalGacha;
+  if (pool.id === 'platinum') return IMG050.platinumGacha;
+  return IMG050.rareGacha;
+}
 
-const POOL_TOP_TITLE = {
-  normal: IMG050.normalGacha,
-  rare: IMG050.rareGacha,
-  uberfest: IMG050.rareGacha,
-  platinum: IMG050.platinumGacha,
-};
+const RARITY_ORDER: { key: string; label: string }[] = [
+  { key: 'normal', label: '基本' },
+  { key: 'rare', label: '稀有' },
+  { key: 'super_rare', label: '激稀有' },
+  { key: 'uber_rare', label: '超激稀有' },
+  { key: 'legend_rare', label: '傳說稀有' },
+];
 
 /**
  * 1:1 PONOS Official Gacha Screen verified directly against live Android 13 TW 15.7.0 captures
  * (62_gacha_normal.png & 62b_gacha_rare_clean.png):
  * - Official smooth wood Top & Bottom bars (貓咪轉蛋 / 稀有轉蛋 / 白金轉蛋 + 經驗值 XP + Ticket Pill + 貓罐頭)
  * - Teal-slate spotlight (Normal) & Deep-purple spotlight (Rare/Uberfest/Platinum)
- * - Top-left rounded capsule pool selector tabs + top-right green (i) rates popup
- * - Center skeletal Cat Capsule machine (Normal / spinning) or official wide rounded PONOS gatya_bnr banner (Rare)
+ * - Top-left rounded capsule pool selector (all 15 official TW banners, horizontally scrollable) + top-right (i) rates popup
+ * - Center skeletal Cat Capsule machine (Normal / spinning) or official wide rounded PONOS gatya_bnr banner (other 14)
  * - Bottom-left 儲藏庫 fridge shortcut + Bottom-right giant yellow 轉蛋1次!! / 連續轉蛋10次!! buttons
  */
 export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, onOpenStorage, onPlaySfx }: Props) {
@@ -60,6 +61,8 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
   const spinFrameRef = useRef(0);
   const spinningRef = useRef(false);
   const pendingResultsRef = useRef<GachaPullItem[] | null>(null);
+  const tabsWrapRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   useEffect(() => {
     let alive = true;
@@ -90,6 +93,15 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
     pools.findIndex((p) => p.id === poolId),
   );
   const currentPool = pools[currentPoolIdx] ?? null;
+
+  // Keep the active banner pill centered inside the horizontally scrolling strip
+  useEffect(() => {
+    const wrap = tabsWrapRef.current;
+    const el = tabRefs.current.get(poolId);
+    if (!wrap || !el) return;
+    const target = el.offsetLeft - wrap.clientWidth / 2 + el.clientWidth / 2;
+    wrap.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
+  }, [poolId, pools.length]);
 
   // Render authentic PONOS gatya_000 / gatya_001 skeletal capsule machine on Canvas 2D
   useEffect(() => {
@@ -171,24 +183,36 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
   }
 
   const isNormal = currentPool.currency === 'normalTicket';
-  const bannerImg = POOL_BANNER_IMG[currentPool.id];
+  const bannerImg = currentPool.banner ?? null;
   const hasRareTicket = currentPool.ticketType === 'rareTicket' && save.rareTickets > 0;
   const storageCount = save.storage.length + save.blueOrbStorage.length;
 
+  const featuredUnits = (currentPool.featuredAssetIds ?? [])
+    .map((assetId) => unitByAsset.get(assetId))
+    .filter((u): u is Unit => Boolean(u));
+
+  const legendRate = currentPool.rates.legend_rare ?? 0;
+
   return (
     <div className={`ponos-gacha-root real-1to1 ${isNormal ? 'normal-theme' : 'rare-theme'}`}>
-      <PonosTopBar titleCut={POOL_TOP_TITLE[currentPool.id]} save={save} />
+      <style>{GACHA_CSS}</style>
+
+      <PonosTopBar titleCut={getPoolTopTitle(currentPool)} save={save} />
 
       <div className="ponos-gacha-stage">
-        {/* Top-left Capsule Pool Tabs + Top-right Green (i) Info Button (62_gacha_normal.png / 62b_gacha_rare_clean.png) */}
+        {/* Top-left Capsule Pool Tabs (all 15 TW banners) + Top-right Green (i) Info Button */}
         <div className="ponos-gacha-top-row">
-          <div className="ponos-gacha-capsule-tabs">
+          <div className="ponos-gacha-capsule-tabs" ref={tabsWrapRef}>
             {pools.map((p) => {
-              const pImg = POOL_BANNER_IMG[p.id];
+              const pImg = p.banner ?? null;
               const active = p.id === poolId;
               return (
                 <button
                   key={p.id}
+                  ref={(el) => {
+                    if (el) tabRefs.current.set(p.id, el);
+                    else tabRefs.current.delete(p.id);
+                  }}
                   type="button"
                   disabled={spinning}
                   className={`gacha-capsule-tab ${active ? 'active' : ''} ${p.id === 'normal' ? 'normal-tab' : 'rare-tab'}`}
@@ -197,6 +221,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
                     setPoolId(p.id);
                     setResults(null);
                   }}
+                  title={p.name}
                 >
                   {pImg ? <img src={pImg} alt="" className="tab-bnr-bg" draggable={false} /> : null}
                   <span className="tab-label">{p.name}</span>
@@ -209,7 +234,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
             type="button"
             className="gacha-info-btn"
             onClick={() => setRatesOpen(true)}
-            title="查看各稀有度機率與轉蛋說明"
+            title="查看各稀有度機率與精選角色"
           >
             <SpriteCut cut={IMG007_UI.infoBtn} scale={1.06} />
           </button>
@@ -223,14 +248,19 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
           ▶
         </button>
 
-        {/* Center Hero: Official Giant White Cat Capsule (Normal idle, 62_gacha_normal.png!), Official Wide Banner (Rare idle), or Skeletal Spin Canvas */}
+        {/* Center Hero: Official Giant White Cat Capsule (Normal idle), Official Wide Banner (other pools), or Spin Canvas */}
         <div className="ponos-gacha-hero">
           {!spinning && bannerImg ? (
             <div className="ponos-gacha-banner-wrap">
               <div className="ponos-gacha-banner-frame">
                 <img src={bannerImg} alt={currentPool.name} draggable={false} />
               </div>
-              <div className="ponos-gacha-banner-sub">{currentPool.subtitle}</div>
+              <div className="ponos-gacha-banner-sub">
+                <span className="sub-title-text">{currentPool.subtitle}</span>
+                {currentPool.guaranteedUber ? <span className="gacha-sub-badge gold">11連必中超激</span> : null}
+                {currentPool.isFestival ? <span className="gacha-sub-badge purple">超激機率 9%</span> : null}
+                {legendRate > 0 ? <span className="gacha-sub-badge red">含傳說稀有 {legendRate}%</span> : null}
+              </div>
             </div>
           ) : !spinning ? (
             <div className="ponos-normal-capsule-hero" onClick={() => doPull('single', true)} title="點擊進行貓咪轉蛋">
@@ -265,19 +295,14 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
                   }
                 }}
               >
-                SKIP ⏭
+                跳過 SKIP
               </button>
             </div>
           )}
         </div>
 
         {/* Bottom-Left Official Fridge Shortcut (儲藏庫) */}
-        <button
-          type="button"
-          className="gacha-fridge-btn"
-          onClick={onOpenStorage}
-          title="開啟貓咪儲藏庫"
-        >
+        <button type="button" className="gacha-fridge-btn" onClick={onOpenStorage} title="開啟貓咪儲藏庫">
           <SpriteCut cut={IMG010.storageIcon} scale={0.98} />
           <span className="gacha-fridge-lbl">
             <SpriteCut cut={IMG010.storageText} scale={0.96} />
@@ -289,12 +314,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
         <div className="gacha-pull-buttons">
           {isNormal ? (
             <>
-              <button
-                type="button"
-                className="gacha-real-btn"
-                disabled={spinning}
-                onClick={() => doPull('single', true)}
-              >
+              <button type="button" className="gacha-real-btn" disabled={spinning} onClick={() => doPull('single', true)}>
                 <span className="gacha-btn-head">轉蛋1次!!</span>
                 <span className="gacha-btn-cost">
                   <span className="ticket-chip silver">TICKET</span>
@@ -302,12 +322,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
                 </span>
               </button>
 
-              <button
-                type="button"
-                className="gacha-real-btn"
-                disabled={spinning}
-                onClick={() => doPull('multi', true)}
-              >
+              <button type="button" className="gacha-real-btn" disabled={spinning} onClick={() => doPull('multi', true)}>
                 <span className="gacha-btn-head">
                   <em className="red-em">連續</em>轉蛋10次!!
                 </span>
@@ -341,12 +356,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
                 </span>
               </button>
 
-              <button
-                type="button"
-                className="gacha-real-btn"
-                disabled={spinning}
-                onClick={() => doPull('multi', false)}
-              >
+              <button type="button" className="gacha-real-btn" disabled={spinning} onClick={() => doPull('multi', false)}>
                 <span className="gacha-btn-head">
                   <em className="red-em">連續</em>轉蛋{currentPool.multiCount}次!!
                 </span>
@@ -375,28 +385,44 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
 
       {errorMsg ? <div className="bc-toast">{errorMsg}</div> : null}
 
-      {/* Official PONOS Native Rates / Info Dialog */}
+      {/* Official PONOS Native Rates / Featured-Unit Info Dialog */}
       {ratesOpen ? (
         <div className="bc-modal-backdrop" onClick={() => setRatesOpen(false)}>
-          <div className="ponos-native-dialog" onClick={(e) => e.stopPropagation()}>
+          <div className="ponos-native-dialog gacha-rates-dialog" onClick={(e) => e.stopPropagation()}>
             <h2>{currentPool.name} — 出現機率</h2>
             <p className="ponos-native-desc">{currentPool.subtitle}</p>
+
             <div className="bc-gacha-rates" style={{ justifyContent: 'center' }}>
-              {Object.entries(currentPool.rates).map(([r, pct]) => (
-                <span key={r} className={`rate-chip rarity-${r}`}>
-                  {r === 'normal'
-                    ? '基本'
-                    : r === 'rare'
-                      ? '稀有'
-                      : r === 'super_rare'
-                        ? '激稀有'
-                        : r === 'uber_rare'
-                          ? '超激稀有'
-                          : '傳說稀有'}{' '}
-                  {pct}%
+              {RARITY_ORDER.filter((r) => currentPool.rates[r.key] !== undefined).map((r) => (
+                <span key={r.key} className={`rate-chip rarity-${r.key}`}>
+                  {r.label} {currentPool.rates[r.key]}%
                 </span>
               ))}
             </div>
+
+            {featuredUnits.length > 0 ? (
+              <>
+                <div className="gacha-featured-head">
+                  精選超激 / 傳說稀有角色 <span>（{featuredUnits.length}）</span>
+                </div>
+                <div className="gacha-featured-grid">
+                  {featuredUnits.map((u) => (
+                    <div
+                      key={u.id}
+                      className={`gacha-featured-card rarity-${u.rarity}`}
+                      title={u.forms?.[0]?.description ?? u.name}
+                    >
+                      <div className="gacha-featured-art">
+                        {u.icon ? <img src={u.icon} alt={u.name} draggable={false} /> : <span>#{u.assetId}</span>}
+                      </div>
+                      <div className="gacha-featured-name">{u.name}</div>
+                      <div className="gacha-featured-rarity">{u.rarityLabel}</div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : null}
+
             <div className="ponos-dialog-btns">
               <button type="button" className="bc-gold-btn primary" onClick={() => setRatesOpen(false)}>
                 OK
@@ -418,7 +444,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
                   </span>
                   <div className="pull-art">
                     {item.blueOrbTechKey ? (
-                      <span className="blue-orb-glyph">🔵</span>
+                      <span className="blue-orb-glyph">藍球</span>
                     ) : item.icon ? (
                       <img src={item.icon} alt="" draggable={false} />
                     ) : (
@@ -444,3 +470,144 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
     </div>
   );
 }
+
+/** Scoped compact-pill + featured-grid styling for the 15 official TW banners (no global CSS edits). */
+const GACHA_CSS = `
+.ponos-gacha-root .ponos-gacha-capsule-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 1000px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: 7px;
+  padding: 4px 6px 7px;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 227, 71, 0.6) rgba(0, 0, 0, 0.25);
+}
+.ponos-gacha-root .ponos-gacha-capsule-tabs::-webkit-scrollbar { height: 6px; }
+.ponos-gacha-root .ponos-gacha-capsule-tabs::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.25); border-radius: 999px;
+}
+.ponos-gacha-root .ponos-gacha-capsule-tabs::-webkit-scrollbar-thumb {
+  background: rgba(255, 227, 71, 0.6); border-radius: 999px;
+}
+.ponos-gacha-root .gacha-capsule-tab {
+  flex: 0 0 auto;
+  min-width: 154px;
+  height: 44px;
+  padding: 0 12px;
+  border-width: 3px;
+  border-radius: 24px;
+  background: #241a10;
+  overflow: hidden;
+}
+.ponos-gacha-root .gacha-capsule-tab .tab-bnr-bg { opacity: 0.34; filter: saturate(0.9); }
+.ponos-gacha-root .gacha-capsule-tab .tab-label {
+  position: relative;
+  font-size: 15px;
+  -webkit-text-stroke: 2.2px #000000;
+  paint-order: stroke fill;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 138px;
+}
+.ponos-gacha-root .gacha-capsule-tab.active .tab-label { font-size: 16px; }
+
+.ponos-gacha-root .ponos-gacha-banner-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.ponos-gacha-root .gacha-sub-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 2px solid #000000;
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+.ponos-gacha-root .gacha-sub-badge.gold { background: linear-gradient(180deg, #ffd75e, #d99400); color: #301c00; }
+.ponos-gacha-root .gacha-sub-badge.purple { background: linear-gradient(180deg, #c084fc, #7e22ce); }
+.ponos-gacha-root .gacha-sub-badge.red { background: linear-gradient(180deg, #fb7185, #be123c); }
+
+.ponos-gacha-root .blue-orb-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid #0ea5e9;
+  background: radial-gradient(circle at 40% 30%, #7dd3fc, #0369a1);
+}
+
+.ponos-gacha-root .gacha-rates-dialog { width: 780px; }
+.ponos-gacha-root .bc-toast {
+  position: absolute; left: 50%; top: 74px; transform: translateX(-50%);
+  z-index: 60; padding: 8px 20px; border-radius: 14px;
+  background: linear-gradient(180deg, #ffe347 0%, #e8a400 100%);
+  border: 3px solid #2b1608; color: #2b1608;
+  font-size: 14px; font-weight: 900; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  pointer-events: none; white-space: nowrap;
+}
+.ponos-gacha-root .gacha-featured-head {
+  margin: 12px 0 8px;
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffe347;
+  text-align: center;
+  text-shadow: 0 2px 0 #000000;
+}
+.ponos-gacha-root .gacha-featured-head span { color: #f8f5ec; font-size: 13px; }
+.ponos-gacha-root .gacha-featured-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+}
+.ponos-gacha-root .gacha-featured-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  background: #fffdf4;
+  border: 2px solid #2b1608;
+  color: #2b1608;
+}
+.ponos-gacha-root .gacha-featured-card.rarity-uber_rare { border-color: #d97706; box-shadow: inset 0 0 0 2px #fde047; }
+.ponos-gacha-root .gacha-featured-card.rarity-legend_rare { border-color: #e11d48; box-shadow: inset 0 0 0 2px #fda4af; }
+.ponos-gacha-root .gacha-featured-art {
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #fff6dd;
+  overflow: hidden;
+}
+.ponos-gacha-root .gacha-featured-art img { width: 68px; height: 68px; object-fit: contain; }
+.ponos-gacha-root .gacha-featured-name {
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+  line-height: 1.2;
+}
+.ponos-gacha-root .gacha-featured-rarity { font-size: 10px; font-weight: 800; color: #7c2d12; }
+`;

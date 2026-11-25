@@ -25,6 +25,7 @@ import type {
   ExplosionField,
   HitEffect,
   LineupSlotState,
+  OtotoStyleEffect,
   SurgeField,
   WaveProjectile,
   WaveTracker,
@@ -97,6 +98,14 @@ export class BattleEngine {
   readonly cannonRange: number;
   readonly workerUnlocked: boolean;
   readonly cannonUnlocked: boolean;
+
+  // Ototo Foundation / Ototo Style (Talent Orb style) config
+  readonly foundationType: number;
+  readonly foundationLevel: number;
+  readonly foundationTrait: string | null;
+  readonly styleType: number;
+  readonly styleLevel: number;
+  readonly styleEffect: OtotoStyleEffect | null;
   cannonType = 0;
   cannonLevel = 1;
   catCpuEnabled = false;
@@ -210,8 +219,25 @@ export class BattleEngine {
 
     this.enemyBaseMaxHp = Math.max(1, config.stage.baseHp || 500);
     this.enemyBaseHp = this.enemyBaseMaxHp;
+    this.foundationType = Math.max(0, Math.min(7, config.foundationType ?? 0));
+    this.foundationLevel = Math.max(0, Math.min(20, config.foundationLevel ?? 0));
+    this.foundationTrait = config.foundationTrait ?? null;
+    this.styleType = Math.max(0, Math.min(7, config.styleType ?? 0));
+    this.styleLevel = Math.max(0, Math.min(20, config.styleLevel ?? 0));
+    this.styleEffect = config.styleEffect ?? null;
     const rawCatBaseHp = b.baseHpFlat !== undefined ? b.baseHpFlat + (config.catBaseHp ?? 0) : (config.catBaseHp ?? 1000);
-    this.catBaseMaxHp = Math.max(1, Math.round(rawCatBaseHp * this.bonuses.baseHpMult));
+    const baseCatBaseHp = Math.max(1, Math.round(rawCatBaseHp * this.bonuses.baseHpMult));
+    let ototoHpBonus = 0;
+    if (
+      (this.foundationLevel > 0 && (this.foundationType > 0 || this.foundationLevel > 1)) ||
+      this.styleLevel > 0
+    ) {
+      ototoHpBonus =
+        (this.foundationLevel > 0 && (this.foundationType > 0 || this.foundationLevel > 1)
+          ? this.foundationLevel * 2000
+          : 0) + (this.styleLevel > 0 ? this.styleLevel * 1000 : 0);
+    }
+    this.catBaseMaxHp = Math.max(1, baseCatBaseHp + ototoHpBonus);
     this.catBaseHp = this.catBaseMaxHp;
 
     this.cannonType = Math.max(0, Math.min(7, config.cannonType ?? 0));
@@ -239,7 +265,15 @@ export class BattleEngine {
       const form = cfg.unit.forms[fi];
       const letter = FORM_LETTERS[fi] ?? 'f';
       const computed = computeCatStats(cfg.unit, form, cfg.level, this.chapterCostMult * this.bonuses.costMult, 1.0);
-      const cd = Math.max(60, Math.round(computed.cooldownFrames * this.bonuses.rechargeMult) - this.bonuses.rechargeSubtractFrames);
+      const orb = form.combatAbilities?.orbEffects;
+      let slotCost = computed.cost;
+      if (orb?.costDownPct) {
+        slotCost = Math.max(15, Math.round(slotCost * (1 - Math.min(50, orb.costDownPct) / 100)));
+      }
+      let cd = Math.max(60, Math.round(computed.cooldownFrames * this.bonuses.rechargeMult) - this.bonuses.rechargeSubtractFrames);
+      if (orb?.cooldownDownPct) {
+        cd = Math.max(60, Math.round(cd * (1 - Math.min(50, orb.cooldownDownPct) / 100)));
+      }
       this.slots.push({
         slotIndex: idx,
         unitId: cfg.unit.id,
@@ -250,7 +284,7 @@ export class BattleEngine {
         icon: form.icon ?? cfg.unit.icon,
         animKey: `cat_${String(cfg.unit.assetId).padStart(3, '0')}_${letter}`,
         level: cfg.level,
-        cost: computed.cost,
+        cost: slotCost,
         cooldownMax: cd,
         cooldownLeft: 0,
         conjureSpiritId: form.combatAbilities?.conjure,
@@ -336,6 +370,8 @@ export class BattleEngine {
       dojoScore: this.dojoScore,
       totalDamageDealt: this.totalDamageDealt,
       catsDeployed: this.catsDeployed,
+      foundationType: this.foundationType,
+      styleType: this.styleType,
       canRefundRetreat: this.outcome === 'playing' && this.frame <= RETREAT_REFUND_MAX_FRAME,
       noContinues: Boolean(this.stage.noContinues || this.timeLimitFrames > 0),
       continuesUsed: this.continuesUsed,
@@ -469,7 +505,7 @@ export class BattleEngine {
       maxHp: scaledHp,
       kbs: Math.max(1, form.kbs ?? 1),
       kbRemaining: Math.max(1, form.kbs ?? 1),
-      speed: Math.max(1, Math.round((form.speed ?? 10) * this.bonuses.speedMult)),
+      speed: Math.max(1, Math.round((form.speed ?? 10) * this.bonuses.speedMult) + (mergedAbilities.orbEffects?.speedUp ?? 0)),
       range: Math.max(20, form.range ?? 140),
       width: Math.max(40, form.width ?? 320),
       areaAttack: form.areaAttack,
@@ -513,6 +549,7 @@ export class BattleEngine {
       dodgeTimer: 0,
       slotIndex,
       conjureUsed: false,
+      deployCost: slot.cost,
     };
     this.entities.push(entity);
     this.catsDeployed += 1;
@@ -1288,7 +1325,14 @@ export class BattleEngine {
               this.bonuses,
             );
             const waveResMult = Math.max(0.1, 1 - (other.abilities.waveResist ?? 0) / 100);
-            const waveDmg = Math.max(1, Math.round(calc.damage * waveResMult));
+            let waveDmg = Math.max(1, Math.round(calc.damage * waveResMult));
+            // Ototo Style (wave) + Talent Orb wave resistance for cats
+            if (wave.side === 'enemy' && other.side === 'cat') {
+              const stylePct = this.styleEffect === 'wave' ? Math.min(20, this.styleLevel) : 0;
+              const orbPct = other.abilities.orbEffects?.waveResistPct ?? 0;
+              const cut = Math.min(0.9, Math.max(0, (stylePct + orbPct) / 100));
+              if (cut > 0) waveDmg = Math.max(1, Math.round(waveDmg * (1 - cut)));
+            }
             const proc = applyOnHitProcs(
               wave.side,
               wave.attackerAbilities,
@@ -1298,6 +1342,8 @@ export class BattleEngine {
               this.rng,
               this.bonuses.traitFruits,
               this.bonuses,
+              this.styleEffect,
+              this.styleLevel,
             );
             this.applyDirectDamage(
               other,
@@ -1373,7 +1419,14 @@ export class BattleEngine {
               this.bonuses,
             );
             const surgeResMult = Math.max(0.1, 1 - (other.abilities.surgeResist ?? 0) / 100);
-            const surgeDmg = Math.max(1, Math.round(calc.damage * surgeResMult));
+            let surgeDmg = Math.max(1, Math.round(calc.damage * surgeResMult));
+            // Ototo Style (surge) + Talent Orb surge resistance for cats
+            if (surge.side === 'enemy' && other.side === 'cat') {
+              const stylePct = this.styleEffect === 'surge' ? Math.min(20, this.styleLevel) : 0;
+              const orbPct = other.abilities.orbEffects?.surgeResistPct ?? 0;
+              const cut = Math.min(0.9, Math.max(0, (stylePct + orbPct) / 100));
+              if (cut > 0) surgeDmg = Math.max(1, Math.round(surgeDmg * (1 - cut)));
+            }
             const proc = applyOnHitProcs(
               surge.side,
               surge.attackerAbilities,
@@ -1383,6 +1436,8 @@ export class BattleEngine {
               this.rng,
               this.bonuses.traitFruits,
               this.bonuses,
+              this.styleEffect,
+              this.styleLevel,
             );
             this.applyDirectDamage(
               other,
@@ -1456,6 +1511,8 @@ export class BattleEngine {
               this.rng,
               this.bonuses.traitFruits,
               this.bonuses,
+              this.styleEffect,
+              this.styleLevel,
             );
             this.applyDirectDamage(
               other,
@@ -1826,6 +1883,8 @@ export class BattleEngine {
               this.rng,
               this.bonuses.traitFruits,
               this.bonuses,
+              this.styleEffect,
+              this.styleLevel,
             )
           : { triggeredKb: false, kbDistMult: 1 };
 
@@ -1853,7 +1912,15 @@ export class BattleEngine {
         this.rng.chance(attacker.abilities.toxic.prob)
       ) {
         const toxResMult = Math.max(0.1, 1 - (target.abilities.toxicResist ?? 0) / 100);
-        const toxicDmg = Math.max(1, Math.round(target.maxHp * (attacker.abilities.toxic.hpPercent / 100) * toxResMult));
+        // Ototo Style (toxic) reduces enemy toxic %HP damage on our cats
+        const styleToxicMult =
+          attacker.side === 'enemy' && target.side === 'cat' && this.styleEffect === 'toxic'
+            ? 1 - Math.min(20, this.styleLevel) / 100
+            : 1;
+        const toxicDmg = Math.max(
+          1,
+          Math.round(target.maxHp * (attacker.abilities.toxic.hpPercent / 100) * toxResMult * styleToxicMult),
+        );
         this.applyDirectDamage(target, toxicDmg, false, false, 'toxic', false, false, false, false);
       }
 
@@ -1959,10 +2026,10 @@ export class BattleEngine {
     if (attacker.abilities.baseDestroyer) {
       dmg *= 4.0;
     }
-    this.damageBase(oppSide, Math.max(1, Math.round(dmg)));
+    this.damageBase(oppSide, Math.max(1, Math.round(dmg)), attacker.traits);
   }
 
-  private damageBase(targetSide: 'cat' | 'enemy', dmg: number): void {
+  private damageBase(targetSide: 'cat' | 'enemy', dmg: number, attackerTraits?: string[]): void {
     this.emit('baseHit');
     if (targetSide === 'enemy') {
       this.totalDamageDealt += dmg;
@@ -1983,7 +2050,18 @@ export class BattleEngine {
         damage: dmg,
       });
     } else {
-      this.catBaseHp = Math.max(0, this.catBaseHp - dmg);
+      let finalDmg = dmg;
+      // Ototo Foundation: reduce enemy damage to our Cat Base when the attacker carries the chosen trait
+      if (
+        this.foundationTrait &&
+        this.foundationLevel > 0 &&
+        attackerTraits &&
+        attackerTraits.includes(this.foundationTrait)
+      ) {
+        const pct = Math.min(20, this.foundationLevel);
+        finalDmg = Math.max(1, Math.round(finalDmg * (1 - pct / 100)));
+      }
+      this.catBaseHp = Math.max(0, this.catBaseHp - finalDmg);
       this.effects.push({
         id: this.nextEffectId++,
         x: this.catBaseX,
@@ -1991,7 +2069,7 @@ export class BattleEngine {
         life: 12,
         maxLife: 12,
         kind: 'base',
-        damage: dmg,
+        damage: finalDmg,
       });
     }
   }
@@ -2208,6 +2286,32 @@ export class BattleEngine {
         counteredUids: new Set(),
       });
       this.emit('wave');
+    }
+    if (ent.side === 'cat' && !ent.isSpirit) {
+      const orb = ent.abilities.orbEffects;
+      const cashBackPct = orb?.cashBackPct ?? 0;
+      if (cashBackPct > 0 && (ent.deployCost ?? 0) > 0) {
+        const refund = Math.round(ent.deployCost! * (cashBackPct / 100));
+        if (refund > 0) this.money = Math.min(this.walletMax, this.money + refund);
+      }
+      const deathSurgeProb = orb?.deathSurgeProb ?? 0;
+      if (deathSurgeProb > 0 && this.rng.chance(deathSurgeProb)) {
+        // Friendly Lv1 mini-surge erupts where the cat fell
+        this.surges.push({
+          id: this.nextEffectId++,
+          side: 'cat',
+          x: Math.max(this.enemyBaseX, Math.min(this.catBaseX, ent.x)),
+          remainingFrames: SURGE_TICK_FRAMES,
+          tickTimer: 0,
+          damage: Math.max(1, ent.attacks[0]?.damage ?? 100),
+          isMini: true,
+          attackerAbilities: ent.abilities,
+          attackerTargets: ent.targets,
+          attackerCursed: false,
+          counteredUids: new Set(),
+        });
+        this.emit('wave');
+      }
     }
     if (ent.side === 'enemy') {
       this.kills += 1;

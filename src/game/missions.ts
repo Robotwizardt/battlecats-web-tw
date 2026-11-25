@@ -5,6 +5,8 @@ import {
   getTreasureSummary,
   type SaveData,
 } from './saveStore.ts';
+import { countMainlineGoldTreasures, getSolCrownClearedSubCount, getUlCrownClearedSubCount } from './medals.ts';
+import type { OfficialMissionDef } from './types';
 
 export interface MissionReward {
   label: string;
@@ -12,6 +14,7 @@ export interface MissionReward {
   xp?: number;
   np?: number;
   rareTickets?: number;
+  normalTickets?: number;
   leadership?: number;
   itemId?: number;
   itemCount?: number;
@@ -350,4 +353,217 @@ export function getClaimableMissionCount(save: SaveData): number {
     if (save.sandboxMode || getMissionProgress(save, m).done) c++;
   }
   return c;
+}
+
+// ==================== Official Missions (public/data/missions_official.json, 1,120 entries) ====================
+//
+// conditionsType follows the authentic PONOS mission condition table. Values that the save
+// cannot observe (tutorial UI clicks, quiz answers, account binding, collaboration banners…)
+// evaluate to 0 on purpose — nothing is ever granted for free.
+
+/** Save key used by `claimedMissions` for an official mission (`'off_' + id`). */
+export function getOfficialMissionSaveId(id: number): string {
+  return `off_${id}`;
+}
+
+const pad2n = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Stage reference encoding used by official missions: `mapId * 100 + stageIdx`, where the mainline
+ * chapters are mapId 3000..3008 → 300047 = World 1 Moon, 300147 = World 2 Moon, 300847 = CotC 3 Moon.
+ * Non-mainline maps (魔界篇/超獸/活動…) are not part of this build and decode to `null`.
+ */
+export function decodeMainlineStageRef(ref: number): { chapterIdx: number; stageIdx: number } | null {
+  if (!Number.isFinite(ref) || ref < 300000 || ref >= 300900) return null;
+  const mapId = Math.floor(ref / 100);
+  const chapterIdx = mapId - 3000;
+  const stageIdx = ref % 100;
+  if (chapterIdx < 0 || chapterIdx > 8 || stageIdx < 0 || stageIdx > 99) return null;
+  return { chapterIdx, stageIdx };
+}
+
+const MAINLINE_CODE_PREFIX = ['eoc1', 'eoc2', 'eoc3', 'itf1', 'itf2', 'itf3', 'cotc1', 'cotc2', 'cotc3'];
+
+/** clearedStages key of a mainline stage (World 2/3 Moon use `stage49` / `stage50`). */
+export function getMainlineStageCode(chapterIdx: number, stageIdx: number): string {
+  if (chapterIdx === 1 && stageIdx === 47) return 'stage49';
+  if (chapterIdx === 2 && stageIdx === 47) return 'stage50';
+  return `${MAINLINE_CODE_PREFIX[chapterIdx] ?? 'eoc1'}-${pad2n(stageIdx)}`;
+}
+
+/** Display names of the reward items whose id the mission reward table reuses as currency. */
+const OFFICIAL_REWARD_ITEM_NAMES: Record<number, string> = {
+  0: '加速',
+  1: '寶物雷達',
+  2: '土豪貓',
+  3: '貓型電腦',
+  4: '洞悉先機',
+  5: '狙擊手',
+  50: '貓眼石【特別】',
+  51: '貓眼石【稀有】',
+  52: '貓眼石【激稀有】',
+  53: '貓眼石【超激】',
+  54: '貓眼石【傳說】',
+  58: '暗黑貓眼石',
+  55: '喵力達A',
+  56: '喵力達B',
+  57: '喵力達C',
+  85: '紅磚',
+  86: '羽毛',
+  87: '備長炭',
+  88: '鋼製齒輪',
+  89: '黃金',
+  90: '宇宙石',
+  91: '神秘骨頭',
+  140: '菊石',
+};
+
+/** Convert an official mission's single-item reward into the shared MissionReward shape. */
+export function buildOfficialMissionReward(m: OfficialMissionDef): MissionReward {
+  const n = Math.max(0, Math.floor(m.rewardCount ?? 0));
+  const id = m.rewardItemId;
+  if (n <= 0) return { label: '特殊獎勵' };
+  if (id === 6) return { label: `XP +${n.toLocaleString()}`, xp: n };
+  if (id === 20) return { label: `貓咪轉蛋券 ×${n}`, normalTickets: n };
+  if (id === 21) return { label: `稀有轉蛋券 ×${n}`, rareTickets: n };
+  if (id === 22) return { label: `貓罐頭 +${n}`, catfood: n };
+  if (id === 105) return { label: `首領旗 ×${n}`, leadership: n };
+  const name = OFFICIAL_REWARD_ITEM_NAMES[id];
+  return { label: name ? `${name} ×${n}` : `道具 #${id} ×${n}`, itemId: id, itemCount: n };
+}
+
+/** Cumulative number of stage clears recorded in the save (all modes). */
+function countTotalStageClears(save: SaveData): number {
+  let total = 0;
+  for (const v of Object.values(save.clearedStages)) total += Math.max(0, v ?? 0);
+  return total;
+}
+
+/** Highest recorded Dojo/ranking score. */
+function getBestDojoScore(save: SaveData): number {
+  let best = 0;
+  for (const v of Object.values(save.dojoBestScores ?? {})) best = Math.max(best, v ?? 0);
+  return best;
+}
+
+/** Number of Dojo stages cleared at least once (score recorded). */
+function countDojoStagesCleared(save: SaveData): number {
+  return Object.values(save.dojoBestScores ?? {}).filter((v) => (v ?? 0) > 0).length;
+}
+
+/** Consecutive owned cats starting at `firstAssetId` (used by 「獲得 N 隻〇〇」 missions). */
+function countOwnedFrom(save: SaveData, firstAssetId: number, max: number): number {
+  const owned = new Set(save.unlockedAssetIds);
+  let c = 0;
+  for (let i = 0; i < max; i++) if (owned.has(firstAssetId + i)) c++;
+  return c;
+}
+
+/**
+ * Evaluate one official mission (main / monthly / special / weekly) against the save.
+ * `done` uses the same sandbox bypass convention as the Catnip missions.
+ */
+export function evaluateOfficialMission(
+  save: SaveData,
+  m: OfficialMissionDef,
+): { current: number; target: number; done: boolean; reward: MissionReward } {
+  const target = Math.max(1, Math.floor(m.progressTarget ?? 1));
+  const vals = m.conditionValues ?? [];
+  const v0 = vals[0] ?? 0;
+  let raw = 0;
+
+  switch (m.conditionsType) {
+    // 1: clear a specific stage — `mapId * 100 + stageIdx` (3000xx..3008xx = World/Future/Cosmos chapters)
+    case 1: {
+      let clears = 0;
+      for (const value of vals) {
+        const ref = decodeMainlineStageRef(value);
+        if (!ref) continue;
+        clears += save.clearedStages[getMainlineStageCode(ref.chapterIdx, ref.stageIdx)] ?? 0;
+      }
+      raw = clears;
+      break;
+    }
+    // 2: obtain `progressTarget` cats of the series starting at conditionValues[0]
+    case 2:
+      raw = countOwnedFrom(save, v0, target);
+      break;
+    // 3: 通過傳奇故事全部的「關卡等級N」關卡 (N = conditionValues[0])
+    case 3:
+      raw = getSolCrownClearedSubCount(save, v0 || 1);
+      break;
+    // 29: 通過真傳奇故事全部的「關卡等級N」關卡 (Uncanny Legends)
+    case 29:
+      raw = getUlCrownClearedSubCount(save, v0 || 1);
+      break;
+    // 5: basic cats total level 30 + a third form unlocked
+    case 5: {
+      let lvSum = 0;
+      for (let id = 0; id <= 8; id++) lvSum += save.catLevels[id] ?? 0;
+      const hasThird = Array.from({ length: 9 }, (_, id) => (save.catForms[id] ?? 0) >= 2).some(Boolean);
+      raw = lvSum >= 30 && hasThird ? target : 0;
+      break;
+    }
+    // 7: send Gamatoto on an expedition once (no expedition counter in the save: any progress counts)
+    case 7: {
+      const started = save.gamatoto.level > 1 || save.gamatoto.xp > 0 || save.gamatoto.activeAreaId !== null;
+      raw = started ? target : 0;
+      break;
+    }
+    // 8: evolve a specific cat (conditionValues[0] = assetId)
+    case 8:
+      raw = (save.catForms[v0] ?? 0) >= 1 ? target : 0;
+      break;
+    // 9: clear any stage `progressTarget` times (cumulative clears)
+    case 9:
+      raw = countTotalStageClears(save);
+      break;
+    // 11: collect the treasures of the first `progressTarget` areas of World 1
+    case 11: {
+      let gold = 0;
+      for (let i = 0; i < target; i++) if ((save.treasures[getMainlineStageCode(0, i)] ?? 0) === 3) gold++;
+      raw = gold;
+      break;
+    }
+    // 16: discover a new Gamatoto helper
+    case 16:
+      raw = (save.gamatoto.helpers ?? 0) >= 1 ? target : 0;
+      break;
+    // 17: reach User Rank `progressTarget`
+    case 17:
+      raw = computeUserRank(save);
+      break;
+    // 18 / 21: Dojo (貓咪道場) ranking score threshold
+    case 18:
+    case 21:
+      raw = getBestDojoScore(save);
+      break;
+    // 23: complete `progressTarget` monthly missions
+    case 23:
+      raw = save.claimedMissions.filter((id) => id.startsWith('off_')).length;
+      break;
+    // 25: collect every gold treasure of one mainline chapter (conditionValues[0] = 3000 + chapter)
+    case 25:
+      raw = countMainlineGoldTreasures(save, v0 - 3000);
+      break;
+    // 28: clear `progressTarget` stages of quest group conditionValues[0]
+    //     (37 = Cat Dojo 貓咪道場 / 31 = Ultra Beast 超獸討伐, which this build has no stages for)
+    case 28:
+      raw = v0 === 37 ? countDojoStagesCleared(save) : 0;
+      break;
+    // 0 挑戰指定關卡 N 次 / 6 降臨關卡 / 10 轉蛋次數 / 15 聯組 / 19 邀請 / 20 貓咪券關卡 /
+    // 22 測驗 / 24 EX 編成 / 26 活動轉蛋 / 27 基地問答 / 30 異次元競技場 / 31 帳號綁定 /
+    // 32 購物節 / 33 教學操作…: not observable from SaveData -> stays 0 (never falsely granted)
+    default:
+      raw = 0;
+      break;
+  }
+
+  const current = Math.min(target, Math.max(0, raw));
+  return {
+    current,
+    target,
+    done: current >= target,
+    reward: buildOfficialMissionReward(m),
+  };
 }

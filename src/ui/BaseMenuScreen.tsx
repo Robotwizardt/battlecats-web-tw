@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { getClaimableMissionCount } from '../game/missions';
 import { getFeatureUnlocks, getNextProgressionGoal, type ProgressionGoal } from '../game/progression';
-import { computeUserRank, type SaveData } from '../game/saveStore';
+import {
+  computeUserRank,
+  FUSUMA_DOOR_UNLOCK_PULLS,
+  pullFusumaDoorInSave,
+  type SaveData,
+} from '../game/saveStore';
+import { MedalsModal } from './MedalsModal';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
 import { IMG006, IMG007, IMG007_UI, IMG008, IMG009, IMG010 } from './ponos/cuts';
@@ -32,6 +38,10 @@ interface Props {
   onUseLeadership: () => void;
   onOpenDev: () => void;
   onBackChapters: () => void;
+  /** Milestone C: optional save updater so the 福引 door can persist Flower Cat (#127). */
+  updateSave?: (updater: (prev: SaveData) => SaveData) => void;
+  /** Milestone C: official 道具商店 (itemShopBtn) entry point. */
+  onOpenItemShop?: () => void;
 }
 
 const CAT_QUOTES = [
@@ -80,12 +90,16 @@ export function BaseMenuScreen({
   onToggleSandbox,
   onOpenDev,
   onBackChapters,
+  updateSave,
+  onOpenItemShop,
 }: Props) {
   const [blinking, setBlinking] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(-1);
   const [doorOpen, setDoorOpen] = useState(false);
   const [doorPulls, setDoorPulls] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [medalsOpen, setMedalsOpen] = useState(false);
+  const [flowerUnlockOpen, setFlowerUnlockOpen] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -101,10 +115,21 @@ export function BaseMenuScreen({
   const goal = getNextProgressionGoal(save);
   const storageCount = save.storage.length + save.blueOrbStorage.length;
 
+  const totalDoorPulls = save.doorPullCount + doorPulls;
+  const fusumaTitle = save.flowerCatUnlocked
+    ? '和室拉門（花盆貓已加入貓咪軍團）'
+    : `拉開和室拉門（已拉 ${Math.min(totalDoorPulls, FUSUMA_DOOR_UNLOCK_PULLS)} / ${FUSUMA_DOOR_UNLOCK_PULLS} 次）`;
+
   const handlePullFusuma = () => {
-    setDoorPulls((n) => n + 1);
     setDoorOpen(true);
     window.setTimeout(() => setDoorOpen(false), 680);
+    if (!updateSave) {
+      setDoorPulls((n) => n + 1);
+      return;
+    }
+    const res = pullFusumaDoorInSave(save);
+    updateSave(() => res.next);
+    if (res.unlockedFlowerCat) setFlowerUnlockOpen(true);
   };
 
   return (
@@ -121,10 +146,15 @@ export function BaseMenuScreen({
           type="button"
           className={`ponos-fusuma-door right ${doorOpen ? 'ajar' : ''}`}
           onClick={handlePullFusuma}
-          title={doorPulls > 0 ? `拉開和室拉門（已拉 ${doorPulls} 次）` : '拉開看看門後有什麼…'}
+          title={totalDoorPulls > 0 ? fusumaTitle : '拉開看看門後有什麼…'}
         >
           <SpriteCut cut={IMG009.fusumaRight} scale={1.4} />
         </button>
+        {doorOpen && !save.flowerCatUnlocked ? (
+          <span className="ponos-fusuma-counter">
+            拉門 {Math.min(totalDoorPulls, FUSUMA_DOOR_UNLOCK_PULLS)} / {FUSUMA_DOOR_UNLOCK_PULLS}
+          </span>
+        ) : null}
       </div>
 
       {/* Top Official Smooth Wood Bar (Left: 貓咪基地 + [⇄] chapter switch, Right: 經驗值 XP) */}
@@ -335,16 +365,14 @@ export function BaseMenuScreen({
 
       {/* Bottom Official Smooth Wood Bar: Back Arrow (left) + 貓罐頭 [GOLD DIGITS] (right) */}
       <PonosBottomBar save={save} onBack={onBackChapters} backTitle="返回篇章 / 模式選擇大廳">
-        {save.unlockedAssetIds.length >= 2 || save.sandboxMode ? (
-          <button
-            type="button"
-            className="ponos-shop-pill-btn"
-            onClick={onOpenUpgrade}
-            title="道具商店 / 貓咪商店"
-          >
-            <SpriteCut cut={IMG006.itemShopBtn} scale={0.96} />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          className="ponos-shop-pill-btn"
+          onClick={() => (onOpenItemShop ? onOpenItemShop() : onOpenUpgrade())}
+          title="道具商店"
+        >
+          <SpriteCut cut={IMG006.itemShopBtn} scale={0.96} />
+        </button>
       </PonosBottomBar>
 
       {/* Official PONOS Silver-Gray "選單" Popup Window (1:1 with Android 13 20_base_menu_popup.png!) */}
@@ -389,6 +417,17 @@ export function BaseMenuScreen({
                 }}
               >
                 <SpriteCut cut={IMG007_UI.enemyGuideBtn} scale={0.94} />
+              </button>
+              <button
+                type="button"
+                className="ponos-dock-sprite-btn"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setMedalsOpen(true);
+                }}
+                title="喵星勳章"
+              >
+                <SpriteCut cut={IMG007_UI.medalBtn} scale={0.94} />
               </button>
             </div>
 
@@ -512,6 +551,23 @@ export function BaseMenuScreen({
             </div>
             </div>
             <div className="ponos-menu-silver-foot" />
+          </div>
+        </div>
+      ) : null}
+
+      {/* 喵星勳章 gallery (official medals.json, 127 medals) */}
+      {medalsOpen ? <MedalsModal save={save} onClose={() => setMedalsOpen(false)} /> : null}
+
+      {/* 福引 100-pull Easter egg: authentic Flower Cat (#127) */}
+      {flowerUnlockOpen ? (
+        <div className="bc-modal-backdrop" onClick={() => setFlowerUnlockOpen(false)}>
+          <div className="bc-flower-unlock-modal" onClick={(e) => e.stopPropagation()}>
+            <img src="/assets/units/uni127_f00.png" alt="花盆貓" draggable={false} />
+            <h2>獲得 EX 角色：花盆貓！</h2>
+            <p>已加入貓咪軍團！</p>
+            <button type="button" className="bc-gold-btn primary" onClick={() => setFlowerUnlockOpen(false)}>
+              確認
+            </button>
           </div>
         </div>
       ) : null}

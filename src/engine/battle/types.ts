@@ -1,6 +1,7 @@
 import type { AttackSpec, BattleItemsLoadout, CombatAbilities, Enemy, StageDef, Unit } from '../../game/types';
 
 export type Side = 'cat' | 'enemy';
+export type OtotoStyleEffect = 'slow' | 'wave' | 'freeze' | 'surge' | 'weaken' | 'toxic' | 'curse';
 export type EntityState = 'walk' | 'idle' | 'attack' | 'kb' | 'burrow' | 'reviving' | 'warped' | 'dead';
 export type BattleOutcome = 'playing' | 'victory' | 'defeat';
 
@@ -126,6 +127,7 @@ export interface BattleEntity {
   slotIndex?: number;
   conjureUsed?: boolean;
   isSpirit?: boolean;
+  deployCost?: number;
 }
 
 export interface WaveProjectile {
@@ -289,6 +291,12 @@ export interface BattleConfig {
   battleItems?: BattleItemsLoadout;
   cannonType?: number;
   cannonLevel?: number;
+  foundationType?: number;
+  foundationLevel?: number;
+  foundationTrait?: string | null;
+  styleType?: number;
+  styleLevel?: number;
+  styleEffect?: OtotoStyleEffect | null;
   workerUnlocked?: boolean;
   cannonUnlocked?: boolean;
   timeLimitFrames?: number;
@@ -322,6 +330,8 @@ export interface BattleSnapshot {
   totalSpent: number;
   cannonType: number;
   cannonLevel: number;
+  foundationType?: number;
+  styleType?: number;
   catCpuEnabled: boolean;
   sniperEnabled: boolean;
   sniperCooldown: number;

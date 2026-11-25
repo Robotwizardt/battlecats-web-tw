@@ -11170,3 +11170,696 @@ button {
   color: #14532d;
   border-color: #166534;
 }
+
+/* ==========================================================================
+   Milestone C — 道具商店 / 本能玉 / 開發隊基座 / 轉蛋精選 / 喵星勳章 / 福引
+   (Appended block: purely additive, no existing rule above is modified.)
+   ========================================================================== */
+
+/* ---------- 1. 道具商店 (itemShopBtn → ItemShopModal) ---------- */
+.bc-item-shop-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #f6e7c6 0%, #e8d2a6 55%, #d9bd88 100%);
+  overflow: hidden;
+}
+
+.bc-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 4px 2px 18px;
+}
+
+.bc-shop-card.expanded {
+  align-items: stretch;
+}
+
+.bc-shop-art {
+  width: 72px;
+  height: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(255, 248, 230, 0.22);
+  border-radius: 9px;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 240, 200, 0.22), rgba(0, 0, 0, 0.42));
+}
+
+.bc-shop-art img {
+  max-width: 66px;
+  max-height: 50px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.bc-shop-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #fff8e6;
+}
+
+.bc-shop-buy-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 92px;
+  height: 40px;
+  padding: 0 12px;
+  border: 2px solid #78350f;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 100%);
+  color: #451a03;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(69, 26, 3, 0.45);
+}
+
+.bc-shop-buy-btn:disabled {
+  filter: grayscale(0.8);
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ---------- 2. 本能玉 (Talent Orbs) modal ---------- */
+.bc-orb-modal {
+  width: min(1000px, 94vw);
+  max-height: 88%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 22px;
+  border: 4px solid #1c1207;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #3a2b1a 0%, #241a10 100%);
+  color: #fff8e6;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.bc-orb-slots {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bc-orb-slot-card {
+  flex: 1 1 190px;
+  min-width: 170px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 2px solid rgba(255, 248, 230, 0.2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.bc-orb-slot-card.empty {
+  border-style: dashed;
+  opacity: 0.72;
+}
+
+.bc-orb-slot-card.equipped {
+  border-color: #facc15;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.35) inset;
+}
+
+.bc-orb-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.bc-orb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 2px solid rgba(255, 248, 230, 0.16);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff8e6;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bc-orb-row:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.bc-orb-row.selected {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.18);
+}
+
+.bc-orb-row .orb-count {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.bc-orb-grade-D,
+.bc-orb-grade-C,
+.bc-orb-grade-B,
+.bc-orb-grade-A,
+.bc-orb-grade-S {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 2px solid #1c1207;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  color: #1c1207;
+}
+
+.bc-orb-grade-D { background: linear-gradient(180deg, #e5e7eb 0%, #9ca3af 100%); }
+.bc-orb-grade-C { background: linear-gradient(180deg, #bbf7d0 0%, #4ade80 100%); }
+.bc-orb-grade-B { background: linear-gradient(180deg, #bfdbfe 0%, #60a5fa 100%); }
+.bc-orb-grade-A { background: linear-gradient(180deg, #fde68a 0%, #f59e0b 100%); }
+.bc-orb-grade-S { background: linear-gradient(180deg, #fecdd3 0%, #fb7185 100%); }
+
+.ponos-upg-mini-pill.orb {
+  border-color: #7c3aed;
+  background: rgba(124, 58, 237, 0.28);
+  color: #ede9fe;
+}
+
+/* ---------- 3. 開發隊 (Ototo) 基座 / 裝飾 tabs ---------- */
+.bc-ototo-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 4px 0 10px;
+}
+
+.bc-ototo-mix-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+  padding-bottom: 16px;
+}
+
+.bc-ototo-mix-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid rgba(60, 30, 8, 0.28);
+  border-radius: 11px;
+  background: linear-gradient(180deg, #fff8e6 0%, #f0e0bd 100%);
+  color: #3b2a13;
+  box-shadow: 0 3px 0 rgba(60, 30, 8, 0.2);
+}
+
+.bc-ototo-mix-card.disabled {
+  opacity: 0.6;
+}
+
+.bc-ototo-passive-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid #7c3aed;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.14);
+  color: #4c1d95;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.bc-ototo-mats-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 2px solid rgba(60, 30, 8, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 248, 230, 0.9);
+  color: #3b2a13;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.bc-ototo-mats-toggle.active {
+  border-color: #b45309;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 100%);
+  color: #451a03;
+}
+
+/* ---------- 4. 轉蛋精選 (featured) tabs / chips ---------- */
+.ponos-gacha-capsule-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  max-width: 960px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 4px 6px;
+  scrollbar-width: thin;
+}
+
+.ponos-gacha-capsule-tabs::-webkit-scrollbar {
+  height: 7px;
+}
+
+.ponos-gacha-capsule-tabs::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.ponos-gacha-capsule-tabs .gacha-capsule-tab {
+  flex: 0 0 auto;
+}
+
+.gacha-featured-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 6px 2px 12px;
+}
+
+.gacha-featured-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff8e6;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.gacha-featured-chip.uber {
+  border-color: #facc15;
+  color: #fde047;
+}
+
+.gacha-banner-badges {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+/* ---------- 5. 喵星勳章 gallery ---------- */
+.bc-medals-modal {
+  position: relative;
+  width: min(1010px, 95vw);
+  max-height: 90%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 14px;
+  border: 4px solid #1c1207;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #efe2c4 0%, #dcc79c 100%);
+  color: #3b2a13;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.bc-medals-head .ponos-menu-x-circle {
+  position: static;
+  margin-left: auto;
+  flex: none;
+}
+
+.bc-medals-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 3px dashed rgba(60, 30, 8, 0.28);
+}
+
+.bc-medals-head-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bc-medals-head h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  color: #6b3f0c;
+  letter-spacing: 1px;
+  -webkit-text-stroke: 0.5px #3b2a13;
+}
+
+.bc-medals-counter {
+  padding: 3px 12px;
+  border: 2px solid #78350f;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fef3c7 0%, #fcd34d 100%);
+  color: #451a03;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.bc-medals-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bc-medals-tab {
+  padding: 4px 12px;
+  border: 2px solid rgba(60, 30, 8, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 248, 230, 0.9);
+  color: #3b2a13;
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bc-medals-tab.active {
+  border-color: #78350f;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 100%);
+  color: #451a03;
+  box-shadow: 0 2px 0 rgba(69, 26, 3, 0.4);
+}
+
+.bc-medals-error,
+.bc-medals-loading {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #7f1d1d;
+}
+
+.bc-medals-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  padding: 4px 2px 10px;
+}
+
+.bc-medal-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border: 2px solid rgba(60, 30, 8, 0.22);
+  border-radius: 10px;
+  background: rgba(255, 252, 244, 0.85);
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.bc-medal-tile:hover {
+  transform: translateY(-2px);
+}
+
+.bc-medal-tile img {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.bc-medal-tile.locked img {
+  filter: grayscale(1) brightness(0.92);
+  opacity: 0.55;
+}
+
+.bc-medal-tile.locked .bc-medal-name {
+  color: rgba(59, 42, 19, 0.5);
+}
+
+.bc-medal-tile.unlocked {
+  border-color: #d97706;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.55), 0 0 12px rgba(250, 204, 21, 0.45);
+}
+
+.bc-medal-tile.unlocked .bc-medal-name {
+  color: #6b3f0c;
+  text-shadow: 0 0 6px rgba(250, 204, 21, 0.55);
+}
+
+.bc-medal-tile.selected {
+  outline: 3px solid #b45309;
+  outline-offset: 1px;
+}
+
+.bc-medal-name {
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  word-break: break-all;
+  color: #3b2a13;
+}
+
+.bc-medal-detail {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 3px solid #78350f;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffaf0 0%, #f2e3c2 100%);
+  box-shadow: 0 3px 0 rgba(184, 134, 11, 0.45) inset;
+}
+
+.bc-medal-detail-icon {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  object-fit: contain;
+}
+
+.bc-medal-detail-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.bc-medal-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bc-medal-detail-title b {
+  font-size: 15.5px;
+  font-weight: 900;
+  color: #6b3f0c;
+}
+
+.bc-medal-detail-desc {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #4b371c;
+}
+
+.bc-medal-grade {
+  padding: 1px 8px;
+  border: 2px solid #1c1207;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #1c1207;
+}
+
+.bc-medal-grade.g0 { background: linear-gradient(180deg, #fde8cf 0%, #d2905a 100%); }
+.bc-medal-grade.g1 { background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 100%); }
+.bc-medal-grade.g2 { background: linear-gradient(180deg, #fef08a 0%, #eab308 100%); }
+.bc-medal-grade.g3 { background: linear-gradient(180deg, #e0f2fe 0%, #a5b4fc 100%); }
+
+.bc-medal-status {
+  flex: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid #1c1207;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.bc-medal-status.earned {
+  background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%);
+  color: #451a03;
+}
+
+.bc-medal-status.missing {
+  background: rgba(120, 113, 108, 0.35);
+  color: #f5f5f4;
+}
+
+/* ---------- 6. 福引 (Fusuma Door) 100 pulls + 花盆貓 ---------- */
+.ponos-fusuma-counter {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 6;
+  padding: 2px 9px;
+  border: 2px solid #1c1207;
+  border-radius: 999px;
+  background: rgba(28, 18, 7, 0.78);
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.4;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+}
+
+.bc-flower-unlock-modal {
+  width: min(460px, 84vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 26px 20px;
+  border: 4px solid #1c1207;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fff8e6 0%, #f0dcb4 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.62), 0 0 0 3px rgba(250, 204, 21, 0.5);
+  text-align: center;
+}
+
+.bc-flower-unlock-modal img {
+  width: 132px;
+  height: 132px;
+  object-fit: contain;
+  image-rendering: auto;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
+}
+
+.bc-flower-unlock-modal h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 900;
+  color: #6b3f0c;
+  -webkit-text-stroke: 0.6px #3b2a13;
+}
+
+.bc-flower-unlock-modal p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #4b371c;
+}
+
+/* ---------- 7. 勝利 XP 緞帶：限時分數 / 限時獎勵 ---------- */
+.bc-real-xp-ribbon .ribbon-bonus.timed {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.22);
+  border: 2px solid #0ea5e9;
+  color: #e0f2fe;
+}
+
+.bc-real-xp-ribbon .ribbon-bonus.timed-reward {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.2);
+  border: 2px solid #facc15;
+  color: #fef9c3;
+}
+
+/* ---------- 8. 任務分頁 (官方 1,120 項) 分頁器 ---------- */
+.bc-missions-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 2px 4px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #4b371c;
+}
+
+.bc-missions-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 0 18px;
+}
+
+.bc-missions-pager-label {
+  min-width: 70px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #3b2a13;
+}
+
+.bc-missions-empty {
+  grid-column: 1 / -1;
+  padding: 18px 4px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: rgba(59, 42, 19, 0.7);
+}
+
+/* ---------- 9. 選單 popup：4 official sprite buttons (2 × 2) ---------- */
+.ponos-menu-official-sprites {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  align-items: center;
+  justify-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 2px dashed rgba(60, 30, 8, 0.25);
+}
+
+.ponos-menu-official-sprites .ponos-dock-sprite-btn {
+  flex: none;
+  max-width: 100%;
+  line-height: 0;
+}

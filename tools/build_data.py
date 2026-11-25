@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import shutil
 import struct
 from datetime import datetime, timezone
@@ -712,14 +713,51 @@ def build_enemies(raw: Path) -> list[dict]:
 
 
 
+def item_icon_candidates(iid: int) -> list[str]:
+    """Possible sprite names for a Gatyaitem id (2-digit padded, 3-digit padded, bare)."""
+    names: list[str] = []
+    for nm in (f"gatyaitemD_{iid:02d}_f.png", f"gatyaitemD_{iid:03d}_f.png", f"gatyaitemD_{iid}_f.png"):
+        if nm not in names:
+            names.append(nm)
+    return names
+
+
+def resolve_item_icon_src(raw: Path, iid: int) -> Path | None:
+    dirs = [raw / "BaseAssets", raw / "ImageLocal", raw / "Server" / "ImageServer"]
+    for name in item_icon_candidates(iid):
+        for d in dirs:
+            cand = d / name
+            if cand.exists() and not is_placeholder_png(cand):
+                return cand
+    return None
+
+
+def copy_item_icon(raw: Path, assets: Path, iid: int) -> str | None:
+    src = resolve_item_icon_src(raw, iid)
+    if src is None:
+        return None
+    out_img_dir = assets / "items"
+    out_img_dir.mkdir(parents=True, exist_ok=True)
+    dest = out_img_dir / src.name
+    if not dest.exists() or dest.stat().st_size != src.stat().st_size:
+        shutil.copy2(src, dest)
+    return f"/assets/items/{src.name}"
+
+
 def build_items(raw: Path, assets: Path) -> list[dict]:
     res_dir = raw / "resLocal"
-    base_dir = raw / "BaseAssets"
     out_img_dir = assets / "items"
     out_img_dir.mkdir(parents=True, exist_ok=True)
 
     gnames = read_csv_rows(res_dir / "GatyaitemName.csv") if (res_dir / "GatyaitemName.csv").exists() else []
-    target_ids = list(range(0, 6)) + list(range(30, 45)) + [50, 51, 52, 53, 54, 58] + list(range(85, 92)) + [105, 160, 161, 164, 167, 168, 169, 170, 171, 179, 180, 181, 182, 183, 184]
+    target_ids = (
+        list(range(0, 6))
+        + list(range(30, 45))
+        + [50, 51, 52, 53, 54, 55, 56, 57, 58]
+        + list(range(85, 92))
+        + [105, 140, 160, 161, 164, 167, 168, 169, 170, 171, 179, 180, 181, 182, 183, 184]
+        + list(range(187, 195))
+    )
     items: list[dict] = []
 
     for iid in target_ids:
@@ -727,24 +765,19 @@ def build_items(raw: Path, assets: Path) -> list[dict]:
         parts = raw_line.split("|")
         name = parts[0].strip() if parts and parts[0].strip() else f"道具 #{iid}"
         desc = " ".join(x.strip() for x in parts[1:4] if x.strip() and x.strip() != "＠")
-        icon_name = f"gatyaitemD_{iid:02d}_f.png"
-        icon_src = base_dir / icon_name
-        icon_url = None
-        if icon_src.exists():
-            dest = out_img_dir / icon_name
-            if not dest.exists() or dest.stat().st_size != icon_src.stat().st_size:
-                shutil.copy2(icon_src, dest)
-            icon_url = f"/assets/items/{icon_name}"
+        icon_url = copy_item_icon(raw, assets, iid)
         if 0 <= iid <= 5:
             category = "battle"
+        elif iid in (55, 56, 57):
+            category = "catamin"
         elif iid in (30, 31, 32, 33, 34, 41, 43):
             category = "seed"
+        elif iid in (85, 86, 87, 88, 89, 90, 91, 140) or 187 <= iid <= 194:
+            category = "material"
         elif 35 <= iid <= 44:
             category = "catfruit"
         elif iid in (50, 51, 52, 53, 54, 58):
             category = "catseye"
-        elif 85 <= iid <= 91:
-            category = "material"
         elif iid >= 160:
             category = "catfruit"
         else:
@@ -759,6 +792,70 @@ def build_items(raw: Path, assets: Path) -> list[dict]:
             }
         )
     return items
+
+
+SHOP_CATEGORY_MAP = {
+    "shop_category1": "battle",
+    "shop_category2": "xp",
+    "shop_category3": "catamin",
+}
+
+SHOP_XP_AMOUNTS = {80: 10000, 81: 22500, 82: 72000, 83: 150000, 84: 300000}
+
+
+def build_item_shop(raw: Path, assets: Path) -> list[dict]:
+    """Export the official TW Catfood item shop (14 purchasable rows, ad-watch XP row skipped)."""
+    data_path = raw / "DataLocal" / "itemShopData.tsv"
+    if not data_path.exists():
+        return []
+
+    gnames = read_csv_rows(raw / "resLocal" / "GatyaitemName.csv") if (raw / "resLocal" / "GatyaitemName.csv").exists() else []
+
+    def item_name_desc(iid: int) -> tuple[str, str]:
+        raw_line = gnames[iid][0] if iid < len(gnames) and gnames[iid] else ""
+        parts = raw_line.split("|")
+        name = parts[0].strip() if parts and parts[0].strip() else f"道具 #{iid}"
+        desc = "".join(x.strip() for x in parts[1:5] if x.strip() and x.strip() != "＠")
+        return name, desc
+
+    out: list[dict] = []
+    lines = data_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    for line in lines[1:]:
+        if not line.strip():
+            continue
+        cols = line.split("\t")
+        if len(cols) < 6:
+            cols = line.split(",")
+        if len(cols) < 6:
+            continue
+        shop_id = cell_int(cols[0])
+        iid = cell_int(cols[1])
+        bundle = cell_int(cols[2])
+        price = cell_int(cols[3])
+        cat_key = cols[5].strip()
+        if shop_id is None or iid is None:
+            continue
+        if iid == 201:  # 觀看影片取得經驗值（價格 0，非購買項目）
+            continue
+        category = SHOP_CATEGORY_MAP.get(cat_key)
+        if category is None:
+            continue
+        name, desc = item_name_desc(iid)
+        entry: dict[str, Any] = {
+            "shopId": shop_id,
+            "itemId": iid,
+            "name": name,
+            "description": desc,
+            "category": category,
+            "bundleCount": int(bundle or 1),
+            "priceCatfood": int(price or 0),
+            "icon": copy_item_icon(raw, assets, iid),
+        }
+        if category == "xp":
+            entry["xpAmount"] = SHOP_XP_AMOUNTS.get(iid, 10000)
+        out.append(entry)
+    out.sort(key=lambda o: o["shopId"])
+    return out
 
 
 def build_user_rank(raw: Path) -> list[dict]:
@@ -796,6 +893,64 @@ def build_user_rank(raw: Path) -> list[dict]:
     return out
 
 
+CAN_CANNON_FOUNDATION_TRAIT: dict[int, str | None] = {
+    0: None,
+    1: "浮",
+    2: "黑",
+    3: "天",
+    4: "红",
+    5: "僵尸",
+    6: "异星",
+    7: "古代",
+}
+
+CAN_CANNON_STYLE_EFFECT: dict[int, str | None] = {
+    0: None,
+    1: "slow",
+    2: "wave",
+    3: "freeze",
+    4: "surge",
+    5: "weaken",
+    6: "toxic",
+    7: "curse",
+}
+
+# Material column order in CastleRecipe_00X.csv: cols[2..9] -> itemId 85..91 + 140 (菊石)
+CASTLE_MAT_IDS = [85, 86, 87, 88, 89, 90, 91, 140]
+# Z-material (異次元素材) equivalents for castle Lv.11-20 upgrade recipes
+CASTLE_ZMAT_IDS = [187, 188, 189, 190, 191, 192, 193, 194]
+
+
+def _castle_recipe_rows(rows: list[list[str]], row_indexes: list[int], level_start: int, use_zmat: bool) -> list[dict]:
+    out: list[dict] = []
+    for offset, row_idx in enumerate(row_indexes):
+        vals: list[int] = []
+        if 0 <= row_idx < len(rows):
+            vals = [cell_int(c) or 0 for c in rows[row_idx]]
+        while len(vals) < 10:
+            vals.append(0)
+        mats: list[dict] = []
+        for m_idx, item_id in enumerate(CASTLE_MAT_IDS):
+            cnt = vals[2 + m_idx]
+            if cnt <= 0:
+                continue
+            if use_zmat:
+                mats.append({"itemId": CASTLE_ZMAT_IDS[m_idx], "count": max(1, (cnt + 1) // 2)})
+            else:
+                mats.append({"itemId": item_id, "count": cnt})
+        out.append({"level": level_start + offset, "materials": mats})
+    return out
+
+
+def _castle_default_recipe(level: int) -> list[dict]:
+    """Simple brick/feather/coal scaling used when a recipe row is empty."""
+    return [
+        {"itemId": 85, "count": 3 + level * 2},
+        {"itemId": 86, "count": 2 + level},
+        {"itemId": 87, "count": 1 + level // 2},
+    ]
+
+
 def build_cannons(raw: Path, assets: Path) -> list[dict]:
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
@@ -804,22 +959,30 @@ def build_cannons(raw: Path, assets: Path) -> list[dict]:
     out_img_dir.mkdir(parents=True, exist_ok=True)
 
     desc_by_id: dict[int, tuple[str, str, str]] = {}
+    castle_desc_by_id: dict[int, list[str]] = {}
     desc_path = res_dir / "CastleRecipeDescriptions.csv"
     if desc_path.exists():
         for line in desc_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-            cols = line.split("|")
+            cols = [c.strip() for c in line.split("|")]
             if len(cols) < 10:
                 continue
             cid = cell_int(cols[0])
             if cid is None:
                 continue
+            castle_desc_by_id[cid] = cols
             name = cols[6].strip() if cols[6].strip() else cols[1].strip()
             short_desc = cols[9].replace("<br>", " ").strip()
             full_desc = cols[5].replace("<br>", " ").strip()
             desc_by_id[cid] = (name, short_desc, full_desc)
 
-    # Material column order in CastleRecipe_00X.csv: cols[2..8] -> itemId 85..91
-    mat_ids = [85, 86, 87, 88, 89, 90, 91]
+    def castle_col(cid: int, idx: int, fallback_idx: int = 5, default: str = "") -> str:
+        cols = castle_desc_by_id.get(cid) or []
+        if idx < len(cols) and cols[idx]:
+            return cols[idx].replace("<br>", "\n").strip()
+        if fallback_idx >= 0 and fallback_idx < len(cols) and cols[fallback_idx]:
+            return cols[fallback_idx].replace("<br>", "\n").strip()
+        return default
+
     colors = [
         "#38bdf8",  # 0 Normal
         "#f59e0b",  # 1 Slow Beam
@@ -834,25 +997,41 @@ def build_cannons(raw: Path, assets: Path) -> list[dict]:
     for cid in range(8):
         name, short_desc, full_desc = desc_by_id.get(cid, (f"貓咪砲 #{cid}", "", ""))
         recipe_path = data_dir / f"CastleRecipe_{cid:03d}.csv"
+        rows: list[list[str]] = read_csv_rows(recipe_path) if recipe_path.exists() else []
+
+        # Legacy continuous cannon Lv.1..30 upgrade track (regular materials only)
         levels: list[dict] = []
-        if recipe_path.exists():
-            rows = read_csv_rows(recipe_path)
-            # First 30 rows represent Cannon Lv.1..30 (rows 0..2 are initial base/deco/gun or early upgrades)
-            for lv_idx, row in enumerate(rows[:30], start=1):
-                vals = [cell_int(c) or 0 for c in row]
-                while len(vals) < 10:
-                    vals.append(0)
-                mats = []
-                for m_idx, item_id in enumerate(mat_ids):
-                    cnt = vals[2 + m_idx]
-                    if cnt > 0:
-                        mats.append({"itemId": item_id, "count": cnt})
-                levels.append(
-                    {
-                        "level": lv_idx,
-                        "materials": mats,
-                    }
-                )
+        for lv_idx, row in enumerate(rows[:30], start=1):
+            vals = [cell_int(c) or 0 for c in row]
+            while len(vals) < 10:
+                vals.append(0)
+            mats = []
+            for m_idx, item_id in enumerate(CASTLE_MAT_IDS):
+                cnt = vals[2 + m_idx]
+                if cnt > 0:
+                    mats.append({"itemId": item_id, "count": cnt})
+            levels.append({"level": lv_idx, "materials": mats})
+
+        # Foundation (基座) / Style (裝飾) upgrade tracks: Lv.1..20 each
+        if cid == 0:
+            foundation_levels = _castle_recipe_rows(rows, list(range(3, 23)), 1, use_zmat=False)
+            style_levels = _castle_recipe_rows(rows, list(range(3, 23)), 1, use_zmat=False)
+            for lv in foundation_levels + style_levels:
+                if not lv["materials"]:
+                    lv["materials"] = _castle_default_recipe(lv["level"])
+        else:
+            low_rows = [0] + list(range(3, 12))  # 10 rows -> Lv.1..10
+            z_rows = list(range(12, 22))  # 10 rows -> Lv.11..20 (異次元素材)
+            foundation_levels = _castle_recipe_rows(rows, low_rows, 1, use_zmat=False) + _castle_recipe_rows(
+                rows, z_rows, 11, use_zmat=True
+            )
+            style_levels = _castle_recipe_rows(rows, [1] + list(range(3, 12)), 1, use_zmat=False) + _castle_recipe_rows(
+                rows, z_rows, 11, use_zmat=True
+            )
+            for lv in foundation_levels + style_levels:
+                if not lv["materials"]:
+                    lv["materials"] = _castle_default_recipe(lv["level"])
+
         # Copy sprite sheet thumbnail for UI preview
         icon_url = None
         for cand in (
@@ -865,6 +1044,7 @@ def build_cannons(raw: Path, assets: Path) -> list[dict]:
                     shutil.copy2(cand, dest)
                 icon_url = f"/assets/cannons/{cand.name}"
                 break
+
         cannons.append(
             {
                 "id": cid,
@@ -875,9 +1055,53 @@ def build_cannons(raw: Path, assets: Path) -> list[dict]:
                 "icon": icon_url,
                 "maxLevel": max(1, len(levels)),
                 "levels": levels,
+                "foundationName": castle_col(cid, 7, fallback_idx=1, default=f"{name}基座"),
+                "foundationShortDesc": castle_col(cid, 14, fallback_idx=-1, default="強化貓咪城基礎體力"),
+                "foundationDesc": castle_col(cid, 12, fallback_idx=5),
+                "foundationTrait": CAN_CANNON_FOUNDATION_TRAIT.get(cid),
+                "foundationMaxLevel": 20,
+                "foundationLevels": foundation_levels,
+                "styleName": castle_col(cid, 8, fallback_idx=1, default=f"{name}裝飾"),
+                "styleShortDesc": castle_col(cid, 15, fallback_idx=-1, default="強化貓咪城外觀與體力"),
+                "styleDesc": castle_col(cid, 13, fallback_idx=5),
+                "styleEffect": CAN_CANNON_STYLE_EFFECT.get(cid),
+                "styleMaxLevel": 20,
+                "styleLevels": style_levels,
             }
         )
     return cannons
+
+
+def build_castle_mix(raw: Path) -> list[dict]:
+    """Castle material transmutation recipes (5 regular materials -> 1 Z-material)."""
+    data_path = raw / "DataLocal" / "CastleMixRecipe.csv"
+    if not data_path.exists():
+        return []
+
+    gnames = read_csv_rows(raw / "resLocal" / "GatyaitemName.csv") if (raw / "resLocal" / "GatyaitemName.csv").exists() else []
+
+    def item_name(iid: int) -> str:
+        raw_line = gnames[iid][0] if 0 <= iid < len(gnames) and gnames[iid] else ""
+        nm = raw_line.split("|")[0].strip()
+        return nm or f"素材 #{iid}"
+
+    out: list[dict] = []
+    for row in read_csv_rows(data_path):
+        vals = row_ints(row, 5)
+        result_id, result_count, source_id, source_count = vals[0], vals[1], vals[3], vals[4]
+        if result_id is None or source_id is None:
+            continue
+        out.append(
+            {
+                "resultItemId": int(result_id),
+                "resultName": item_name(int(result_id)),
+                "resultCount": int(result_count or 1),
+                "sourceItemId": int(source_id),
+                "sourceName": item_name(int(source_id)),
+                "sourceCount": int(source_count or 1),
+            }
+        )
+    return out
 
 
 def build_gamatoto(raw: Path) -> dict:
@@ -1032,6 +1256,396 @@ def build_talents(raw: Path) -> dict[str, list[dict]]:
     return talents_by_asset
 
 
+MEDAL_UNKNOWN_ICON_FALLBACK = "/assets/medals/medal_unknown_000.png"
+MEDAL_ICON_FALLBACK = "/assets/medals/medal_get000.png"
+
+
+def _medal_category(name: str, maps: list[int]) -> str:
+    ms = {int(m) for m in maps if isinstance(m, (int, float))}
+    if "世界篇" in name:
+        return "eoc"
+    if "未來篇" in name:
+        return "itf"
+    if "宇宙篇" in name:
+        return "cotc"
+    if "奪還" in name:
+        return "outbreak"
+    if "擊破" in name and ("生命體" in name or "侵略者" in name):
+        return "ul"
+    if "真・傳說的貓咪" in name or "超生命體" in name:
+        return "ul"
+    if any(3000 <= m <= 3002 for m in ms):
+        return "eoc"
+    if any(3003 <= m <= 3005 for m in ms):
+        return "itf"
+    if any(3006 <= m <= 3008 for m in ms):
+        return "cotc"
+    if any(20000 <= m <= 22999 for m in ms):
+        return "outbreak"
+    if any(13000 <= m <= 13199 for m in ms) or any(24000 <= m <= 24199 for m in ms):
+        return "ul"
+    if any(34000 <= m <= 34199 for m in ms):
+        return "zl"
+    if ms & {7000, 7006, 16000, 33000}:
+        return "tower"
+    if "傳說的貓咪" in name:
+        return "sol"
+    if ms and all(0 <= m <= 48 for m in ms):
+        return "sol"
+    if ms:
+        return "event"
+    return "special"
+
+
+def build_medals(raw: Path, assets: Path) -> list[dict]:
+    """Medal list (DataLocal/medallist.json) + names (resLocal/medalname.tsv) + copied PNGs."""
+    list_path = raw / "DataLocal" / "medallist.json"
+    if not list_path.exists():
+        return []
+    try:
+        payload = json.loads(list_path.read_text(encoding="utf-8-sig", errors="replace"))
+    except Exception:
+        return []
+    items = payload.get("iconID") if isinstance(payload, dict) else payload
+    if not isinstance(items, list):
+        return []
+
+    names: list[str] = []
+    names_path = raw / "resLocal" / "medalname.tsv"
+    if names_path.exists():
+        for line in names_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            if not line.strip():
+                continue
+            cols = line.split("\t")
+            nm = cols[0].strip()
+            desc = cols[1].strip() if len(cols) > 1 else ""
+            names.append(nm if not desc else f"{nm}|{desc}")
+
+    out_dir = assets / "medals"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for src_dir in (raw / "ImageLocal", raw / "Server" / "ImageServer"):
+        if not src_dir.exists():
+            continue
+        for src in sorted(src_dir.glob("medal_*.png")):
+            dest = out_dir / src.name
+            if dest.exists() and dest.stat().st_size == src.stat().st_size:
+                continue
+            try:
+                shutil.copy2(src, dest)
+            except Exception:
+                pass
+
+    existing = {f.name for f in out_dir.glob("*.png")} if out_dir.exists() else set()
+
+    medals: list[dict] = []
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            continue
+        raw_name = names[idx] if idx < len(names) else ""
+        if "|" in raw_name:
+            name, description = raw_name.split("|", 1)
+        else:
+            name, description = raw_name, ""
+        name = name.strip() or f"勳章 #{idx}"
+        description = description.strip()
+        grade = int(item.get("grade") or 0)
+        line = int(item.get("line") or 0)
+        maps = item.get("map") or []
+        maps = [int(m) for m in maps if isinstance(m, (int, float))]
+
+        icon_file = f"medal_{idx:03d}.png"
+        icon = f"/assets/medals/{icon_file}" if icon_file in existing else MEDAL_ICON_FALLBACK
+        unknown_file = f"medal_unknown_{grade:03d}.png"
+        unknown_icon = f"/assets/medals/{unknown_file}" if unknown_file in existing else MEDAL_UNKNOWN_ICON_FALLBACK
+
+        medals.append(
+            {
+                "id": idx,
+                "name": name,
+                "description": description,
+                "grade": grade,
+                "line": line,
+                "icon": icon,
+                "unknownIcon": unknown_icon,
+                "mapIds": maps,
+                "treasureGrade": item.get("treasure"),
+                "category": _medal_category(name, maps),
+            }
+        )
+    return medals
+
+
+OFFICIAL_MISSION_CATEGORY = {0: "main", 1: "weekly", 2: "monthly"}
+
+_PROGRESS_RE = re.compile(r"[（(]完成度%d/%d[）)]")
+
+
+def build_official_missions(raw: Path) -> list[dict]:
+    """Official mission list (Mission_Data + Mission_Condition + localized names)."""
+    data_path = raw / "DataLocal" / "Mission_Data.csv"
+    cond_path = raw / "DataLocal" / "Mission_Condition.csv"
+    name_path = raw / "resLocal" / "Mission_Name.csv"
+    if not data_path.exists() or not cond_path.exists():
+        return []
+
+    names: dict[int, str] = {}
+    if name_path.exists():
+        for line in name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            if "|" not in line:
+                continue
+            raw_id, _, txt = line.partition("|")
+            mid = cell_int(raw_id)
+            if mid is None:
+                continue
+            txt = txt.strip()
+            if txt:
+                names[mid] = txt
+
+    cond_by_id: dict[int, list[str]] = {}
+    for row in read_csv_rows(cond_path):
+        mid = cell_int(row[0]) if row else None
+        if mid is None:
+            continue
+        cond_by_id[mid] = row
+
+    out: list[dict] = []
+    for row in read_csv_rows(data_path):
+        vals = row_ints(row, 7)
+        mid = vals[0]
+        if mid is None:
+            continue
+        priority = int(vals[2] or 0)
+        reward_item = int(vals[5] or 0)
+        reward_count = int(vals[6] or 0)
+        cond = cond_by_id.get(int(mid))
+        if cond is None:
+            continue
+        cvals = row_ints(cond, 6)
+        mission_type = cvals[1]
+        conditions_type = cvals[2]
+        progress_count = int(cvals[4] or 0)
+        condition_values = [int(v) for v in cvals[5:] if v is not None]
+
+        raw_text = names.get(int(mid), "")
+        if not raw_text.strip():
+            continue
+        text = raw_text.replace("<br>", "\n")
+        text = _PROGRESS_RE.sub("", text)
+        text = text.replace("%@", "目標")
+        text = text.replace("%d", str(progress_count))
+        text = "\n".join(seg.strip() for seg in text.split("\n"))
+        text = re.sub(r"\n{3,}", "\n\n", text).strip()
+        if not text:
+            continue
+
+        lines = [seg for seg in text.split("\n") if seg.strip()]
+        title = lines[0][:42] if lines else f"任務 #{mid}"
+        category = OFFICIAL_MISSION_CATEGORY.get(int(mission_type or 0), "special")
+
+        out.append(
+            {
+                "id": int(mid),
+                "title": title,
+                "description": text,
+                "category": category,
+                "conditionsType": int(conditions_type or 0),
+                "progressTarget": progress_count,
+                "conditionValues": condition_values,
+                "rewardItemId": reward_item,
+                "rewardCount": reward_count,
+                "priority": priority,
+            }
+        )
+    out.sort(key=lambda m: (m["priority"], m["id"]))
+    return out
+
+
+TRAIT_ENGINE_MAP = {
+    0: "红",
+    1: "浮",
+    2: "黑",
+    3: "钢",
+    4: "天",
+    5: "异星",
+    6: "僵尸",
+    7: "古代",
+    8: "无属性",
+    9: "魔女",
+    10: "使徒",
+    11: "魔",
+}
+
+TRAIT_TW_MAP = {
+    0: "紅色",
+    1: "飄浮",
+    2: "黑色",
+    3: "鋼鐵",
+    4: "天使",
+    5: "異星",
+    6: "不死",
+    7: "古代",
+    8: "無屬性",
+    9: "魔女",
+    10: "使徒",
+    11: "惡魔",
+}
+
+ORB_CONTENT_NAMES = {
+    0: "攻擊力上升",
+    1: "傷害減輕",
+    2: "善於攻擊",
+    3: "超大傷害",
+    4: "很耐打",
+    5: "生產金額減輕",
+    6: "抗擊退",
+    7: "抗動作停止",
+    8: "抗動作變慢",
+    9: "抗攻擊力下降",
+    10: "體力低時攻防強化",
+    11: "移動速度上升",
+    12: "抗波動傷害",
+    13: "死後小烈波",
+    14: "抗烈波傷害",
+    15: "抗古代詛咒",
+    16: "抗毒擊傷害",
+    17: "擊破護盾強化",
+    18: "死亡返還金錢",
+    19: "再生產時間縮短",
+    20: "抗傳送",
+    21: "抗爆波傷害",
+    22: "擊倒敵人金錢增加",
+    23: "死前存活",
+    24: "會心一擊率上升",
+    25: "渾身一擊率上升",
+}
+
+
+def _orb_description(content: int, values: list[int]) -> str:
+    v = values or [0]
+    v0 = int(v[0])
+    v1 = int(v[1]) if len(v) > 1 else 0
+    templates = {
+        0: f"攻擊力上升 {v0}%",
+        1: f"受到的傷害減輕 {v0}%",
+        2: f"對屬性敵人善於攻擊（攻擊力上升 {v0}%）",
+        3: f"對屬性敵人超大傷害（傷害增加 {v0}%）",
+        4: f"很耐打（受到的傷害減少 {v0}%）",
+        5: f"生產金額減少 {v0}%",
+        6: f"抵抗擊退 {v0}%",
+        7: f"抵抗動作停止 {v0}%",
+        8: f"抵抗動作變慢 {v0}%",
+        9: f"抵抗攻擊力下降 {v0}%",
+        10: f"體力低於 {v1}% 時攻擊力上升 {v0}%",
+        11: f"移動速度上升 {v0}%",
+        12: f"減輕波動傷害 {v0}%",
+        13: f"死亡時產生 Lv.{v0} 小烈波（{v1} 幀）",
+        14: f"減輕烈波傷害 {v0}%",
+        15: f"抵抗古代詛咒 {v0}%",
+        16: f"減輕毒擊傷害 {v0}%",
+        17: f"擊破護盾強化 {v0}%",
+        18: f"死亡時返還 {v0}% 生產金額",
+        19: f"再生產時間縮短 {v0}%",
+        20: f"抵抗傳送 {v0}%",
+        21: f"減輕爆波傷害 {v0}%",
+        22: f"擊倒敵人獲得金錢增加 {v0}%",
+        23: f"死前存活機率 {v0}%",
+        24: f"會心一擊率上升 {v0}%",
+        25: f"渾身一擊率上升 {v0}%",
+    }
+    return templates.get(content, f"效果值 {v0}")
+
+
+def build_talent_orbs(raw: Path) -> dict:
+    """Talent orb catalog (equipmentlist.json) + grade table + per-cat slot counts."""
+    data_dir = raw / "DataLocal"
+    list_path = data_dir / "equipmentlist.json"
+    if not list_path.exists():
+        return {"grades": [], "orbs": [], "slotsByAsset": {}}
+    try:
+        payload = json.loads(list_path.read_text(encoding="utf-8-sig", errors="replace"))
+    except Exception:
+        return {"grades": [], "orbs": [], "slotsByAsset": {}}
+    raw_orbs = payload.get("ID") if isinstance(payload, dict) else payload
+    if not isinstance(raw_orbs, list):
+        raw_orbs = []
+
+    grade_labels = "DCBAS"
+    grades: list[dict] = []
+    grade_path = data_dir / "equipmentgrade.csv"
+    if grade_path.exists():
+        for line in grade_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            if not line.strip() or line.strip().startswith("//"):
+                continue
+            cols = [c.strip() for c in line.split(",")]
+            if len(cols) < 4:
+                continue
+            merge = cell_int(cols[0])
+            sell = cell_int(cols[1])
+            remove = cell_int(cols[2])
+            label = cols[3].strip().upper()
+            if label not in grade_labels:
+                continue
+            grades.append(
+                {
+                    "gradeId": grade_labels.index(label),
+                    "label": label,
+                    "mergeCount": int(merge if merge is not None else -1),
+                    "sellNp": int(sell or 0),
+                    "removeNp": int(remove or 0),
+                }
+            )
+    grades.sort(key=lambda g: g["gradeId"])
+
+    orbs: list[dict] = []
+    for idx, entry in enumerate(raw_orbs):
+        if not isinstance(entry, dict):
+            continue
+        grade = int(entry.get("gradeID") or 0)
+        grade = max(0, min(4, grade))
+        content = int(entry.get("content") or 0)
+        values = [int(x) for x in (entry.get("value") or [])]
+        attr = entry.get("attribute")
+        trait_engine = TRAIT_ENGINE_MAP.get(int(attr)) if isinstance(attr, (int, float)) else None
+        trait_tw = TRAIT_TW_MAP.get(int(attr)) if isinstance(attr, (int, float)) else None
+        label = grade_labels[grade]
+        content_name = ORB_CONTENT_NAMES.get(content, f"效果 {content}")
+        name = f"對{trait_tw}・{content_name}【{label}】" if trait_tw else f"{content_name}【{label}】"
+        desc = _orb_description(content, values)
+        if trait_tw:
+            desc = f"對{trait_tw}屬性敵人：{desc}"
+        orb: dict[str, Any] = {
+            "id": idx,
+            "gradeId": grade,
+            "gradeLabel": label,
+            "content": content,
+            "contentName": content_name,
+            "values": values,
+            "name": name,
+            "description": desc,
+        }
+        if trait_engine:
+            orb["attribute"] = trait_engine
+            orb["traitName"] = trait_tw
+        orbs.append(orb)
+
+    slots_by_asset: dict[str, int] = {}
+    slot_path = data_dir / "equipmentslot.csv"
+    if slot_path.exists():
+        for line in slot_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            if not line.strip() or line.strip().startswith("//"):
+                continue
+            cols = [c.strip() for c in line.split(",")]
+            if len(cols) < 2:
+                continue
+            aid = cell_int(cols[0])
+            slots = cell_int(cols[1])
+            if aid is None or slots is None:
+                continue
+            slots_by_asset[str(int(aid))] = int(slots)
+
+    return {"grades": grades, "orbs": orbs, "slotsByAsset": slots_by_asset}
+
+
 def build_catfruit_stages(raw: Path) -> list[dict]:
     data_dir = raw / "DataLocal"
     # Official Weekday Catfruit Maps: RS097 Green, RS098 Purple, RS099 Red, RS100 Blue, RS101 Yellow, RS162 Elder
@@ -1093,8 +1707,153 @@ def build_catfruit_stages(raw: Path) -> list[dict]:
     return out
 
 
-def build_gacha_pools(raw: Path, units: list[dict]) -> list[dict]:
+# Authentic TW 15.7.0 Rare / Series / Festival / Platinum / Legend capsules.
+# "row" indexes the official DataLocal/GatyaDataSetR1.csv banner row (assetId lists per rarity).
+GACHA_BANNERS: list[dict] = [
+    {
+        "id": "rare",
+        "name": "超激精選轉蛋",
+        "subtitle": "稀有・激稀有・超激稀有（11連必中超激）",
+        "row": 1056,
+        "banner": "gatya_bnr1056.png",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "uberfest",
+        "name": "超級貓咪祭",
+        "subtitle": "全系列超激稀有總動員 · 超激機率 9%！",
+        "row": 1033,
+        "banner": "gatya_bnr1033.png",
+        "isFestival": True,
+        "uberRate": 9.0,
+        "guaranteedUber": False,
+    },
+    {
+        "id": "epicfest",
+        "name": "極度貓咪祭",
+        "subtitle": "極度豪華的超激稀有陣容 · 超激機率 9%！",
+        "row": 1051,
+        "banner": "gatya_bnr1051.png",
+        "isFestival": True,
+        "uberRate": 9.0,
+        "guaranteedUber": False,
+    },
+    {
+        "id": "dynamites",
+        "name": "超激動感貓咪軍團",
+        "subtitle": "動感貓咪軍團系列 · 11連必中超激",
+        "row": 1068,
+        "banner": "gatya_bnr1068.png",
+        "series": "dynamites",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "vajiras",
+        "name": "戰國武神巴薩拉斯",
+        "subtitle": "戰國武神系列 · 11連必中超激",
+        "row": 1044,
+        "banner": "gatya_bnr1044.png",
+        "series": "vajiras",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "galaxy",
+        "name": "電腦學園銀河美少女",
+        "subtitle": "電腦學園系列 · 11連必中超激",
+        "row": 1026,
+        "banner": "gatya_bnr1026.png",
+        "series": "galaxy",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "dragon",
+        "name": "超破壞大帝龍皇因佩拉斯",
+        "subtitle": "龍皇系列 · 11連必中超激",
+        "row": 1060,
+        "banner": "gatya_bnr1060.png",
+        "series": "dragon",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "ultra_souls",
+        "name": "超古代勇者超級靈魂",
+        "subtitle": "超古代勇者系列 · 11連必中超激",
+        "row": 1084,
+        "banner": "gatya_bnr1084.png",
+        "series": "ultra_souls",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "dark_heroes",
+        "name": "逆襲的英雄黑暗英雄",
+        "subtitle": "黑暗英雄系列 · 11連必中超激",
+        "row": 1080,
+        "banner": "gatya_bnr1080.png",
+        "series": "dark_heroes",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "pixies",
+        "name": "大精靈元素小精靈",
+        "subtitle": "元素精靈系列 · 11連必中超激",
+        "row": 1079,
+        "banner": "gatya_bnr1079.png",
+        "series": "pixies",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "girls_monsters",
+        "name": "絕命美少女怪物萌娘隊",
+        "subtitle": "美少女怪物系列 · 11連必中超激",
+        "row": 1016,
+        "banner": "gatya_bnr1016.png",
+        "series": "girls_monsters",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "nekoluga",
+        "name": "傳說中的不明貓一族",
+        "subtitle": "不明貓一族系列 · 11連必中超激",
+        "row": 1077,
+        "banner": "gatya_bnr1077.png",
+        "series": "nekoluga",
+        "guaranteedUber": True,
+    },
+    {
+        "id": "platinum",
+        "name": "白金轉蛋",
+        "subtitle": "100% 必出超激稀有！",
+        "row": 1009,
+        "banner": "gatya_bnr1009.png",
+        "singleCost": 300,
+        "multiCost": 3000,
+        "multiCount": 10,
+        "rates": {"uber_rare": 100.0},
+        "guaranteedUber": True,
+    },
+    {
+        "id": "legend_selection",
+        "name": "傳說稀有精選",
+        "subtitle": "傳說稀有 0.3% · 超激稀有 10%！",
+        "row": 1049,
+        "banner": "gatya_bnr1049.png",
+        "guaranteedUber": True,
+        "rates": {"rare": 64.7, "super_rare": 25.0, "uber_rare": 10.0, "legend_rare": 0.3},
+    },
+]
+
+
+def build_gacha_pools(raw: Path, units: list[dict], assets: Path | None = None) -> list[dict]:
     data_dir = raw / "DataLocal"
+
+    def ui_dir_asset(filename: str | None) -> str | None:
+        """Return the /assets/ui/... URL only when the banner PNG really exists."""
+        if not filename or assets is None:
+            return None
+        if (assets / "ui" / filename).exists():
+            return f"/assets/ui/{filename}"
+        return None
+
     # Filter to units that have valid icons (playable real cats, excluding dummy/collab placeholders)
     unit_by_asset = {u["assetId"]: u for u in units if u.get("icon")}
 
@@ -1113,9 +1872,11 @@ def build_gacha_pools(raw: Path, units: list[dict]) -> list[dict]:
 
     # Collect Rare / Super Rare / Uber Rare / Legend Rare pools from GatyaDataSetR1.csv + unit rarities
     r_seen: set[int] = set()
+    r1_rows: list[list[str]] = []
     r_path = data_dir / "GatyaDataSetR1.csv"
     if r_path.exists():
-        for row in read_csv_rows(r_path):
+        r1_rows = read_csv_rows(r_path)
+        for row in r1_rows:
             for c in row:
                 v = cell_int(c)
                 if v is not None and v >= 0 and v in unit_by_asset:
@@ -1126,7 +1887,19 @@ def build_gacha_pools(raw: Path, units: list[dict]) -> list[dict]:
     uber_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "uber_rare")
     legend_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "legend_rare")
 
-    return [
+    def row_ids(row_idx: int) -> list[int]:
+        if not (0 <= row_idx < len(r1_rows)):
+            return []
+        out: list[int] = []
+        seen: set[int] = set()
+        for c in r1_rows[row_idx]:
+            v = cell_int(c)
+            if v is not None and v >= 0 and v in unit_by_asset and v not in seen:
+                seen.add(v)
+                out.append(v)
+        return out
+
+    pools_out: list[dict] = [
         {
             "id": "normal",
             "name": "貓咪轉蛋",
@@ -1137,55 +1910,76 @@ def build_gacha_pools(raw: Path, units: list[dict]) -> list[dict]:
             "multiCount": 10,
             "rates": {"normal": 100.0},
             "pools": {"normal": n_ids},
-        },
-        {
-            "id": "rare",
-            "name": "稀有轉蛋",
-            "subtitle": "稀有 / 激稀有 / 超激稀有（11連必中超激）",
-            "currency": "catfood",
-            "ticketType": "rareTicket",
-            "singleCost": 150,
-            "multiCost": 1500,
-            "multiCount": 11,
-            "guaranteedUber": True,
-            "rates": {"rare": 69.7, "super_rare": 25.0, "uber_rare": 5.0, "legend_rare": 0.3},
-            "pools": {
-                "rare": rare_ids,
-                "super_rare": super_ids,
-                "uber_rare": uber_ids[:60],
-                "legend_rare": legend_ids,
-            },
-        },
-        {
-            "id": "uberfest",
-            "name": "超級貓咪祭",
-            "subtitle": "全系列超激稀有大集合 · 超激機率 9%！",
-            "currency": "catfood",
-            "ticketType": "rareTicket",
-            "singleCost": 150,
-            "multiCost": 1500,
-            "multiCount": 11,
-            "guaranteedUber": False,
-            "rates": {"rare": 65.0, "super_rare": 26.0, "uber_rare": 9.0},
-            "pools": {
-                "rare": rare_ids,
-                "super_rare": super_ids,
-                "uber_rare": uber_ids,
-            },
-        },
-        {
-            "id": "platinum",
-            "name": "白金轉蛋",
-            "subtitle": "100% 必出超激稀有！（測試專屬 300 罐頭）",
-            "currency": "catfood",
-            "singleCost": 300,
-            "multiCost": 3000,
-            "multiCount": 10,
-            "guaranteedUber": True,
-            "rates": {"uber_rare": 100.0},
-            "pools": {"uber_rare": uber_ids},
-        },
+            "banner": None,
+        }
     ]
+
+    for spec in GACHA_BANNERS:
+        bid = spec["id"]
+        ids = row_ids(int(spec["row"]))
+        by_rarity: dict[str, list[int]] = {"rare": [], "super_rare": [], "uber_rare": [], "legend_rare": []}
+        for aid in ids:
+            rar = unit_by_asset[aid]["rarity"]
+            if rar in by_rarity:
+                by_rarity[rar].append(aid)
+
+        is_platinum = bid == "platinum"
+        if not is_platinum:
+            if not by_rarity["rare"]:
+                by_rarity["rare"] = rare_ids
+            if not by_rarity["super_rare"]:
+                by_rarity["super_rare"] = super_ids
+        if not by_rarity["uber_rare"]:
+            by_rarity["uber_rare"] = uber_ids
+
+        pools: dict[str, list[int]] = {}
+        if is_platinum:
+            pools["uber_rare"] = by_rarity["uber_rare"]
+        else:
+            pools["rare"] = by_rarity["rare"]
+            pools["super_rare"] = by_rarity["super_rare"]
+            pools["uber_rare"] = by_rarity["uber_rare"]
+            if by_rarity["legend_rare"]:
+                pools["legend_rare"] = by_rarity["legend_rare"]
+
+        if spec.get("rates"):
+            rates = dict(spec["rates"])
+        elif spec.get("isFestival"):
+            rates = {"rare": 65.0, "super_rare": 26.0, "uber_rare": float(spec.get("uberRate", 9.0))}
+        else:
+            rates = {"rare": 70.0, "super_rare": 25.0, "uber_rare": 5.0}
+        if not is_platinum and pools.get("legend_rare") and "legend_rare" not in rates:
+            rates["legend_rare"] = 0.3
+            rates["rare"] = round(rates["rare"] - 0.3, 1)
+
+        featured = [aid for aid in by_rarity["uber_rare"] + by_rarity["legend_rare"] if aid in ids][:6]
+        if not featured:
+            featured = (by_rarity["uber_rare"] + by_rarity["legend_rare"])[:6]
+
+        banner_path = ui_dir_asset(spec.get("banner")) if spec.get("banner") else None
+
+        entry: dict[str, Any] = {
+            "id": bid,
+            "name": spec["name"],
+            "subtitle": spec["subtitle"],
+            "currency": "catfood",
+            "ticketType": "rareTicket",
+            "singleCost": int(spec.get("singleCost", 150)),
+            "multiCost": int(spec.get("multiCost", 1500)),
+            "multiCount": int(spec.get("multiCount", 11)),
+            "guaranteedUber": bool(spec.get("guaranteedUber", False)),
+            "rates": rates,
+            "pools": pools,
+            "banner": banner_path,
+            "featuredAssetIds": featured,
+        }
+        if spec.get("series"):
+            entry["series"] = spec["series"]
+        if spec.get("isFestival"):
+            entry["isFestival"] = True
+        pools_out.append(entry)
+
+    return pools_out
 
 
 def build_combos(raw: Path) -> list[dict]:
@@ -2467,6 +3261,40 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
         itf_names = [l.split("|")[0].strip() for l in itf_name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
     itf_cords = read_csv_rows(data_dir / "mapCordData1_tw.csv") if (data_dir / "mapCordData1_tw.csv").exists() else []
 
+    itf_drop_labels = {
+        0: "加速",
+        1: "寶物雷達",
+        2: "土豪貓",
+        3: "貓型電腦",
+        4: "洞悉先機",
+        5: "狙擊手",
+        6: "XP",
+        11: "貓咪轉蛋券",
+        12: "稀有轉蛋券",
+        13: "貓罐頭",
+    }
+
+    def parse_itf_timed_rewards(norm_rows: list[list[str]], stage_idx: int) -> list[dict]:
+        """Timed score rewards: row 2+stageIdx, cols 16+ as (score, itemId, count) triplets."""
+        row_idx = 2 + stage_idx
+        if not (0 <= row_idx < len(norm_rows)):
+            return []
+        vals = [cell_int(c) for c in norm_rows[row_idx]]
+        rewards: list[dict] = []
+        i = 16
+        while i + 2 < len(vals):
+            score, item, count = vals[i], vals[i + 1], vals[i + 2]
+            if score is None or score <= 0 or item is None or item < 0 or count is None or count <= 0:
+                break
+            if item == 6:
+                label = f"XP ×{int(count):,}"
+            else:
+                label = f"{itf_drop_labels.get(int(item), f'道具 #{int(item)}')} ×{int(count):,}"
+            rewards.append({"score": int(score), "itemId": int(item), "count": int(count), "label": label})
+            i += 3
+        rewards.sort(key=lambda r: r["score"], reverse=True)
+        return rewards
+
     itf_chapters: list[dict] = []
     for itf_idx, (w_num, norm_file) in enumerate([(4, "stageNormal1_0.csv"), (5, "stageNormal1_1.csv"), (6, "stageNormal1_2.csv")], start=1):
         norm_rows = read_csv_rows(data_dir / norm_file) if (data_dir / norm_file).exists() else []
@@ -2503,27 +3331,29 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
                 w = parse_stage_wave_row(row)
                 if w is not None:
                     waves.append(w)
-            st_list.append(
-                {
-                    "id": s_idx,
-                    "code": f"itf{itf_idx}-{s_idx:02d}",
-                    "name": sname,
-                    "twIndex": tw_idx,
-                    "mapPos": map_pos,
-                    "energy": energy,
-                    "width": hdr[0],
-                    "baseHp": hdr[1],
-                    "minSpawnInterval": hdr[2],
-                    "maxSpawnInterval": hdr[3],
-                    "bgId": hdr[4],
-                    "maxEnemies": hdr[5],
-                    "castleId": hdr[6],
-                    "bgmId": bgm_id,
-                    "bossBgmHpPercent": boss_hp,
-                    "bossBgmId": boss_bgm,
-                    "waves": waves,
-                }
-            )
+            timed_rewards = parse_itf_timed_rewards(norm_rows, s_idx)
+            st_obj_itf: dict[str, Any] = {
+                "id": s_idx,
+                "code": f"itf{itf_idx}-{s_idx:02d}",
+                "name": sname,
+                "twIndex": tw_idx,
+                "mapPos": map_pos,
+                "energy": energy,
+                "width": hdr[0],
+                "baseHp": hdr[1],
+                "minSpawnInterval": hdr[2],
+                "maxSpawnInterval": hdr[3],
+                "bgId": hdr[4],
+                "maxEnemies": hdr[5],
+                "castleId": hdr[6],
+                "bgmId": bgm_id,
+                "bossBgmHpPercent": boss_hp,
+                "bossBgmId": boss_bgm,
+                "waves": waves,
+            }
+            if timed_rewards:
+                st_obj_itf["timedRewards"] = timed_rewards
+            st_list.append(st_obj_itf)
         itf_chapters.append(
             {
                 "chapter": 3 + itf_idx,
@@ -3039,7 +3869,7 @@ def parse_imgcut(path: Path, keep_all: bool = False) -> tuple[str, list[dict]] |
 
 def parse_mamodel(path: Path) -> dict | None:
     lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
-    if len(lines) < 4 or lines[0].strip() != "[modelanim:model]":
+    if len(lines) < 4 or lines[0].strip() not in ("[modelanim:model]", "[modelanim:model2]"):
         return None
     try:
         part_count = int(lines[2].strip())
@@ -3052,6 +3882,12 @@ def parse_mamodel(path: Path) -> dict | None:
             break
         cols = lines[idx].split(",", 13)
         idx += 1
+        if len(cols) < 14:
+            # model2 sometimes glues an extra trailing number to the part name
+            cols = lines[idx - 1].split(",")
+            tail = ",".join(cols[13:]) if len(cols) > 13 else ""
+            part_name = re.sub(r"^[-+]?\d+", "", tail).strip()
+            cols = cols[:13] + [part_name]
         nums = [cell_int(c) or 0 for c in cols[:13]]
         while len(nums) < 13:
             nums.append(0)
@@ -3088,7 +3924,7 @@ def parse_mamodel(path: Path) -> dict | None:
 
 def parse_maanim(path: Path, anim_id: str) -> dict | None:
     lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
-    if len(lines) < 3 or lines[0].strip() != "[modelanim:animation]":
+    if len(lines) < 3 or lines[0].strip() not in ("[modelanim:animation]", "[modelanim:animation2]"):
         return None
     try:
         track_count = int(lines[2].strip())
@@ -3152,13 +3988,22 @@ def resolve_first(dirs: list[Path], candidates: list[str]) -> Path | None:
     return None
 
 
+ANIM_EXPORT_STATS: dict[str, int] = {"written": 0, "reused": 0, "pngCopied": 0, "pngReused": 0}
+
+
 def export_anim_bundles(
     raw: Path,
     assets: Path,
     units: list[dict],
     enemies: list[dict],
-    stages_eoc1: list[dict],
+    stages_eoc1: list[dict] | None = None,
+    force_anims: bool = False,
 ) -> list[dict]:
+    """Export static per-sprite animation bundles (imgcut + mamodel + maanim -> single JSON).
+
+    Fully incremental: when a bundle already exists (and ``--force-anims`` was not passed)
+    only a lightweight catalog entry is produced, no .maanim/.json re-parsing.
+    """
     # Local overrides Server where non-placeholder
     anim_dirs = [raw / "ImageDataLocal", raw / "Server" / "ImageDataServer"]
     num_dirs = [raw / "NumberLocal", raw / "Server" / "NumberServer", raw / "ImageLocal", raw / "Server" / "ImageServer"]
@@ -3166,6 +4011,41 @@ def export_anim_bundles(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     catalog: list[dict] = []
+    stats = ANIM_EXPORT_STATS
+    for k in stats:
+        stats[k] = 0
+
+    def make_entry(
+        key: str,
+        kind: str,
+        entity_id: int,
+        asset_id: int,
+        name: str,
+        anim_keys: list[str],
+        form_index: int | None = None,
+        form_letter: str | None = None,
+    ) -> dict:
+        entry: dict[str, Any] = {
+            "key": key,
+            "kind": kind,
+            "id": entity_id,
+            "assetId": asset_id,
+            "name": name,
+            "bundleUrl": f"/assets/anims/{key}.json",
+            "anims": anim_keys,
+        }
+        if form_index is not None:
+            entry["formIndex"] = form_index
+            entry["formLetter"] = form_letter
+        return entry
+
+    def copy_png(img_path: Path) -> None:
+        dest_png = out_dir / img_path.name
+        if dest_png.exists() and dest_png.stat().st_size == img_path.stat().st_size:
+            stats["pngReused"] += 1
+            return
+        shutil.copy2(img_path, dest_png)
+        stats["pngCopied"] += 1
 
     def export_one(
         key: str,
@@ -3177,6 +4057,31 @@ def export_anim_bundles(
         form_index: int | None = None,
         form_letter: str | None = None,
     ) -> None:
+        bundle_path = out_dir / f"{key}.json"
+        # --- Incremental fast path: reuse existing bundle when its sprite PNG is in place ---
+        if not force_anims and bundle_path.exists() and bundle_path.stat().st_size > 100:
+            try:
+                existing = json.loads(bundle_path.read_text(encoding="utf-8"))
+            except Exception:
+                existing = None
+            if existing and existing.get("anims"):
+                png_name = Path(str(existing.get("image") or "")).name
+                if png_name and (out_dir / png_name).exists():
+                    stats["reused"] += 1
+                    catalog.append(
+                        make_entry(
+                            key,
+                            kind,
+                            entity_id,
+                            asset_id,
+                            name,
+                            list(existing["anims"].keys()),
+                            form_index,
+                            form_letter,
+                        )
+                    )
+                    return
+
         # Prefer TW localized imgcut (e.g. i021_e_tw.imgcut) when present, fallback to standard stem.imgcut
         cut_path = resolve_first(anim_dirs, [f"i{stem}_tw.imgcut", f"{stem}.imgcut"])
         model_path = resolve_first(anim_dirs, [f"{stem}.mamodel"])
@@ -3191,10 +4096,7 @@ def export_anim_bundles(
         if not img_path:
             return
 
-        # Copy sprite PNG
-        dest_png = out_dir / img_path.name
-        if not dest_png.exists() or dest_png.stat().st_size != img_path.stat().st_size:
-            shutil.copy2(img_path, dest_png)
+        copy_png(img_path)
 
         anims: dict[str, dict] = {}
         for anim_id in ("00", "01", "02", "03", "04", "05"):
@@ -3216,52 +4118,31 @@ def export_anim_bundles(
             "model": model,
             "anims": anims,
         }
-        bundle_path = out_dir / f"{key}.json"
         bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        stats["written"] += 1
+        catalog.append(make_entry(key, kind, entity_id, asset_id, name, list(anims.keys()), form_index, form_letter))
 
-        entry: dict[str, Any] = {
-            "key": key,
-            "kind": kind,
-            "id": entity_id,
-            "assetId": asset_id,
-            "name": name,
-            "bundleUrl": f"/assets/anims/{key}.json",
-            "anims": list(anims.keys()),
-        }
-        if form_index is not None:
-            entry["formIndex"] = form_index
-            entry["formLetter"] = form_letter
-        catalog.append(entry)
-
-    # 1. Basic 10 cats (assetId 0..9), all available forms
-    unit_by_asset = {u["assetId"]: u for u in units}
-    for aid in range(10):
-        u = unit_by_asset.get(aid)
-        if not u:
-            continue
+    # 1. ALL forms (f, c, s, u) of ALL units
+    for u in units:
         for fi, form in enumerate(u["forms"]):
             if fi >= len(FORM_LETTERS):
                 break
             fl = FORM_LETTERS[fi]
-            stem = f"{aid:03d}_{fl}"
+            stem = f"{u['assetId']:03d}_{fl}"
             export_one(
                 key=f"cat_{stem}",
                 stem=stem,
                 kind="cat",
                 entity_id=u["id"],
-                asset_id=aid,
+                asset_id=u["assetId"],
                 name=f"{form['name']} (#{u['id']:03d} 第{fi + 1}形态)",
                 form_index=fi,
                 form_letter=fl,
             )
 
-    # 2. All unique enemies appearing in EoC Ch1 (stage00..stage47)
-    enemy_by_id = {e["id"]: e for e in enemies}
-    ch1_enemy_ids = sorted({w["enemyId"] for st in stages_eoc1 for w in st["waves"]})
-    for eid in ch1_enemy_ids:
-        e = enemy_by_id.get(eid)
-        if not e:
-            continue
+    # 2. ALL enemies (enemy_NNN_e)
+    for e in enemies:
+        eid = e["id"]
         stem = f"{eid:03d}_e"
         export_one(
             key=f"enemy_{stem}",
@@ -3272,7 +4153,7 @@ def export_anim_bundles(
             name=f"{e['name']} (E#{eid:03d})",
         )
 
-    # 3. Battle FX animations: battle_soul_000 (death soul) & nyankoCastle_001_00_00 (cannon fire)
+    # 3. Battle FX animations: death soul, cannon fire, gacha capsules
     fx_specs = [
         ("fx_soul", "battle_soul_000", "battle_soul_000", "battle_soul_000"),
         ("fx_cannon_castle", "nyankoCastle_001_00_00", "nyankoCastle_001_00_00", "nyankoCastle_001_00_00"),
@@ -3280,6 +4161,16 @@ def export_anim_bundles(
         ("fx_gatya_rare", "gatya_001", "gatya_001_spin_01ren", "gatya_001_spin_01ren"),
     ]
     for fx_key, cut_stem, model_stem, anim_stem in fx_specs:
+        bundle_path = out_dir / f"{fx_key}.json"
+        if not force_anims and bundle_path.exists() and bundle_path.stat().st_size > 100:
+            try:
+                existing = json.loads(bundle_path.read_text(encoding="utf-8"))
+            except Exception:
+                existing = None
+            if existing and existing.get("anims"):
+                png_name = Path(str(existing.get("image") or "")).name
+                if png_name and (out_dir / png_name).exists():
+                    continue
         cut_path = resolve_first(anim_dirs, [f"{cut_stem}.imgcut"])
         model_path = resolve_first(anim_dirs, [f"{model_stem}.mamodel"])
         ma_path = resolve_first(anim_dirs, [f"{anim_stem}.maanim"])
@@ -3294,9 +4185,7 @@ def export_anim_bundles(
         img_path = resolve_first(num_dirs, [img_name, f"{cut_stem}.png"])
         if not img_path:
             continue
-        dest_png = out_dir / img_path.name
-        if not dest_png.exists() or dest_png.stat().st_size != img_path.stat().st_size:
-            shutil.copy2(img_path, dest_png)
+        copy_png(img_path)
         bundle = {
             "key": fx_key,
             "image": f"/assets/anims/{img_path.name}",
@@ -3304,10 +4193,8 @@ def export_anim_bundles(
             "model": model,
             "anims": {"00": parsed_anim},
         }
-        (out_dir / f"{fx_key}.json").write_text(
-            json.dumps(bundle, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
+        bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        stats["written"] += 1
 
     return catalog
 
@@ -3402,6 +4289,7 @@ def main() -> None:
     ap.add_argument("--raw", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--assets", required=True)
+    ap.add_argument("--force-anims", action="store_true", help="Re-export every animation bundle, ignoring the incremental cache")
     args = ap.parse_args()
 
     raw = Path(args.raw)
@@ -3417,12 +4305,17 @@ def main() -> None:
     all_eoc_stages = [st for ch in eoc_chapters[:3] for st in ch["stages"]]
     bgs = build_bgs(raw)
     combos_data = build_combos(raw)
-    gacha_pools = build_gacha_pools(raw, units)
+    gacha_pools = build_gacha_pools(raw, units, assets)
     items_data = build_items(raw, assets)
+    item_shop_data = build_item_shop(raw, assets)
+    medals_data = build_medals(raw, assets)
+    official_missions_data = build_official_missions(raw)
+    talent_orbs_data = build_talent_orbs(raw)
     talents_data = build_talents(raw)
     catfruit_stages = build_catfruit_stages(raw)
     user_rank_data = build_user_rank(raw)
     cannons_data = build_cannons(raw, assets)
+    castle_mix_data = build_castle_mix(raw)
     sol_chapters = build_stages_sol(raw)
     gamatoto_data = build_gamatoto(raw)
     event_stages = build_event_stages(raw)
@@ -3454,7 +4347,7 @@ def main() -> None:
             if not dst_img.exists() or dst_img.stat().st_size != src_img.stat().st_size:
                 shutil.copy2(src_img, dst_img)
     atlases = build_atlases(raw, assets)
-    anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages)
+    anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages, force_anims=args.force_anims)
     core_audio = export_core_audio(raw, assets)
     coverage = audit_coverage(raw, units, assets, anim_catalog, stages_eoc1)
 
@@ -3475,6 +4368,17 @@ def main() -> None:
             "stagesEoc1": len(stages_eoc1),
             "totalAllStages": stages_catalog["summary"]["totalAllStages"],
             "animBundles": len(anim_catalog),
+            "animBundlesExported": ANIM_EXPORT_STATS["written"],
+            "animBundlesReused": ANIM_EXPORT_STATS["reused"],
+            "animPngsCopied": ANIM_EXPORT_STATS["pngCopied"],
+            "items": len(items_data),
+            "itemShop": len(item_shop_data),
+            "cannons": len(cannons_data),
+            "castleMixRecipes": len(castle_mix_data),
+            "gachaBanners": len(gacha_pools),
+            "medals": len(medals_data),
+            "officialMissions": len(official_missions_data),
+            "talentOrbs": len(talent_orbs_data.get("orbs", [])),
             "audioTracks": len(core_audio),
         },
         "coverage": coverage,
@@ -3497,10 +4401,15 @@ def main() -> None:
     dump("combos.json", combos_data)
     dump("gacha.json", gacha_pools)
     dump("items.json", items_data)
+    dump("item_shop.json", item_shop_data)
+    dump("medals.json", medals_data)
+    dump("missions_official.json", official_missions_data)
+    dump("talent_orbs.json", talent_orbs_data)
     dump("talents.json", talents_data)
     dump("stages_catfruit.json", catfruit_stages)
     dump("user_rank.json", user_rank_data)
     dump("cannons.json", cannons_data)
+    dump("castle_mix.json", castle_mix_data)
     dump("stages_sol.json", sol_chapters)
     dump("gamatoto.json", gamatoto_data)
     dump("stages_events.json", event_stages)

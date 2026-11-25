@@ -44,6 +44,7 @@ import { TowerScreen } from './ui/TowerScreen';
 import { EventStagesScreen } from './ui/EventStagesScreen';
 import { GamatotoScreen } from './ui/GamatotoScreen';
 import { GuideScreen } from './ui/GuideScreen';
+import { ItemShopModal } from './ui/ItemShopModal';
 import { SolStagesScreen } from './ui/SolStagesScreen';
 import { TreasureScreen } from './ui/TreasureScreen';
 import { UserRankScreen } from './ui/UserRankScreen';
@@ -68,6 +69,7 @@ type Screen =
   | 'gamatoto'
   | 'guide'
   | 'battle'
+  | 'itemshop'
   | 'gacha'
   | 'lineup'
   | 'upgrade'
@@ -90,6 +92,7 @@ function readInitialScreen(): Screen {
     h === 'allstages' ||
     h === 'treasures' ||
     h === 'missions' ||
+    h === 'itemshop' ||
     h === 'dojo' ||
     h === 'userrank' ||
     h === 'ototo' ||
@@ -426,6 +429,8 @@ export default function App() {
           onUseLeadership={handleUseLeadership}
           onOpenDev={() => go('data', UI_SFX.tap)}
           onBackChapters={() => go('chapters', UI_SFX.cancel)}
+          updateSave={updateSave}
+          onOpenItemShop={() => go('itemshop', UI_SFX.confirm)}
         />
       </Stage>
     );
@@ -625,6 +630,14 @@ export default function App() {
           onUpdateSave={updateSave}
           onBack={() => go('base', UI_SFX.cancel)}
         />
+      </Stage>
+    );
+  }
+
+  if (screen === 'itemshop') {
+    return (
+      <Stage>
+        <ItemShopModal save={save} updateSave={updateSave} onBack={() => go('base', UI_SFX.cancel)} />
       </Stage>
     );
   }

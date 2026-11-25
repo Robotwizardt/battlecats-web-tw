@@ -7,6 +7,22 @@ export interface AttackSpec {
   ldr: number;
 }
 
+export interface OrbCombatEffects {
+  atkUpByTrait?: Record<string, number>;
+  defUpByTrait?: Record<string, number>;
+  strongAtkByTrait?: Record<string, number>;
+  strongDefByTrait?: Record<string, number>;
+  massiveByTrait?: Record<string, number>;
+  resistantByTrait?: Record<string, number>;
+  costDownPct?: number;
+  cashBackPct?: number;
+  cooldownDownPct?: number;
+  speedUp?: number;
+  waveResistPct?: number;
+  surgeResistPct?: number;
+  deathSurgeProb?: number;
+}
+
 export interface CombatAbilities {
   strong?: boolean;
   resistant?: boolean;
@@ -70,6 +86,7 @@ export interface CombatAbilities {
   toxicResist?: number;
   surgeResist?: number;
   explosionResist?: number;
+  orbEffects?: OrbCombatEffects;
 }
 
 export interface UnitForm {
@@ -191,6 +208,14 @@ export interface StageDef {
   dropItemId?: number;
   dropItemCount?: number;
   bonusXp?: number;
+  timedRewards?: TimedScoreRewardDef[];
+}
+
+export interface TimedScoreRewardDef {
+  score: number;
+  itemId: number;
+  count: number;
+  label: string;
 }
 
 export interface AtlasCut {
@@ -257,17 +282,21 @@ export interface CatCombo {
 }
 
 export interface GachaPoolDef {
-  id: 'normal' | 'rare' | 'uberfest' | 'platinum';
+  id: string;
   name: string;
   subtitle: string;
   currency: 'normalTicket' | 'catfood';
-  ticketType?: 'rareTicket';
+  ticketType?: 'rareTicket' | 'platinumTicket' | 'legendTicket';
   singleCost: number;
   multiCost: number;
   multiCount: number;
   guaranteedUber?: boolean;
   rates: Record<string, number>;
   pools: Record<string, number[]>;
+  banner?: string | null;
+  series?: string;
+  featuredAssetIds?: number[];
+  isFestival?: boolean;
 }
 
 export interface TrueFormMaterial {
@@ -285,7 +314,7 @@ export interface GameItemDef {
   id: number;
   name: string;
   description: string;
-  category: 'battle' | 'seed' | 'catfruit' | 'catseye' | 'material' | 'leadership';
+  category: 'battle' | 'seed' | 'catfruit' | 'catseye' | 'material' | 'leadership' | 'catamin';
   icon: string | null;
 }
 
@@ -338,6 +367,18 @@ export interface CannonDef {
   icon: string | null;
   maxLevel: number;
   levels: CannonLevelRecipe[];
+  foundationName?: string;
+  foundationShortDesc?: string;
+  foundationDesc?: string;
+  foundationTrait?: string | null;
+  foundationMaxLevel?: number;
+  foundationLevels?: CannonLevelRecipe[];
+  styleName?: string;
+  styleShortDesc?: string;
+  styleDesc?: string;
+  styleEffect?: 'slow' | 'wave' | 'freeze' | 'surge' | 'weaken' | 'toxic' | 'curse' | null;
+  styleMaxLevel?: number;
+  styleLevels?: CannonLevelRecipe[];
 }
 
 export interface BattleItemsLoadout {
@@ -520,4 +561,92 @@ export interface TreasureChapterDef {
   saga: 'eoc' | 'itf' | 'cotc';
   name: string;
   sets: TreasureSetDef[];
+}
+
+// ---------------------------------------------------------------------------
+// Milestone C additions
+// ---------------------------------------------------------------------------
+
+export interface ShopItemDef {
+  shopId: number;
+  itemId: number;
+  name: string;
+  description: string;
+  category: 'battle' | 'xp' | 'catamin';
+  bundleCount: number;
+  priceCatfood: number;
+  xpAmount?: number;
+  icon: string | null;
+}
+
+export interface CastleMixRecipeDef {
+  resultItemId: number;
+  resultName: string;
+  resultCount: number;
+  sourceItemId: number;
+  sourceName: string;
+  sourceCount: number;
+}
+
+export interface MedalDef {
+  id: number;
+  name: string;
+  description: string;
+  grade: number;
+  line: number;
+  icon: string;
+  unknownIcon: string;
+  mapIds?: number[];
+  treasureGrade?: number;
+  category:
+    | 'eoc'
+    | 'itf'
+    | 'cotc'
+    | 'outbreak'
+    | 'sol'
+    | 'ul'
+    | 'zl'
+    | 'tower'
+    | 'event'
+    | 'special';
+}
+
+export interface OfficialMissionDef {
+  id: number;
+  title: string;
+  description: string;
+  category: 'main' | 'monthly' | 'special' | 'weekly';
+  conditionsType: number;
+  progressTarget: number;
+  conditionValues: number[];
+  rewardItemId: number;
+  rewardCount: number;
+  priority: number;
+}
+
+export interface TalentOrbGradeDef {
+  gradeId: number;
+  label: 'D' | 'C' | 'B' | 'A' | 'S';
+  mergeCount: number;
+  sellNp: number;
+  removeNp: number;
+}
+
+export interface TalentOrbDef {
+  id: number;
+  gradeId: number;
+  gradeLabel: 'D' | 'C' | 'B' | 'A' | 'S';
+  content: number;
+  contentName: string;
+  attribute?: string | number | null;
+  traitName?: string | null;
+  values: number[];
+  name: string;
+  description: string;
+}
+
+export interface TalentOrbsData {
+  grades: TalentOrbGradeDef[];
+  orbs: TalentOrbDef[];
+  slotsByAsset: Record<string, number>;
 }

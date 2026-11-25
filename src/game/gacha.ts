@@ -23,14 +23,23 @@ export interface GachaRollResult {
 }
 
 function pickRarity(rates: Record<string, number>, r: number): string {
-  const entries = Object.entries(rates);
+  const entries = Object.entries(rates).filter(([, weight]) => weight > 0);
+  if (entries.length === 0) return Object.keys(rates)[0] ?? 'rare';
   let acc = 0;
   const pct = r * 100;
   for (const [rarity, weight] of entries) {
     acc += weight;
     if (pct < acc) return rarity;
   }
-  return entries[entries.length - 1]?.[0] ?? 'rare';
+  return entries[entries.length - 1][0];
+}
+
+/** Rarities ordered by weight (highest first) — used when a rolled rarity has an empty pool. */
+function raritiesByWeight(rates: Record<string, number>): string[] {
+  return Object.entries(rates)
+    .filter(([, weight]) => weight > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([rarity]) => rarity);
 }
 
 export function executeGachaRoll(
@@ -49,16 +58,20 @@ export function executeGachaRoll(
 
   if (!save.sandboxMode) {
     if (pool.currency === 'normalTicket') {
+      // 貓咪轉蛋 (Normal Gacha) is paid with normal Cat Tickets only.
       const need = mode === 'multi' ? pool.multiCost : pool.singleCost;
       if (nextNormalTickets < need) {
         return { ok: false, error: '貓咪轉蛋券不足', items: [], nextSave: save };
       }
       nextNormalTickets -= need;
-    } else if (useTicket && mode === 'single' && pool.ticketType === 'rareTicket') {
-      if (nextRareTickets < 1) {
+    } else if (useTicket && pool.ticketType === 'rareTicket') {
+      // Every non-normal banner (rare / uberfest / epicfest / 9 series / platinum / legend selection)
+      // accepts a Rare Ticket per pull instead of Catfood.
+      const needTickets = count;
+      if (nextRareTickets < needTickets) {
         return { ok: false, error: '稀有轉蛋券不足', items: [], nextSave: save };
       }
-      nextRareTickets -= 1;
+      nextRareTickets -= needTickets;
     } else {
       const need = mode === 'multi' ? pool.multiCost : pool.singleCost;
       if (nextCatfood < need) {
@@ -85,7 +98,7 @@ export function executeGachaRoll(
       items.push({
         assetId: -1,
         unitId: 0,
-        name: `🔵 ${techItem.label} 藍球`,
+        name: `藍球・${techItem.label}`,
         rarity: 'blue_orb',
         rarityLabel: '基礎科技 (+1 / 5換1金券)',
         icon: null,
@@ -98,10 +111,24 @@ export function executeGachaRoll(
     }
 
     let rarity = pickRarity(pool.rates, rng());
+    // 11-pull guaranteed Uber (authentic: the last slot of an 11-pull is always an Uber Rare or better).
     if (mode === 'multi' && pool.guaranteedUber && i === count - 1 && (pool.pools.uber_rare?.length ?? 0) > 0) {
       rarity = 'uber_rare';
     }
-    const candidates = pool.pools[rarity] ?? Object.values(pool.pools).find((a) => a.length > 0) ?? [0];
+    let candidates = pool.pools[rarity] ?? [];
+    if (candidates.length === 0) {
+      for (const fallbackRarity of raritiesByWeight(pool.rates)) {
+        const list = pool.pools[fallbackRarity];
+        if (list && list.length > 0) {
+          rarity = fallbackRarity;
+          candidates = list;
+          break;
+        }
+      }
+    }
+    if (candidates.length === 0) {
+      candidates = Object.values(pool.pools).find((a) => a.length > 0) ?? [0];
+    }
     const assetId = candidates[Math.floor(rng() * candidates.length) % candidates.length];
     const unit = unitByAsset.get(assetId);
     const isNew = !unlockedSet.has(assetId);
