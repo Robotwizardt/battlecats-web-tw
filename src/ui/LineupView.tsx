@@ -119,10 +119,9 @@ export function LineupView({ save, updateSave, onBack }: Props) {
   }
 
   return (
-    <div className="ponos-cream-page ponos-lineup-page">
+    <div className="ponos-cream-page ponos-lineup-page real-1to1">
       <PonosTopBar
         titleCut={IMG008.titleLineup}
-        subtitle={`${save.lineupNames[save.activeLineupSlot]} · 聯組 ×${activeCombos.length}`}
         save={save}
         showEnergy={false}
       />
@@ -213,7 +212,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
             const maxForm = unit ? getUnlockedMaxForm(lv, unit.forms.length, save.sandboxMode, unit, save) : 0;
             const isSel = selectedSlot === idx;
             const frameCut = !unit
-              ? IMG029.slotForm1
+              ? IMG029.slotLocked
               : fi === 0
                 ? IMG029.slotForm1
                 : fi === 1
@@ -334,10 +333,10 @@ export function LineupView({ save, updateSave, onBack }: Props) {
 
       {comboModalOpen ? (
         <div className="bc-modal-backdrop" onClick={() => setComboModalOpen(false)}>
-          <div className="ponos-dialog-box" onClick={(e) => e.stopPropagation()}>
+          <div className="ponos-native-dialog" onClick={(e) => e.stopPropagation()}>
             <h2>貓咪聯組圖鑑（已發動 {activeCombos.length} 項）</h2>
             {activeCombos.length === 0 ? (
-              <p className="ponos-dialog-desc">
+              <p className="ponos-native-desc">
                 目前尚未發動貓咪聯組。將對應組合放在前排 1–5 格即可發動！<br />
                 例：貓咪＋坦克貓＋戰鬥貓＋噁心貓＋牛貓 →「貓咪軍團（初始金額 +300元）」
               </p>

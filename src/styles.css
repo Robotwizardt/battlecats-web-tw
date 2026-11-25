@@ -9150,3 +9150,848 @@ button {
   height: 100%;
   object-fit: cover;
 }
+
+/* ============================================================================
+ * 1:1 REAL ANDROID 13 UPGRADE & LINEUP CALIBRATION
+ * Matched directly to 21_upgrade.png, 36_upgrade_tank.png, 42_tank_sel.png & img029_tw.png
+ * ============================================================================ */
+
+.ponos-upgrade-page.real-1to1 {
+  background: linear-gradient(180deg, #fffbe2 0%, #fde69e 68%, #f8d87b 100%);
+}
+
+.ponos-upgrade-main.real-1to1 {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0;
+  overflow: hidden;
+}
+
+.ponos-upg-upper-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 22px;
+}
+
+/* Top-center pagination dots (21_upgrade.png) */
+.ponos-upg-dots {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 6;
+}
+
+.upg-dot {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: #332e22;
+  cursor: pointer;
+}
+
+.upg-dot.active {
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+
+/* Left floating black/teal rounded-right pill (21_upgrade.png & 36_upgrade_tank.png) */
+.ponos-upg-left-pill {
+  position: absolute;
+  left: 0;
+  top: 26px;
+  width: 316px;
+  height: 46px;
+  border: none;
+  border-radius: 0 23px 23px 0;
+  color: #ffffff;
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  cursor: pointer;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 14px;
+}
+
+.ponos-upg-left-pill.cat {
+  background: #000000;
+}
+
+.ponos-upg-left-pill.tech {
+  background: #2b7b84;
+}
+
+/* Centered 5-slot card carousel with big white-bordered center card & dimmed side cards */
+.ponos-upg-carousel-viewport {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-upg-carousel-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.ponos-real-upg-slot {
+  width: 264px;
+  height: 214px;
+  flex: 0 0 auto;
+}
+
+.ponos-real-upg-card {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 10px 10px;
+  border-radius: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+
+.ponos-real-upg-card.cat {
+  background: #000000;
+}
+
+.ponos-real-upg-card.tech {
+  background: #2b7b84;
+}
+
+.ponos-real-upg-card.center {
+  width: 356px;
+  height: 282px;
+  border: 5px solid #ffffff;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  z-index: 5;
+}
+
+.ponos-real-upg-card.side {
+  width: 264px;
+  height: 214px;
+  border: 3px solid #6b6b6b;
+  filter: brightness(0.56);
+  z-index: 2;
+}
+
+.ponos-real-upg-card.side:hover {
+  filter: brightness(0.75);
+}
+
+.real-upg-card-title {
+  text-align: center;
+  font-size: 24px;
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ponos-real-upg-card.side .real-upg-card-title {
+  font-size: 18px;
+}
+
+.real-upg-art-box {
+  position: relative;
+  flex: 1;
+  margin: 6px 0 8px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f1f1 80%, #d4d4d4 100%);
+  border: 2px solid #1f1f1f;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 12px;
+}
+
+.real-upg-art-box img {
+  height: 100%;
+  width: auto;
+  max-width: 72%;
+  object-fit: contain;
+  display: block;
+}
+
+.real-upg-art-box.silhouette {
+  background: linear-gradient(180deg, #828282 0%, #646464 100%);
+}
+
+.real-upg-art-box.silhouette img {
+  filter: brightness(0) contrast(1.2);
+}
+
+.real-upg-art-box.tech-art {
+  background: radial-gradient(circle at 60% 45%, #ffffff 0%, #dcdcdc 68%, #bcbcbc 100%);
+  justify-content: center;
+  padding-left: 0;
+}
+
+.real-upg-tech-badge {
+  font-size: 38px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 3px #000000;
+  paint-order: stroke fill;
+  margin-bottom: 18px;
+}
+
+.ponos-real-upg-card.side .real-upg-tech-badge {
+  font-size: 26px;
+}
+
+.real-upg-equipped-seal {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 4px solid #dc2626;
+  background: rgba(255, 255, 255, 0.92);
+  color: #dc2626;
+  font-size: 22px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(12deg);
+  box-shadow: inset 0 0 0 2px #dc2626;
+}
+
+.ponos-real-upg-card.side .real-upg-equipped-seal {
+  width: 48px;
+  height: 48px;
+  font-size: 16px;
+}
+
+.real-upg-new-tag {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+}
+
+/* Dark diagonal-cut Level notch inside bottom-right of art window (21_upgrade.png) */
+.real-upg-lv-cut {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 56%;
+  height: 44px;
+  padding: 0 10px 0 22px;
+  background: #000000;
+  clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ponos-real-upg-card.tech .real-upg-lv-cut {
+  background: #2b7b84;
+}
+
+.ponos-real-upg-card.side .real-upg-lv-cut {
+  height: 32px;
+}
+
+.real-upg-lv-cut .lv-zh {
+  font-size: 18px;
+  font-weight: 900;
+  color: #f5b300;
+  -webkit-text-stroke: 1.5px #000000;
+  paint-order: stroke fill;
+}
+
+.real-upg-lv-cut .lv-num {
+  font-size: 32px;
+  font-weight: 900;
+  color: #ffe347;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+  line-height: 1;
+}
+
+.ponos-real-upg-card.side .real-upg-lv-cut .lv-zh {
+  font-size: 14px;
+}
+
+.ponos-real-upg-card.side .real-upg-lv-cut .lv-num {
+  font-size: 22px;
+}
+
+.real-upg-cost-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 42px;
+  padding: 0 4px;
+}
+
+.ponos-real-upg-card.side .real-upg-cost-row {
+  height: 30px;
+}
+
+.real-upg-cost-row .need-zh {
+  font-size: 18px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 1.5px #000000;
+  paint-order: stroke fill;
+}
+
+.ponos-real-upg-card.side .real-upg-cost-row .need-zh {
+  font-size: 14px;
+}
+
+.ponos-upg-blue-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 68px;
+  height: 92px;
+  border: none;
+  background: transparent;
+  color: rgba(110, 148, 224, 0.85);
+  font-size: 64px;
+  line-height: 1;
+  text-shadow: 0 0 0 #ffffff;
+  -webkit-text-stroke: 3px #ffffff;
+  cursor: pointer;
+  z-index: 12;
+}
+
+.ponos-upg-blue-arrow.left {
+  left: 34px;
+}
+
+.ponos-upg-blue-arrow.right {
+  right: 34px;
+}
+
+/* LOWER DIAGONAL-NOTCHED SHELF (21_upgrade.png black+brown, 36_upgrade_tank.png teal+dark-teal!) */
+.ponos-upg-shelf {
+  position: relative;
+  width: 100%;
+  padding: 0 18px 10px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ponos-upg-shelf::before {
+  content: '';
+  position: absolute;
+  inset: -34px 0 0 0;
+  clip-path: polygon(0 0, 34% 0, 37.5% 34px, 100% 34px, 100% 100%, 0 100%);
+  z-index: 0;
+}
+
+.ponos-upg-shelf.cat-theme::before {
+  background: #000000;
+}
+
+.ponos-upg-shelf.tech-theme::before {
+  background: #2b7b84;
+}
+
+.ponos-upg-notch-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: -26px;
+  margin-left: -48px;
+  min-height: 86px;
+}
+
+.ponos-upg-notch-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ponos-real-powerup-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-real-powerup-btn.dim {
+  filter: brightness(0.55) saturate(0.8);
+  cursor: not-allowed;
+}
+
+.real-powerup-lbl {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.ponos-upg-mini-pill {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 3px solid #000000;
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.ponos-upg-mini-pill.evolve {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+}
+
+.ponos-upg-mini-pill.talent {
+  background: linear-gradient(180deg, #c084fc 0%, #7e22ce 100%);
+}
+
+.ponos-upg-mini-pill.catseye {
+  background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+}
+
+.ponos-upg-notch-right-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8f5ec;
+}
+
+.upg-form-pills {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.upg-form-pills button {
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 2px solid #000;
+  background: #3a3428;
+  color: #e5ddc8;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.upg-form-pills button.active {
+  background: #f5b300;
+  color: #000000;
+}
+
+.ponos-upg-desc-box {
+  position: relative;
+  z-index: 2;
+  min-height: 112px;
+  padding: 16px 26px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.ponos-upg-desc-box.cat-theme {
+  background: linear-gradient(180deg, #7c4e29 0%, #684020 100%);
+  border: 2px solid rgba(255, 224, 178, 0.22);
+}
+
+.ponos-upg-desc-box.tech-theme {
+  background: linear-gradient(180deg, #1f5c63 0%, #17494f 100%);
+  border: 2px solid rgba(186, 240, 245, 0.22);
+}
+
+.upg-desc-main {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.45;
+}
+
+.upg-desc-sub {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* 1:1 LINEUP SCREEN POLISH (img029_tw.png) */
+.ponos-lineup-page.real-1to1 {
+  background: linear-gradient(180deg, #fff6d2 0%, #f9df95 100%);
+}
+
+.ponos-lineup-page.real-1to1 .ponos-preset-bar {
+  background: linear-gradient(180deg, #ffe24a 0%, #e8a400 100%);
+  border: 3px solid #2b1808;
+  border-radius: 20px;
+  color: #2b1808;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-preset-label {
+  color: #ffffff;
+  font-weight: 900;
+  -webkit-text-stroke: 1.5px #000000;
+  paint-order: stroke fill;
+}
+
+/* Stretch Upgrade card children full-width & seat official udiXXX portrait flush inside white art box */
+.ponos-real-upg-card {
+  align-items: stretch;
+}
+
+.real-upg-card-title,
+.real-upg-art-box,
+.real-upg-cost-row {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.real-upg-art-box {
+  padding-left: 0;
+}
+
+.real-upg-art-box img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: left center;
+}
+
+/* Lineup: make slot numbers 1..10 crisp on empty dark-olive slots & fit cat portrait cleanly */
+.ponos-lineup-page.real-1to1 .ponos-native-slot.empty-slot .ponos-native-slot-num {
+  color: rgba(255, 240, 195, 0.52);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+}
+
+.ponos-lineup-page.real-1to1 .ponos-native-slot-art {
+  inset: 7px 9px 11px 7px;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-native-slot-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ============================================================================
+ * PIXEL-LOCKED SPRITE ALIGNMENT FIXES (img023_tw + udiXXX + img028_tw + uniXXX)
+ * ============================================================================ */
+
+/* 1. Native 328x263 PONOS Upgrade Card (exact pixel lock between img023_tw & 512x128 udiXXX) */
+.ponos-native23-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-native23-wrap.center {
+  width: 355px;
+  height: 285px;
+  z-index: 5;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.36));
+}
+
+.ponos-native23-wrap.side {
+  width: 263px;
+  height: 211px;
+  z-index: 2;
+  filter: brightness(0.56);
+}
+
+.ponos-native23-wrap.side:hover {
+  filter: brightness(0.76);
+}
+
+.ponos-native23-inner {
+  position: relative;
+  width: 328px;
+  height: 263px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  transform-origin: center center;
+}
+
+.n23-title {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 7px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 900;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 4;
+}
+
+/* Gray fill clipped to exact img023_tw white window polygon for unowned silhouettes */
+.n23-unowned-window-bg {
+  position: absolute;
+  left: 12px;
+  top: 46px;
+  width: 300px;
+  height: 112px;
+  background: linear-gradient(180deg, #7e7e7e 0%, #5e5e5e 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 66px, 174px 66px, 134px 100%, 0 100%);
+  z-index: 2;
+}
+
+/* Official 512x128 udiXXX locked at exact PONOS (0, 45) coordinates -> 100% flush with diagonal cutout! */
+.n23-udi-img {
+  position: absolute;
+  left: 0;
+  top: 45px;
+  width: 512px;
+  height: 128px;
+  max-width: none;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.n23-udi-img.silhouette {
+  filter: brightness(0) contrast(1.2);
+}
+
+.n23-udi-img.fallback-uni {
+  left: 24px;
+  top: 50px;
+  width: 116px;
+  height: 104px;
+  object-fit: contain;
+}
+
+.n23-equipped-seal {
+  position: absolute;
+  right: 14px;
+  top: 48px;
+  width: 64px;
+  height: 64px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.n23-new-stamp {
+  position: absolute;
+  right: 12px;
+  top: 122px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Level number aligned exactly to img023_tw's 等級 row (y=133) */
+.n23-lv-num {
+  position: absolute;
+  right: 18px;
+  top: 118px;
+  font-size: 30px;
+  font-weight: 900;
+  color: #ffe347;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+  line-height: 1;
+  z-index: 5;
+}
+
+/* Mask img023_tw bottom 生產成本 strip and draw official 需要 XP [GOLD DIGITS] */
+.n23-cost-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 10px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 12px;
+  z-index: 5;
+}
+
+.n23-cost-bar.cat {
+  background: #000000;
+}
+
+.n23-cost-bar.tech {
+  background: #2b7b84;
+}
+
+.n23-cost-bar .need-zh {
+  font-size: 18px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 1.5px #000000;
+  paint-order: stroke fill;
+}
+
+.n23-tech-art {
+  position: absolute;
+  left: 12px;
+  top: 46px;
+  width: 300px;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 18px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.n23-tech-badge {
+  font-size: 36px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 3px #000000;
+  paint-order: stroke fill;
+}
+
+/* 2. Exact uniXXX (128x128 -> bbox 9,21,110,85) crop on Battle & Lineup so ZERO double borders / padding gaps! */
+.bc-deploy-slot:not(.empty) .bc-slot-frame {
+  border: none;
+  background: transparent;
+  overflow: hidden;
+}
+
+.bc-deploy-slot .bc-slot-uni {
+  position: absolute;
+  left: -8.18%;
+  top: -24.71%;
+  width: 116.36%;
+  height: 150.59%;
+  max-width: none;
+  object-fit: fill;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-native-slot-art {
+  inset: 7px 11px 11px 7px;
+  overflow: hidden;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-native-slot-art img {
+  position: absolute;
+  left: -8.18%;
+  top: -24.71%;
+  width: 116.36%;
+  height: 150.59%;
+  max-width: none;
+  object-fit: fill;
+}
+
+.ponos-lineup-page.real-1to1 .ribbon-unit-art {
+  position: relative;
+  width: 110px;
+  height: 85px;
+  overflow: hidden;
+}
+
+.ponos-lineup-page.real-1to1 .ribbon-unit-art > img {
+  position: absolute;
+  left: -8.18%;
+  top: -24.71%;
+  width: 116.36%;
+  height: 150.59%;
+  max-width: none;
+  object-fit: fill;
+}
+
+/* Mask img023_tw's baked 等級 word behind 新角色!! on unowned cards */
+.n23-new-stamp {
+  background: #000000;
+  padding: 2px 4px 2px 14px;
+  right: 8px;
+  top: 120px;
+}
+
+/* Fix Lineup slot & tray height overrides so uniXXX fills 100% cleanly without vertical squish */
+.ponos-lineup-page.real-1to1 .ponos-native-slot-art {
+  position: absolute;
+  inset: 7px 11px 11px 7px;
+  width: auto;
+  height: auto;
+  max-height: none;
+  display: block;
+  overflow: hidden;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-native-slot-art img {
+  position: absolute;
+  left: -8.18%;
+  top: -24.71%;
+  width: 116.36%;
+  height: 150.59%;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+}
+
+.ponos-lineup-page.real-1to1 .ribbon-unit-art {
+  position: relative;
+  width: 104px;
+  height: 80px;
+  min-height: 80px;
+  max-height: 80px;
+  display: block;
+  overflow: hidden;
+}
+
+.ponos-lineup-page.real-1to1 .ribbon-unit-art > img {
+  position: absolute;
+  left: -8.18%;
+  top: -24.71%;
+  width: 116.36%;
+  height: 150.59%;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+}

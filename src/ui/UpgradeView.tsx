@@ -38,7 +38,8 @@ import type { GameItemDef, TalentDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
-import { IMG006_EXT, IMG008, IMG022, IMG023, type CutRect } from './ponos/cuts';
+import { SpriteNumber } from './ponos/SpriteNumber';
+import { IMG006, IMG008, IMG022, IMG023, type CutRect } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -184,9 +185,18 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     return items;
   }, [filter, unitsReq.data, save.unlockedAssetIds, unitByAsset, shopUnits, ownedSet]);
 
-  const selectedItem = useMemo(() => {
-    return carouselItems.find((it) => it.key === selectedKey) ?? carouselItems[0] ?? null;
+  const selectedIndex = useMemo(() => {
+    const idx = carouselItems.findIndex((it) => it.key === selectedKey);
+    return idx >= 0 ? idx : 0;
   }, [carouselItems, selectedKey]);
+
+  const selectedItem = carouselItems[selectedIndex] ?? null;
+
+  const stepCarousel = (delta: number) => {
+    if (carouselItems.length === 0) return;
+    const nextIdx = Math.max(0, Math.min(carouselItems.length - 1, selectedIndex + delta));
+    setSelectedKey(carouselItems[nextIdx].key);
+  };
 
   const treas = useMemo(() => getTreasureSummary(save), [save]);
   const userRank = useMemo(() => computeUserRank(save), [save]);
@@ -222,12 +232,14 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
   const itemsData = itemsReq.data;
   const talentsData = talentsReq.data;
 
-  // Render detail + action bar for the currently selected cat or tech card
+  // Render 1:1 Android 13 diagonal-notched bottom shelf (black+brown for Cats, teal+dark-teal for Tech!)
   const renderSelectedDetail = () => {
     if (!selectedItem) {
       return (
-        <div className="ponos-upgrade-bottom-panel empty">
-          此分類尚未持有角色，請透過關卡或轉蛋取得！
+        <div className="ponos-upg-shelf cat-theme">
+          <div className="ponos-upg-desc-box">
+            <p className="upg-desc-main">此分類尚未持有角色，請透過關卡或轉蛋取得！</p>
+          </div>
         </div>
       );
     }
@@ -240,45 +252,41 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
       const canBuy = cost !== null && (save.sandboxMode || save.xp >= cost);
 
       return (
-        <div className="ponos-upgrade-bottom-panel">
-          <div className="ponos-upgrade-detail-box">
-            <div className="detail-head-row">
-              <span className="detail-rarity-badge tech">基礎科技設施</span>
-              <h3>{t.label}</h3>
-              <span className="detail-lv-pill">
+        <div className="ponos-upg-shelf tech-theme">
+          <div className="ponos-upg-notch-bar">
+            <div className="ponos-upg-notch-left">
+              <button
+                type="button"
+                className={`ponos-real-powerup-btn ${canBuy ? 'ready' : 'dim'}`}
+                disabled={!canBuy}
+                onClick={() => {
+                  const res = upgradeTechInSave(save, t.key);
+                  if (res.ok) {
+                    updateSave(() => res.next);
+                    flash(`${t.label} 強化至 Lv.${lv + 1}！`);
+                  }
+                }}
+              >
+                <SpriteCut cut={IMG022.powerUpBtn} scale={1.06} />
+                <span className="real-powerup-lbl">
+                  <SpriteCut cut={IMG022.powerUpText} scale={0.76} />
+                </span>
+              </button>
+            </div>
+            <div className="ponos-upg-notch-right-meta">
+              <span>
                 Lv.{lv}
                 {plus > 0 ? `+${plus}` : ''} / {MAX_TECH_LEVEL}
               </span>
-            </div>
-            <p className="detail-desc">{t.desc}</p>
-            <div className="detail-stats-row">
-              <span>藍球加成：+{plus} / +{MAX_TECH_PLUS}</span>
-              <span>持有藍球：{save.blueOrbStorage.length} 顆</span>
-              <span>提示：普通轉蛋抽到藍球可於「儲藏庫」強化或 5 換 1 金券</span>
+              <span>藍球 +{plus}/{MAX_TECH_PLUS}</span>
             </div>
           </div>
 
-          <div className="ponos-upgrade-action-col">
-            <button
-              type="button"
-              className={`ponos-powerup-big-btn ${canBuy ? 'ready' : ''}`}
-              disabled={!canBuy}
-              onClick={() => {
-                const res = upgradeTechInSave(save, t.key);
-                if (res.ok) {
-                  updateSave(() => res.next);
-                  flash(`${t.label} 強化至 Lv.${lv + 1}！`);
-                }
-              }}
-            >
-              <SpriteCut cut={IMG022.powerUpBtn} scale={0.94} />
-              <span className="powerup-btn-overlay">
-                <SpriteCut cut={IMG022.powerUpText} scale={0.62} />
-                <span className="powerup-cost-tag">
-                  {cost === null ? 'MAX' : save.sandboxMode ? '免費 +1' : `${cost.toLocaleString()} XP`}
-                </span>
-              </span>
-            </button>
+          <div className="ponos-upg-desc-box tech-theme">
+            <p className="upg-desc-main">{t.desc}</p>
+            <div className="upg-desc-sub">
+              持有藍球：{save.blueOrbStorage.length} 顆（可於下方「儲藏庫」強化或 5 換 1 金券）
+            </div>
           </div>
         </div>
       );
@@ -297,58 +305,51 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
       const form0 = unit.forms[0];
 
       return (
-        <div className="ponos-upgrade-bottom-panel">
-          <div className="ponos-upgrade-detail-box">
-            <div className="detail-head-row">
-              <span className={`detail-rarity-badge ${isCf ? 'ex' : 'normal'}`}>
-                {isCf ? 'EX 特別貓商店' : '基本貓解鎖'}
-              </span>
-              <h3>{form0?.name ?? unit.name}</h3>
-              <span className="detail-lv-pill new-tag">新角色!!</span>
+        <div className="ponos-upg-shelf cat-theme">
+          <div className="ponos-upg-notch-bar">
+            <div className="ponos-upg-notch-left">
+              <button
+                type="button"
+                className={`ponos-real-powerup-btn ${canBuy ? 'ready' : 'dim'}`}
+                disabled={!canBuy}
+                onClick={() => {
+                  const res = buyCatFromShopInSave(save, unit);
+                  if (res.ok) {
+                    updateSave(() => res.next);
+                    flash(`🎉 成功取得「${unit.name}」！已加入隊伍可編組清單`);
+                  } else {
+                    flash(res.error ?? '無法購買');
+                  }
+                }}
+              >
+                <SpriteCut cut={IMG022.powerUpBtn} scale={1.06} />
+                <span className="real-powerup-lbl">
+                  <SpriteCut cut={IMG022.buyCharText} scale={0.74} />
+                </span>
+              </button>
             </div>
-            <p className="detail-desc">
-              {form0?.description || '通過指定世界篇關卡即可於此處直接購買加入貓咪軍團！'}
-            </p>
-            <div className="detail-stats-row">
+            <div className="ponos-upg-notch-right-meta">
               <span>
                 {stageOk
                   ? `✔ 已達解鎖條件（世界1 第${reqStage}關）`
-                  : `🔒 需先通關世界1 第${reqStage}關（目前 ${eoc1Cleared}/48）`}
+                  : `🔒 需通關世界1 第${reqStage}關（目前 ${eoc1Cleared}/48）`}
               </span>
-              <span>價格：{isCf ? `🥫 ${price} 貓罐頭` : `${price.toLocaleString()} XP`}</span>
             </div>
           </div>
 
-          <div className="ponos-upgrade-action-col">
-            <button
-              type="button"
-              className={`ponos-powerup-big-btn ${canBuy ? 'ready' : ''}`}
-              disabled={!canBuy}
-              onClick={() => {
-                const res = buyCatFromShopInSave(save, unit);
-                if (res.ok) {
-                  updateSave(() => res.next);
-                  flash(`🎉 成功取得「${unit.name}」！已加入隊伍可編組清單`);
-                } else {
-                  flash(res.error ?? '無法購買');
-                }
-              }}
-            >
-              <SpriteCut cut={IMG022.powerUpBtn} scale={0.94} />
-              <span className="powerup-btn-overlay">
-                <SpriteCut cut={IMG022.buyCharText} scale={0.62} />
-                <span className="powerup-cost-tag">
-                  {save.sandboxMode ? '免費取得' : isCf ? `🥫 ${price}` : `${price.toLocaleString()} XP`}
-                </span>
-              </span>
-            </button>
+          <div className="ponos-upg-desc-box cat-theme">
+            <p className="upg-desc-main">
+              {form0?.description || '通過指定世界篇關卡即可直接取得加入貓咪軍團！'}
+            </p>
+            <div className="upg-desc-sub">
+              {isCf ? `EX 特別貓商店 · 價格 🥫 ${price} 貓罐頭` : `基本角色解鎖 · 需要 ${price.toLocaleString()} XP`}
+            </div>
           </div>
         </div>
       );
     }
 
     const lv = save.catLevels[unit.assetId] ?? 1;
-    const plus = save.catPlusLevels[unit.assetId] ?? 0;
     const cap = getCatLevelCap(save, unit);
     const effLv = getEffectiveCatLevel(save, unit.assetId);
     const fi = Math.min(save.catForms[unit.assetId] ?? 0, unit.forms.length - 1);
@@ -367,312 +368,327 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     const capHint = getNextLevelCapHint(save, unit, userRank);
 
     return (
-      <div className="ponos-upgrade-bottom-panel">
-        <div className="ponos-upgrade-detail-box">
-          <div className="detail-head-row">
-            <span className={`detail-rarity-badge rarity-${unit.rarity}`}>{unit.rarityLabel}</span>
-            <h3>{form.name}</h3>
-            <span className="detail-lv-pill">
-              Lv.{lv}
-              {plus > 0 ? `+${plus}` : ''} / {cap}
-            </span>
-            <div className="detail-form-tabs">
-              {unit.forms.slice(0, 4).map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  disabled={idx > maxForm}
-                  className={fi === idx ? 'active' : ''}
-                  onClick={() =>
-                    updateSave((prev) => ({
-                      ...prev,
-                      catForms: { ...prev.catForms, [unit.assetId]: idx },
-                    }))
-                  }
-                >
-                  {FORM_LABELS[idx]}
-                </button>
-              ))}
-            </div>
-          </div>
+      <div className="ponos-upg-shelf cat-theme">
+        <div className="ponos-upg-notch-bar">
+          <div className="ponos-upg-notch-left">
+            <button
+              type="button"
+              className={`ponos-real-powerup-btn ${canBuy ? 'ready' : 'dim'}`}
+              disabled={!canBuy}
+              onClick={() => {
+                const res = upgradeCatInSave(save, unit);
+                if (res.ok) updateSave(() => res.next);
+              }}
+            >
+              <SpriteCut cut={IMG022.powerUpBtn} scale={1.06} />
+              <span className="real-powerup-lbl">
+                <SpriteCut cut={IMG022.powerUpText} scale={0.76} />
+              </span>
+            </button>
 
-          <p className="detail-desc">
-            {form.description || '貓咪軍團主力成員。提升等級可大幅強化體力與攻擊力！'}
-          </p>
-
-          <div className="detail-stats-row">
-            <span>HP <b>{curStats.hp.toLocaleString()}</b></span>
-            <span>ATK <b>{(curStats.attacks[0]?.damage ?? 0).toLocaleString()}</b></span>
-            <span>射程 <b>{form.range ?? 140}</b></span>
-            <span>費用 <b>{curStats.cost}元</b></span>
-            {spentTalentLvs > 0 ? <span className="gold">本能 +{spentTalentLvs}</span> : null}
-            {capHint ? <span className="hint">🔓 {capHint}</span> : null}
-          </div>
-        </div>
-
-        <div className="ponos-upgrade-action-col">
-          <div className="ponos-upgrade-action-row">
-            {/* Official Oval 進化 Button (img022_tw) */}
             {(hasRecipe && !tfUnlocked) || (hasUfRecipe && tfUnlocked && !ufUnlocked) ? (
               <button
                 type="button"
-                className="ponos-evolve-oval-btn"
+                className="ponos-upg-mini-pill evolve"
                 onClick={() => {
                   if (hasRecipe && !tfUnlocked) setEvolveModalUnit(unit);
                   else setUltraModalUnit(unit);
                 }}
-                title={hasRecipe && !tfUnlocked ? '貓薄荷三階進化' : '四階終極進化'}
               >
-                <SpriteCut cut={IMG022.evolveBtn} scale={0.72} />
-                <span className="evolve-oval-text">
-                  <SpriteCut cut={IMG022.evolveText} scale={0.62} />
-                </span>
+                進化
               </button>
             ) : null}
 
-            <div className="ponos-upgrade-btn-stack">
-              {/* Official Giant Gold 升級!! Button (img022_tw) */}
+            {unitTalents.length > 0 && (tfUnlocked || save.sandboxMode) ? (
               <button
                 type="button"
-                className={`ponos-powerup-big-btn ${canBuy ? 'ready' : ''}`}
-                disabled={!canBuy}
+                className="ponos-upg-mini-pill talent"
+                onClick={() => setTalentModalUnit(unit)}
+              >
+                本能{spentTalentLvs > 0 ? ` +${spentTalentLvs}` : ''}
+              </button>
+            ) : null}
+
+            {hasCatseye && lv >= 30 ? (
+              <button
+                type="button"
+                className="ponos-upg-mini-pill catseye"
                 onClick={() => {
-                  const res = upgradeCatInSave(save, unit);
-                  if (res.ok) updateSave(() => res.next);
+                  const res = useCatseyeInSave(save, unit);
+                  if (res.ok) {
+                    updateSave(() => res.next);
+                    flash(`${form.name} 等級上限提升至 Lv.${cap + 1}`);
+                  } else {
+                    flash(res.error ?? '無法使用貓眼石');
+                  }
                 }}
               >
-                <SpriteCut cut={IMG022.powerUpBtn} scale={0.92} />
-                <span className="powerup-btn-overlay">
-                  <SpriteCut cut={IMG022.powerUpText} scale={0.6} />
-                  <span className="powerup-cost-tag">
-                    {cost === null ? 'MAX' : save.sandboxMode ? '免費 +1' : `${cost.toLocaleString()} XP`}
-                  </span>
-                </span>
+                貓眼石 +1
               </button>
-
-              <div className="ponos-upgrade-extra-btns">
-                {unitTalents.length > 0 ? (
-                  <button
-                    type="button"
-                    className={`ponos-sub-action-btn talent ${tfUnlocked ? 'unlocked' : ''}`}
-                    onClick={() => setTalentModalUnit(unit)}
-                  >
-                    本能 ({unitTalents.length})
-                  </button>
-                ) : null}
-
-                {hasCatseye && lv >= 30 ? (
-                  <button
-                    type="button"
-                    className="ponos-sub-action-btn catseye"
-                    onClick={() => {
-                      const res = useCatseyeInSave(save, unit);
-                      if (res.ok) {
-                        updateSave(() => res.next);
-                        flash(`${form.name} 等級上限提升至 Lv.${cap + 1}`);
-                      } else {
-                        flash(res.error ?? '無法使用貓眼石');
-                      }
-                    }}
-                  >
-                    貓眼石 +1上限
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            ) : null}
           </div>
+
+          <div className="ponos-upg-notch-right-meta">
+            {maxForm > 0 ? (
+              <div className="upg-form-pills">
+                {unit.forms.slice(0, maxForm + 1).map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    className={fi === idx ? 'active' : ''}
+                    onClick={() =>
+                      updateSave((prev) => ({
+                        ...prev,
+                        catForms: { ...prev.catForms, [unit.assetId]: idx },
+                      }))
+                    }
+                  >
+                    {FORM_LABELS[idx]}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <span>HP {curStats.hp.toLocaleString()}</span>
+            <span>ATK {(curStats.attacks[0]?.damage ?? 0).toLocaleString()}</span>
+            <span>射程 {form.range ?? 140}</span>
+            <span>成本 {curStats.cost}元</span>
+            {capHint ? <span className="cap-hint">🔓 {capHint}</span> : null}
+          </div>
+        </div>
+
+        <div className="ponos-upg-desc-box cat-theme">
+          <p className="upg-desc-main">
+            {form.description || '可以低成本生產的基本角色'}
+          </p>
         </div>
       </div>
     );
   };
 
+  const isTechCentered = selectedItem?.kind === 'tech';
+  const curFilterObj = RARITY_FILTERS.find((r) => r.id === filter) ?? RARITY_FILTERS[0];
+  const leftPillLabel = isTechCentered ? '貓咪砲' : filter === 'all' ? '角色' : curFilterObj.label;
+
+  // Pagination dots (12-dot window matching Android 13 21_upgrade.png!)
+  const dotWindow = (() => {
+    const maxDots = 12;
+    const total = carouselItems.length;
+    if (total <= maxDots) return { start: 0, count: total };
+    const start = Math.max(0, Math.min(total - maxDots, selectedIndex - Math.floor(maxDots / 2)));
+    return { start, count: maxDots };
+  })();
+
   return (
-    <div className="ponos-cream-page ponos-upgrade-page">
+    <div className="ponos-cream-page ponos-upgrade-page real-1to1">
       <PonosTopBar
         titleCut={IMG008.titleUpgrade}
-        subtitle={
-          dockView === 'upgrade'
-            ? `持有 ${save.unlockedAssetIds.length} 隻 · RANK ${userRank}`
-            : dockView === 'storage'
-              ? `貓咪儲藏庫 (${storageTotal})`
-              : dockView === 'catfruit'
-                ? '貓薄荷 & 貓眼石倉庫'
-                : '存檔與進度管理'
-        }
         save={save}
         showEnergy={false}
         rightExtra={
-          <div className="ponos-np-inline" title="本能點數 NP">
-            <SpriteCut cut={IMG022.npHeldLabel} scale={0.66} />
-            <span>{save.np}</span>
-          </div>
+          dockView === 'catfruit' ? (
+            <div className="ponos-np-inline" title="本能點數 NP">
+              <SpriteCut cut={IMG022.npHeldLabel} scale={0.66} />
+              <span>{save.np}</span>
+            </div>
+          ) : undefined
         }
       />
 
-      {/* VIEW 1: 1:1 PONOS HORIZONTAL CARD CAROUSEL UPGRADE SCREEN */}
+      {/* VIEW 1: 1:1 ANDROID 13 UPGRADE SCREEN (21_upgrade.png & 36_upgrade_tank.png!) */}
       {dockView === 'upgrade' ? (
-        <div className="ponos-upgrade-main">
-          {/* Official PONOS Rarity Sprite Banner Switcher (img023_tw) */}
-          <div className="ponos-upgrade-rarity-header">
-            <div className="rarity-switcher-center">
-              <button
-                type="button"
-                className="rarity-arrow-btn"
-                onClick={() => {
-                  const idx = RARITY_FILTERS.findIndex((r) => r.id === filter);
-                  setFilter(RARITY_FILTERS[(idx - 1 + RARITY_FILTERS.length) % RARITY_FILTERS.length].id);
-                }}
-              >
-                <SpriteCut cut={IMG006_EXT.arrowLeft} scale={0.42} />
-              </button>
-
-              <div className="rarity-banner-display">
-                {(() => {
-                  const cur = RARITY_FILTERS.find((r) => r.id === filter) ?? RARITY_FILTERS[0];
-                  return cur.bannerCut ? (
-                    <SpriteCut cut={cur.bannerCut} scale={0.78} />
-                  ) : (
-                    <span className="rarity-banner-fallback">{cur.label}</span>
-                  );
-                })()}
-              </div>
-
-              <button
-                type="button"
-                className="rarity-arrow-btn flip"
-                onClick={() => {
-                  const idx = RARITY_FILTERS.findIndex((r) => r.id === filter);
-                  setFilter(RARITY_FILTERS[(idx + 1) % RARITY_FILTERS.length].id);
-                }}
-              >
-                <SpriteCut cut={IMG006_EXT.arrowLeft} scale={0.42} />
-              </button>
-            </div>
-
-            <div className="rarity-quick-dots">
-              {RARITY_FILTERS.map((rf) => (
-                <button
-                  key={rf.id}
-                  type="button"
-                  className={`rarity-mini-chip ${filter === rf.id ? 'active' : ''}`}
-                  onClick={() => setFilter(rf.id)}
-                >
-                  {rf.label.replace('角色', '').replace('商店', '')}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Horizontal Scrollable Official img023_tw Black Cat & Teal Tech Cards */}
-          <div className="ponos-upgrade-carousel">
-            {carouselItems.map((item) => {
-              const isSelected = selectedItem?.key === item.key;
-
-              if (item.kind === 'tech') {
-                const t = item.tech;
-                const lv = save.tech[t.key] ?? 1;
-                const plus = save.techPlus?.[t.key] ?? 0;
-                const cost = getTechUpgradeCost(t.key, lv);
-
+        <div className="ponos-upgrade-main real-1to1">
+          {/* Top Stage: Pagination Dots + Left Black/Teal Rounded-Right Category Pill + Centered Big Card Carousel */}
+          <div className="ponos-upg-upper-stage">
+            <div className="ponos-upg-dots" aria-hidden="true">
+              {Array.from({ length: dotWindow.count }, (_, i) => {
+                const idx = dotWindow.start + i;
                 return (
                   <button
-                    key={item.key}
+                    key={idx}
                     type="button"
-                    className={`ponos-img23-card tech ${isSelected ? 'selected' : ''}`}
-                    onClick={() => setSelectedKey(item.key)}
-                  >
-                    <SpriteCut cut={IMG023.techCardFrame} scale={0.82} />
-                    <div className="img23-window tech-win">
-                      <span className="tech-glyph-title">{t.label}</span>
-                      <span className="tech-glyph-sub">{t.desc}</span>
-                    </div>
-                    <div className="img23-level-val">
-                      {lv}
-                      {plus > 0 ? `+${plus}` : ''}
-                    </div>
-                    <div className="img23-cost-val">
-                      {cost === null ? 'MAX' : `${cost.toLocaleString()} XP`}
-                    </div>
-                  </button>
+                    className={`upg-dot ${idx === selectedIndex ? 'active' : ''}`}
+                    onClick={() => carouselItems[idx] && setSelectedKey(carouselItems[idx].key)}
+                  />
                 );
-              }
+              })}
+            </div>
 
-              const u = item.unit;
-              const owned = !item.isShopOnly;
-              const fi = owned ? Math.min(save.catForms[u.assetId] ?? 0, u.forms.length - 1) : 0;
-              const form = u.forms[fi];
-              const lv = save.catLevels[u.assetId] ?? 1;
-              const plus = save.catPlusLevels[u.assetId] ?? 0;
-              const effLv = getEffectiveCatLevel(save, u.assetId);
-              const maxForm = owned ? getUnlockedMaxForm(effLv, u.forms.length, save.sandboxMode, u, save) : 0;
-              const isCf = u.unlockType === 1;
+            <button
+              type="button"
+              className={`ponos-upg-left-pill ${isTechCentered ? 'tech' : 'cat'}`}
+              onClick={() => {
+                const idx = RARITY_FILTERS.findIndex((r) => r.id === filter);
+                setFilter(RARITY_FILTERS[(idx + 1) % RARITY_FILTERS.length].id);
+              }}
+              title="點擊切換分類（全角色 / 基本 / EX / 稀有 / 激稀有 / 超激 / 傳說 / 基礎設施 / 商店）"
+            >
+              {leftPillLabel}
+            </button>
 
-              return (
-                <div
-                  key={item.key}
-                  role="button"
-                  tabIndex={0}
-                  className={`ponos-img23-card cat ${isSelected ? 'selected' : ''} ${!owned ? 'shop-locked' : ''}`}
-                  onClick={() => setSelectedKey(item.key)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') setSelectedKey(item.key);
-                  }}
+            <div className="ponos-upg-carousel-viewport">
+              {selectedIndex > 0 ? (
+                <button
+                  type="button"
+                  className="ponos-upg-blue-arrow left"
+                  onClick={() => stepCarousel(-1)}
+                  title="上一個"
                 >
-                  <SpriteCut cut={IMG023.catCardFrame} scale={0.82} />
+                  ◀
+                </button>
+              ) : null}
 
-                  {/* White diagonal-cut unit art window */}
-                  <div className="img23-window">
-                    <span className={`img23-name-tag ${!owned ? 'new' : ''}`}>{form.name}</span>
-                    {form.icon || u.icon ? (
-                      <img src={(form.icon || u.icon)!} alt={form.name} draggable={false} />
-                    ) : (
-                      <span>#{u.id}</span>
-                    )}
-                    {!owned ? (
-                      <span className="img23-new-stamp">
-                        <SpriteCut cut={IMG023.newCharLabel} scale={0.5} />
-                      </span>
-                    ) : null}
-                  </div>
+              <div className="ponos-upg-carousel-track">
+                {[-2, -1, 0, 1, 2].map((offset) => {
+                  const idx = selectedIndex + offset;
+                  const item = carouselItems[idx];
+                  if (!item) {
+                    return <div key={`empty-${offset}`} className={`ponos-real-upg-slot offset-${offset}`} />;
+                  }
+                  const isCenter = offset === 0;
+                  const cardScale = isCenter ? 1.08 : 0.8;
 
-                  {/* Round Yellow Form-Switch Button (img023_tw cut) */}
-                  {owned && maxForm > 0 ? (
+                  if (item.kind === 'tech') {
+                    const t = item.tech;
+                    const lv = save.tech[t.key] ?? 1;
+                    const plus = save.techPlus?.[t.key] ?? 0;
+                    const cost = getTechUpgradeCost(t.key, lv);
+
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className={`ponos-native23-wrap ${isCenter ? 'center' : 'side'} offset-${offset}`}
+                        onClick={() => setSelectedKey(item.key)}
+                      >
+                        <div
+                          className="ponos-native23-inner tech"
+                          style={{ transform: `scale(${cardScale})` }}
+                        >
+                          <SpriteCut cut={IMG023.techCardFrame} scale={1} />
+                          <div className="n23-title">{t.label}</div>
+                          <div className="n23-tech-art">
+                            <span className="n23-tech-badge">{t.label.replace('貓咪砲', '').replace('工作狂貓的', '')}</span>
+                          </div>
+                          <div className="n23-lv-num">
+                            {lv}
+                            {plus > 0 ? `+${plus}` : ''}
+                          </div>
+                          <div className="n23-cost-bar tech">
+                            <span className="need-zh">需要</span>
+                            <SpriteCut cut={IMG006.xpIcon} scale={0.76} />
+                            <span className="need-val">
+                              {cost === null ? (
+                                <SpriteCut cut={IMG023.maxLevel} scale={0.86} />
+                              ) : (
+                                <SpriteNumber value={String(cost)} font="moneyBig" scale={0.86} gap={-2} />
+                              )}
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  }
+
+                  const u = item.unit;
+                  const owned = !item.isShopOnly;
+                  const fi = owned ? Math.min(save.catForms[u.assetId] ?? 0, u.forms.length - 1) : 0;
+                  const form = u.forms[fi];
+                  const lv = save.catLevels[u.assetId] ?? 1;
+                  const plus = save.catPlusLevels[u.assetId] ?? 0;
+                  const cap = getCatLevelCap(save, u);
+                  const cost = owned ? getCatUpgradeCost(u, lv, cap) : (u.buyPrice ?? 0);
+                  const isEquipped = save.lineup.includes(u.assetId);
+                  const isCf = u.unlockType === 1;
+                  const udiLetter = ['f', 'c', 's', 'u'][fi] ?? 'f';
+                  const udiUrl = `/assets/units/udi${String(u.assetId).padStart(3, '0')}_${udiLetter}.png`;
+                  const fallbackIcon = form.icon || u.icon || '';
+
+                  return (
                     <button
+                      key={item.key}
                       type="button"
-                      className="img23-form-btn"
-                      title="切換進化形態"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedKey(item.key);
-                        updateSave((prev) => ({
-                          ...prev,
-                          catForms: { ...prev.catForms, [u.assetId]: (fi + 1) % (maxForm + 1) },
-                        }));
-                      }}
+                      className={`ponos-native23-wrap ${isCenter ? 'center' : 'side'} offset-${offset}`}
+                      onClick={() => setSelectedKey(item.key)}
                     >
-                      <SpriteCut cut={IMG023.formSwitchBtn} scale={0.54} />
+                      <div
+                        className="ponos-native23-inner cat"
+                        style={{ transform: `scale(${cardScale})` }}
+                      >
+                        {/* Exact 328x263 img023_tw frame: white window is (12,46)-(311,157) with exact PONOS diagonal notch! */}
+                        <SpriteCut cut={IMG023.catCardFrame} scale={1} />
+                        <div className="n23-title">{form.name}</div>
+
+                        {/* Dark gray window backing for unowned silhouette cats matching 21_upgrade.png */}
+                        {!owned ? <div className="n23-unowned-window-bg" /> : null}
+
+                        {/* Official 512x128 udiXXX portrait locked at exact PONOS coordinates (x=0, y=45) -> 1:1 diagonal lock! */}
+                        <img
+                          src={udiUrl}
+                          alt={form.name}
+                          draggable={false}
+                          className={`n23-udi-img ${!owned ? 'silhouette' : ''}`}
+                          onError={(e) => {
+                            const el = e.currentTarget;
+                            if (fallbackIcon && !el.dataset.fb) {
+                              el.dataset.fb = '1';
+                              el.classList.add('fallback-uni');
+                              el.src = fallbackIcon;
+                            }
+                          }}
+                        />
+
+                        {/* Official 64x64 img028_tw red 出陣 seal */}
+                        {owned && isEquipped ? (
+                          <img src="/assets/ui/img028_tw.png" alt="出陣" className="n23-equipped-seal" draggable={false} />
+                        ) : null}
+
+                        {!owned ? (
+                          <span className="n23-new-stamp">
+                            <SpriteCut cut={IMG023.newCharLabel} scale={0.58} />
+                          </span>
+                        ) : (
+                          <div className="n23-lv-num">
+                            {lv}
+                            {plus > 0 ? `+${plus}` : ''}
+                          </div>
+                        )}
+
+                        {/* Official bottom XP cost row masking img023's 生產成本 slot cleanly */}
+                        <div className="n23-cost-bar cat">
+                          <span className="need-zh">需要</span>
+                          {!owned && isCf ? (
+                            <SpriteCut cut={IMG006.catfoodCan} scale={0.64} />
+                          ) : (
+                            <SpriteCut cut={IMG006.xpIcon} scale={0.76} />
+                          )}
+                          <span className="need-val">
+                            {cost === null ? (
+                              <SpriteCut cut={IMG023.maxLevel} scale={0.86} />
+                            ) : (
+                              <SpriteNumber value={String(cost)} font="moneyBig" scale={0.86} gap={-2} />
+                            )}
+                          </span>
+                        </div>
+                      </div>
                     </button>
-                  ) : null}
+                  );
+                })}
+              </div>
 
-                  {/* Level Display positioned right under 等級 on img023_tw */}
-                  <div className="img23-level-val">
-                    {owned ? `${lv}${plus > 0 ? `+${plus}` : ''}` : 'NEW'}
-                  </div>
-
-                  {/* Production Cost (or Shop Price) positioned on 生產成本 line */}
-                  <div className="img23-cost-val">
-                    {owned
-                      ? `${form.cost ?? 0}`
-                      : isCf
-                        ? `🥫${u.buyPrice ?? 0}`
-                        : `${(u.buyPrice ?? 0).toLocaleString()} XP`}
-                  </div>
-                </div>
-              );
-            })}
+              {selectedIndex < carouselItems.length - 1 ? (
+                <button
+                  type="button"
+                  className="ponos-upg-blue-arrow right"
+                  onClick={() => stepCarousel(1)}
+                  title="下一個"
+                >
+                  ▶
+                </button>
+              ) : null}
+            </div>
           </div>
 
-          {/* Bottom Notched Dark-Slate Detail Box + Giant Gold 升級!! / 取得角色!! Button */}
+          {/* Lower Diagonal-Notched Black/Teal Shelf + Giant 升級!! Button + Wide Brown/Teal Description Box */}
           {renderSelectedDetail()}
         </div>
       ) : null}
