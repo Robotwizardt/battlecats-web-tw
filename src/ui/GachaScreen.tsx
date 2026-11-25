@@ -5,9 +5,9 @@ import { executeGachaRoll, type GachaPullItem } from '../game/gacha';
 import type { SaveData } from '../game/saveStore';
 import type { GachaPoolDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
+import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
-import { SpriteNumber } from './ponos/SpriteNumber';
-import { IMG006, IMG050 } from './ponos/cuts';
+import { GATYA001, IMG006, IMG007_UI, IMG010, IMG050 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -18,13 +18,29 @@ interface Props {
   onPlaySfx: (id: number) => void;
 }
 
-const POOL_TAB_CUTS = {
+const POOL_BANNER_IMG: Record<GachaPoolDef['id'], string | null> = {
+  normal: null,
+  rare: '/assets/ui/gatya_bnr1004.png',
+  uberfest: '/assets/ui/gatya_bnr1026.png',
+  platinum: '/assets/ui/gatya_bnr1008.png',
+};
+
+const POOL_TOP_TITLE = {
   normal: IMG050.normalGacha,
   rare: IMG050.rareGacha,
-  uberfest: IMG050.legendGacha,
+  uberfest: IMG050.rareGacha,
   platinum: IMG050.platinumGacha,
 };
 
+/**
+ * 1:1 PONOS Official Gacha Screen verified directly against live Android 13 TW 15.7.0 captures
+ * (62_gacha_normal.png & 62b_gacha_rare_clean.png):
+ * - Official smooth wood Top & Bottom bars (貓咪轉蛋 / 稀有轉蛋 / 白金轉蛋 + 經驗值 XP + Ticket Pill + 貓罐頭)
+ * - Teal-slate spotlight (Normal) & Deep-purple spotlight (Rare/Uberfest/Platinum)
+ * - Top-left rounded capsule pool selector tabs + top-right green (i) rates popup
+ * - Center skeletal Cat Capsule machine (Normal / spinning) or official wide rounded PONOS gatya_bnr banner (Rare)
+ * - Bottom-left 儲藏庫 fridge shortcut + Bottom-right giant yellow 轉蛋1次!! / 連續轉蛋10次!! buttons
+ */
 export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, onOpenStorage, onPlaySfx }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const poolsReq = useJson<GachaPoolDef[]>('/data/gacha.json');
@@ -35,6 +51,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
   }, [initialPool]);
   const [spinning, setSpinning] = useState(false);
   const [results, setResults] = useState<GachaPullItem[] | null>(null);
+  const [ratesOpen, setRatesOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -67,10 +84,12 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
     return m;
   }, [unitsReq.data]);
 
-  const currentPool = useMemo(() => {
-    if (!poolsReq.data) return null;
-    return poolsReq.data.find((p) => p.id === poolId) ?? poolsReq.data[0] ?? null;
-  }, [poolsReq.data, poolId]);
+  const pools = poolsReq.data ?? [];
+  const currentPoolIdx = Math.max(
+    0,
+    pools.findIndex((p) => p.id === poolId),
+  );
+  const currentPool = pools[currentPoolIdx] ?? null;
 
   // Render authentic PONOS gatya_000 / gatya_001 skeletal capsule machine on Canvas 2D
   useEffect(() => {
@@ -105,8 +124,8 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
             const frame = spinningRef.current ? Math.min(dur, spinFrameRef.current) : 0;
             drawAnimFrame(ctx, loaded, anim, frame, {
               x: Math.round(canvas.width * 0.5),
-              y: Math.round(canvas.height * 0.56),
-              scale: 0.72,
+              y: Math.round(canvas.height * 0.58),
+              scale: 0.84,
               flipX: false,
             });
           }
@@ -139,151 +158,257 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
     setSpinning(true);
   };
 
+  const stepPool = (delta: number) => {
+    if (spinning || pools.length === 0) return;
+    onPlaySfx(UI_SFX.tap);
+    const next = pools[(currentPoolIdx + delta + pools.length) % pools.length];
+    setPoolId(next.id);
+    setResults(null);
+  };
+
   if (!poolsReq.data || !unitsReq.data || !currentPool) {
     return <div className="bc-screen-center loading">載入貓咪轉蛋機中…</div>;
   }
 
+  const isNormal = currentPool.currency === 'normalTicket';
+  const bannerImg = POOL_BANNER_IMG[currentPool.id];
+  const hasRareTicket = currentPool.ticketType === 'rareTicket' && save.rareTickets > 0;
+  const storageCount = save.storage.length + save.blueOrbStorage.length;
+
   return (
-    <div className="bc-gacha-root">
-      <div className="bc-ponos-topbar">
-        <button type="button" className="bc-back-circle" onClick={onBack} title="返回基地">
-          <SpriteCut cut={IMG006.backCircle} scale={0.62} />
-          <span className="bc-back-arrow">
-            <SpriteCut cut={IMG006.backArrow} scale={0.58} />
-          </span>
+    <div className={`ponos-gacha-root real-1to1 ${isNormal ? 'normal-theme' : 'rare-theme'}`}>
+      <PonosTopBar titleCut={POOL_TOP_TITLE[currentPool.id]} save={save} />
+
+      <div className="ponos-gacha-stage">
+        {/* Top-left Capsule Pool Tabs + Top-right Green (i) Info Button (62_gacha_normal.png / 62b_gacha_rare_clean.png) */}
+        <div className="ponos-gacha-top-row">
+          <div className="ponos-gacha-capsule-tabs">
+            {pools.map((p) => {
+              const pImg = POOL_BANNER_IMG[p.id];
+              const active = p.id === poolId;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={spinning}
+                  className={`gacha-capsule-tab ${active ? 'active' : ''} ${p.id === 'normal' ? 'normal-tab' : 'rare-tab'}`}
+                  onClick={() => {
+                    onPlaySfx(UI_SFX.tap);
+                    setPoolId(p.id);
+                    setResults(null);
+                  }}
+                >
+                  {pImg ? <img src={pImg} alt="" className="tab-bnr-bg" draggable={false} /> : null}
+                  <span className="tab-label">{p.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            className="gacha-info-btn"
+            onClick={() => setRatesOpen(true)}
+            title="查看各稀有度機率與轉蛋說明"
+          >
+            <SpriteCut cut={IMG007_UI.infoBtn} scale={1.06} />
+          </button>
+        </div>
+
+        {/* Left / Right Official Yellow Triangle Arrows */}
+        <button type="button" className="gacha-side-tri left" onClick={() => stepPool(-1)} title="上一個轉蛋">
+          ◀
+        </button>
+        <button type="button" className="gacha-side-tri right" onClick={() => stepPool(1)} title="下一個轉蛋">
+          ▶
         </button>
 
-        <div className="bc-gacha-tabs">
-          {poolsReq.data.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className={`bc-gacha-tab-btn ${poolId === p.id ? 'active' : ''}`}
-              disabled={spinning}
-              onClick={() => {
-                onPlaySfx(UI_SFX.tap);
-                setPoolId(p.id);
-                setResults(null);
-              }}
-            >
-              <SpriteCut cut={POOL_TAB_CUTS[p.id]} scale={0.68} />
-            </button>
-          ))}
-        </div>
-
-        <div className="bc-gacha-currencies">
-          <span className="cur-pill cf">🥫 {save.catfood}</span>
-          <span className="cur-pill nt">🎫 銀 {save.normalTickets}</span>
-          <span className="cur-pill rt">🎟 金 {save.rareTickets}</span>
-          <span className="cur-pill nt">🔵 藍球 {save.blueOrbStorage.length}</span>
-        </div>
-      </div>
-
-      <div className="bc-gacha-stage">
-        <div className="bc-gacha-banner-info">
-          <h1>{currentPool.name}</h1>
-          <p>{currentPool.subtitle}</p>
-          <div className="bc-gacha-rates">
-            {Object.entries(currentPool.rates).map(([r, pct]) => (
-              <span key={r} className={`rate-chip rarity-${r}`}>
-                {r === 'normal'
-                  ? '基本'
-                  : r === 'rare'
-                    ? '稀有'
-                    : r === 'super_rare'
-                      ? '激稀有'
-                      : r === 'uber_rare'
-                        ? '超激稀有'
-                        : '傳說稀有'}{' '}
-                {pct}%
+        {/* Center Hero: Official Giant White Cat Capsule (Normal idle, 62_gacha_normal.png!), Official Wide Banner (Rare idle), or Skeletal Spin Canvas */}
+        <div className="ponos-gacha-hero">
+          {!spinning && bannerImg ? (
+            <div className="ponos-gacha-banner-wrap">
+              <div className="ponos-gacha-banner-frame">
+                <img src={bannerImg} alt={currentPool.name} draggable={false} />
+              </div>
+              <div className="ponos-gacha-banner-sub">{currentPool.subtitle}</div>
+            </div>
+          ) : !spinning ? (
+            <div className="ponos-normal-capsule-hero" onClick={() => doPull('single', true)} title="點擊進行貓咪轉蛋">
+              <span className="cap-shadow">
+                <SpriteCut cut={GATYA001.shadow} scale={1.15} />
               </span>
-            ))}
-          </div>
-        </div>
-
-        <div className="bc-gacha-machine-box">
-          <canvas ref={canvasRef} width={760} height={380} className="bc-gacha-canvas" />
-          {spinning ? (
-            <button
-              type="button"
-              className="bc-skip-btn"
-              onClick={() => {
-                spinningRef.current = false;
-                setSpinning(false);
-                if (pendingResultsRef.current) {
-                  setResults(pendingResultsRef.current);
-                  pendingResultsRef.current = null;
-                }
-              }}
-            >
-              SKIP ⏭
-            </button>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="bc-gacha-bottombar">
-        {currentPool.currency === 'normalTicket' ? (
-          <>
-            <button
-              type="button"
-              className="bc-gold-btn primary lg"
-              disabled={spinning}
-              onClick={() => doPull('single', true)}
-            >
-              單抽（銀券 ×1）
-            </button>
-            <button
-              type="button"
-              className="bc-gold-btn lg"
-              disabled={spinning}
-              onClick={() => doPull('multi', true)}
-            >
-              10 連抽（銀券 ×10）
-            </button>
-          </>
-        ) : (
-          <>
-            {currentPool.ticketType === 'rareTicket' ? (
+              <span className="cap-ear left">
+                <SpriteCut cut={GATYA001.leftEar} scale={1.15} />
+              </span>
+              <span className="cap-ear right">
+                <SpriteCut cut={GATYA001.rightEar} scale={1.15} />
+              </span>
+              <span className="cap-body">
+                <SpriteCut cut={GATYA001.body} scale={1.15} />
+              </span>
+              <span className="cap-face">
+                <SpriteCut cut={GATYA001.face} scale={1.15} />
+              </span>
+            </div>
+          ) : (
+            <div className="ponos-gacha-canvas-wrap">
+              <canvas ref={canvasRef} width={760} height={380} className="bc-gacha-canvas" />
               <button
                 type="button"
-                className="bc-gold-btn lg"
+                className="bc-skip-btn"
+                onClick={() => {
+                  spinningRef.current = false;
+                  setSpinning(false);
+                  if (pendingResultsRef.current) {
+                    setResults(pendingResultsRef.current);
+                    pendingResultsRef.current = null;
+                  }
+                }}
+              >
+                SKIP ⏭
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom-Left Official Fridge Shortcut (儲藏庫) */}
+        <button
+          type="button"
+          className="gacha-fridge-btn"
+          onClick={onOpenStorage}
+          title="開啟貓咪儲藏庫"
+        >
+          <SpriteCut cut={IMG010.storageIcon} scale={0.98} />
+          <span className="gacha-fridge-lbl">
+            <SpriteCut cut={IMG010.storageText} scale={0.96} />
+          </span>
+          {storageCount > 0 ? <span className="ponos-red-count">{storageCount}</span> : null}
+        </button>
+
+        {/* Bottom-Right Official Giant Yellow Pull Buttons (轉蛋1次!! / 連續轉蛋10次!!) */}
+        <div className="gacha-pull-buttons">
+          {isNormal ? (
+            <>
+              <button
+                type="button"
+                className="gacha-real-btn"
                 disabled={spinning}
                 onClick={() => doPull('single', true)}
               >
-                金券單抽（金券 ×1）
+                <span className="gacha-btn-head">轉蛋1次!!</span>
+                <span className="gacha-btn-cost">
+                  <span className="ticket-chip silver">TICKET</span>
+                  <span className="cost-num">1</span>
+                </span>
               </button>
-            ) : null}
-            <button
-              type="button"
-              className="bc-gold-btn primary lg"
-              disabled={spinning}
-              onClick={() => doPull('single', false)}
-            >
-              單抽（🥫 {currentPool.singleCost}）
-            </button>
-            <button
-              type="button"
-              className="bc-gold-btn super lg"
-              disabled={spinning}
-              onClick={() => doPull('multi', false)}
-            >
-              {currentPool.multiCount} 連抽（🥫 {currentPool.multiCost}
-              {currentPool.guaranteedUber ? ' · 必中超激' : ''}）
-            </button>
-          </>
-        )}
-        <div className="bc-gacha-xp-mini">
-          <SpriteCut cut={IMG006.xpIcon} scale={0.7} />
-          <SpriteNumber value={String(save.xp)} font="xp" scale={0.54} gap={-2} />
+
+              <button
+                type="button"
+                className="gacha-real-btn"
+                disabled={spinning}
+                onClick={() => doPull('multi', true)}
+              >
+                <span className="gacha-btn-head">
+                  <em className="red-em">連續</em>轉蛋10次!!
+                </span>
+                <span className="gacha-btn-cost">
+                  <span className="ticket-chip silver">TICKET</span>
+                  <span className="cost-num">10</span>
+                </span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="gacha-real-btn"
+                disabled={spinning}
+                onClick={() => doPull('single', hasRareTicket)}
+              >
+                <span className="gacha-btn-head">轉蛋1次!!</span>
+                <span className="gacha-btn-cost">
+                  {hasRareTicket ? (
+                    <>
+                      <span className="ticket-chip gold">TICKET</span>
+                      <span className="cost-num">1</span>
+                    </>
+                  ) : (
+                    <>
+                      <SpriteCut cut={IMG006.catfoodCan} scale={0.78} />
+                      <span className="cost-num">{currentPool.singleCost}</span>
+                    </>
+                  )}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="gacha-real-btn"
+                disabled={spinning}
+                onClick={() => doPull('multi', false)}
+              >
+                <span className="gacha-btn-head">
+                  <em className="red-em">連續</em>轉蛋{currentPool.multiCount}次!!
+                </span>
+                <span className="gacha-btn-cost">
+                  <SpriteCut cut={IMG006.catfoodCan} scale={0.78} />
+                  <span className="cost-num">{currentPool.multiCost}</span>
+                </span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {errorMsg ? <div className="toast">{errorMsg}</div> : null}
+      {/* Bottom Smooth Wood Bar: Back Arrow (left) + Ticket Counter Pill (right-center) + 貓罐頭 (right) */}
+      <PonosBottomBar
+        save={save}
+        onBack={onBack}
+        backTitle="返回貓咪基地"
+        rightSlot={
+          <div className="gacha-bottom-ticket-pill" title={isNormal ? '持有貓咪轉蛋券' : '持有稀有轉蛋券'}>
+            <span className={`ticket-chip ${isNormal ? 'silver' : 'gold'}`}>TICKET</span>
+            <span className="ticket-pill-num">{isNormal ? save.normalTickets : save.rareTickets}</span>
+          </div>
+        }
+      />
+
+      {errorMsg ? <div className="bc-toast">{errorMsg}</div> : null}
+
+      {/* Official PONOS Native Rates / Info Dialog */}
+      {ratesOpen ? (
+        <div className="bc-modal-backdrop" onClick={() => setRatesOpen(false)}>
+          <div className="ponos-native-dialog" onClick={(e) => e.stopPropagation()}>
+            <h2>{currentPool.name} — 出現機率</h2>
+            <p className="ponos-native-desc">{currentPool.subtitle}</p>
+            <div className="bc-gacha-rates" style={{ justifyContent: 'center' }}>
+              {Object.entries(currentPool.rates).map(([r, pct]) => (
+                <span key={r} className={`rate-chip rarity-${r}`}>
+                  {r === 'normal'
+                    ? '基本'
+                    : r === 'rare'
+                      ? '稀有'
+                      : r === 'super_rare'
+                        ? '激稀有'
+                        : r === 'uber_rare'
+                          ? '超激稀有'
+                          : '傳說稀有'}{' '}
+                  {pct}%
+                </span>
+              ))}
+            </div>
+            <div className="ponos-dialog-btns">
+              <button type="button" className="bc-gold-btn primary" onClick={() => setRatesOpen(false)}>
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {results ? (
         <div className="bc-modal-backdrop" onClick={() => setResults(null)}>
-          <div className="bc-gacha-result-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="ponos-native-dialog bc-gacha-result-modal" onClick={(e) => e.stopPropagation()}>
             <h2>轉蛋結果（共 {results.length} 隻）</h2>
             <div className="bc-gacha-result-grid">
               {results.map((item, idx) => (
@@ -305,7 +430,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
                 </div>
               ))}
             </div>
-            <div className="bc-result-btns">
+            <div className="ponos-dialog-btns">
               <button type="button" className="bc-gold-btn primary" onClick={onOpenStorage}>
                 前往儲藏庫（使用 / 換XP / 換NP）
               </button>

@@ -127,46 +127,63 @@ export function BaseMenuScreen({
         </button>
       </div>
 
-      {/* Top Official Smooth Wood Bar (Left: 貓咪基地, Right: 經驗值 XP) */}
-      <PonosTopBar titleCut={IMG008.titleBase} save={save} />
-
-      {/* Pixel-Exact Official Cat Base Stage */}
-      <div className="ponos-base-exact-layer">
-        {/* LEFT TOP ROW: Only show User Rank / Switch Chapter / Calendar once unlocked (keeps fresh Cat Base 1:1 clean!) */}
-        {unlocks.userrank || save.sandboxMode ? (
-          <div className="base-abs-ur-strip official-left">
+      {/* Top Official Smooth Wood Bar (Left: 貓咪基地 + [⇄] chapter switch, Right: 經驗值 XP) */}
+      <PonosTopBar
+        titleCut={IMG008.titleBase}
+        titleExtra={
+          unlocks.userrank || save.sandboxMode ? (
             <button
               type="button"
-              className="base-switch-chapter-btn"
+              className="base-topbar-switch-btn"
               onClick={onBackChapters}
               title="切換篇章 / 移動至其他貓咪基地"
             >
-              <SpriteCut cut={IMG007_UI.switchChapterBtn} scale={1.06} />
+              <SpriteCut cut={IMG007_UI.switchChapterBtn} scale={0.96} />
             </button>
+          ) : null
+        }
+        save={save}
+      />
 
+      {/* Pixel-Exact Official Cat Base Stage (verified directly against Android 13 59d_base_clean.png!) */}
+      <div className="ponos-base-exact-layer">
+        {/* LEFT TOP ROW: Flush-left wooden User Rank pill + Calendar (matches 59d_base_clean.png 1:1!) */}
+        {unlocks.userrank || save.sandboxMode ? (
+          <div className="base-abs-ur-strip real-1to1">
             <button
               type="button"
-              className="base-wood-rank-btn"
+              className="base-wood-rank-pill real-1to1"
               onClick={onOpenUserRank}
               title="查看使用者等級獎勵"
             >
-              <SpriteCut cut={IMG007_UI.rankWoodBar} scale={0.92} />
-              <span className="rank-bar-lbl">使用者等級</span>
-              <span className="rank-bar-num">{userRank}</span>
-              <span className="rank-bar-info">
-                <SpriteCut cut={IMG007_UI.rankInfoBtn} scale={0.86} />
+              <span className="ur-info-dot">i</span>
+              <span className="ur-lcd-val">{userRank}</span>
+              <span className="ur-achieved-badge">
+                <SpriteCut cut={IMG007_UI.achievedBadge} scale={0.78} />
               </span>
             </button>
 
             <button
               type="button"
-              className="base-calendar-btn"
+              className="base-calendar-btn real-1to1"
               onClick={() => (unlocks.events ? onOpenEvents() : setMenuOpen(true))}
               title="活動日程 / 活動關卡"
             >
-              <SpriteCut cut={IMG007_UI.calendarBtn} scale={0.92} />
+              <SpriteCut cut={IMG007_UI.calendarBtn} scale={1.06} />
             </button>
           </div>
+        ) : null}
+
+        {/* UPPER-RIGHT: Official Green (i) Info button (59d_base_clean.png) */}
+        {unlocks.userrank || save.sandboxMode ? (
+          <button
+            type="button"
+            className="base-tr-info-btn"
+            onClick={() => setMenuOpen(true)}
+            title="系統選單與說明"
+          >
+            <SpriteCut cut={IMG007_UI.infoBtn} scale={1.06} />
+          </button>
         ) : null}
 
         {/* LEFT MAIN STACK: Official Giant Yellow Buttons + 選單 / 加碼多多 / 任務 directly below */}
@@ -277,43 +294,41 @@ export function BaseMenuScreen({
           ) : null}
         </div>
 
-        {/* Fridge & Gacha Pedestal: cleanly placed left of the bottom-right cat once unlocked (never blocking the cat!) */}
+        {/* Unified Bottom-Center Wooden Shelf: [儲藏庫 Fridge + 貓咪轉蛋 + 稀有轉蛋] (1:1 with 59d_base_clean.png!) */}
         {unlocks.gacha || storageCount > 0 || save.sandboxMode ? (
-          <div className="base-abs-bottom-facilities">
+          <div className="base-unified-wood-shelf real-1to1">
             <button
               type="button"
-              className="base-abs-fridge-inline"
+              className="base-shelf-fridge-btn"
               onClick={onOpenStorage}
               title="貓咪儲藏庫 & 藍球兌換"
             >
               <SpriteCut cut={IMG010.storageIcon} scale={0.96} />
-              <span className="ponos-fridge-lbl">
-                <SpriteCut cut={IMG010.storageText} scale={0.9} />
+              <span className="shelf-fridge-lbl">
+                <SpriteCut cut={IMG010.storageText} scale={0.92} />
               </span>
               {storageCount > 0 ? <span className="ponos-red-count">{storageCount}</span> : null}
             </button>
 
-            <div className="base-abs-gacha-pedestal inline-real">
-              <button
-                type="button"
-                className="ponos-cathead-gacha"
-                onClick={() => onOpenGacha('normal')}
-                title="前往貓咪轉蛋（普通轉蛋 / 藍球）"
-              >
-                <SpriteCut cut={IMG007_UI.gachaNormalHead} scale={1.0} />
-                <span className="ponos-ticket-badge silver">{save.normalTickets}</span>
-              </button>
+            <button
+              type="button"
+              className="ponos-cathead-gacha real-1to1"
+              onClick={() => onOpenGacha('normal')}
+              title="前往貓咪轉蛋（普通轉蛋 / 藍球）"
+            >
+              <SpriteCut cut={IMG007_UI.gachaNormalHead} scale={1.06} />
+              {save.normalTickets > 0 ? <span className="ponos-red-ticket-sq">{save.normalTickets}</span> : null}
+            </button>
 
-              <button
-                type="button"
-                className="ponos-cathead-gacha"
-                onClick={() => onOpenGacha('rare')}
-                title="前往稀有轉蛋"
-              >
-                <SpriteCut cut={IMG007_UI.gachaRareHead} scale={1.0} />
-                <span className="ponos-ticket-badge gold">{save.rareTickets}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="ponos-cathead-gacha real-1to1"
+              onClick={() => onOpenGacha('rare')}
+              title="前往稀有轉蛋"
+            >
+              <SpriteCut cut={IMG007_UI.gachaRareHead} scale={1.06} />
+              {save.rareTickets > 0 ? <span className="ponos-red-ticket-sq">{save.rareTickets}</span> : null}
+            </button>
           </div>
         ) : null}
       </div>

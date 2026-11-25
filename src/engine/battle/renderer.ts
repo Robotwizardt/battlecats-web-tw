@@ -68,11 +68,13 @@ export function renderBattleCanvas(
   engine: BattleEngine,
   assets: BattleRenderAssets,
   camera: BattleCamera,
+  useTwoRows = false,
 ): void {
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
-  // 1:1 Android 13 ground line (y ≈ 525 -> grass band + zig-zag brown sawtooth border at y ≈ 580!)
-  const groundY = Math.round(h * 0.75);
+  // 1:1 Android 13 ground line: keep castles & all walking units cleanly ABOVE both 1-row & 2-row docks,
+  // and keep castle HP digits cleanly BELOW the top-right SPEED UP / Cat God buttons!
+  const groundY = Math.round(h * (useTwoRows ? 0.675 : 0.715));
   const scale = camera.scale;
 
   // Screen shake during boss shockwave
@@ -154,10 +156,10 @@ export function renderBattleCanvas(
     const srcGndH = img.naturalHeight - srcGndY;
     if (srcGndH > 8) {
       const dstGndW = srcHorizonW * scale * 1.95;
-      const dstGndH = Math.max(h - groundY + 120, srcGndH * scale * 1.95);
+      const dstGndH = Math.max(h - groundY + 140, srcGndH * scale * 1.95);
       const groundShift = (-camera.offsetX * scale) % dstGndW;
       for (let x = groundShift - dstGndW; x < w + dstGndW; x += dstGndW) {
-        ctx.drawImage(img, 0, srcGndY, srcHorizonW, srcGndH, x, groundY - 82, dstGndW, dstGndH);
+        ctx.drawImage(img, 0, srcGndY, srcHorizonW, srcGndH, x, groundY - 72, dstGndW, dstGndH);
       }
     }
   }
@@ -213,9 +215,9 @@ export function renderBattleCanvas(
       }
     }
 
-    // 1:1 Android 13: ONLY crisp img001_tw castle HP digits floating high above castle (NO red/blue HP bar rectangle!)
+    // 1:1 Android 13: ONLY crisp img001_tw castle HP digits floating cleanly above castle (never colliding with top-right buttons!)
     const labelCenter = side === 'cat' ? sx + baseW * 0.34 : sx - baseW * 0.34;
-    const hpY = groundY - baseH - 46;
+    const hpY = Math.max(134, groundY - baseH - 42);
     drawCastleHpSprites(ctx, assets.img001, `${Math.ceil(hp)}/${maxHp}`, labelCenter, hpY, 1.24);
   };
 
@@ -242,7 +244,7 @@ export function renderBattleCanvas(
   for (const ent of sorted) {
     const sx = worldToScreenX(ent.x);
     if (sx < -240 || sx > w + 240) continue;
-    const laneOffset = (ent.zLayer - 4.5) * 5.2;
+    const laneOffset = (ent.zLayer - 4.5) * 3.6;
     const sy = groundY + laneOffset - ent.kbJumpY * scale;
 
     if (ent.state === 'warped') continue;

@@ -7,8 +7,7 @@ import {
 } from '../game/saveStore';
 import type { GameItemDef, GamatotoAreaDef, GamatotoData } from '../game/types';
 import { useJson } from '../game/useJson';
-import { SpriteCut } from './ponos/SpriteCut';
-import { IMG006 } from './ponos/cuts';
+import { PonosBottomBar } from './ponos/PonosChrome';
 
 interface Props {
   save: SaveData;
@@ -79,22 +78,14 @@ export function GamatotoScreen({ save, onUpdateSave, onBack }: Props) {
   };
 
   return (
-    <div className="bc-ponos-page bc-gamatoto-page">
-      <div className="bc-ponos-topbar">
-        <button type="button" className="bc-back-circle" onClick={onBack} title="返回基地">
-          <SpriteCut cut={IMG006.backCircle} scale={0.62} />
-          <span className="bc-back-arrow">
-            <SpriteCut cut={IMG006.backArrow} scale={0.58} />
-          </span>
-        </button>
-
-        <div className="bc-base-banner-title">
-          🧭 加碼多多探險隊（GAMATOTO）· Lv.{g.level}
-        </div>
-
-        <div className="bc-resource-pills">
-          <span className="pill-gold">隊員 {g.helpers} / 10（+{g.helpers * 8}%）</span>
-          <span className="pill-dark">
+    <div className="ponos-gamatoto-root real-1to1">
+      {/* Official Hanging Wooden Sign (64_gamatoto_full.png!) + Top-Right Status Pill */}
+      <div className="gama-real-header">
+        <div className="gama-wood-plaque">加碼多多探險隊</div>
+        <div className="gama-status-pills">
+          <span className="gama-wood-chip">Lv.{g.level}</span>
+          <span className="gama-wood-chip">隊員 {g.helpers}/10（+{g.helpers * 8}%）</span>
+          <span className="gama-wood-chip">
             EXP {g.xp.toLocaleString()} / {nextLvXp.toLocaleString()}
           </span>
         </div>
@@ -102,78 +93,78 @@ export function GamatotoScreen({ save, onUpdateSave, onBack }: Props) {
 
       {toast ? <div className="bc-toast">{toast}</div> : null}
 
-      {activeArea ? (
-        <div className="bc-gama-active-banner">
-          <div>
-            <b>正在探險：{activeArea.name}（{g.durationHours} 小時行程）</b>
-            <div className="bc-gama-timer">
-              {isFinished ? '🎉 探險隊已經平安歸來！快來領取戰利品！' : `距離歸來剩餘：${formatRemaining(remainingMs)}`}
+      <div className="gama-real-body">
+        {activeArea ? (
+          <div className="bc-gama-active-banner real-1to1">
+            <div>
+              <b>正在探險：{activeArea.name}（{g.durationHours} 小時行程）</b>
+              <div className="bc-gama-timer">
+                {isFinished ? '探險隊已經平安歸來！快來領取戰利品！' : `距離歸來剩餘：${formatRemaining(remainingMs)}`}
+              </div>
+            </div>
+            <div className="bc-gama-active-actions">
+              {isFinished ? (
+                <button type="button" className="bc-gold-btn" onClick={() => claim(false)}>
+                  領取探險成果
+                </button>
+              ) : (
+                <button type="button" className="bc-gold-btn" onClick={() => claim(true)}>
+                  貓薄荷維他命加速歸來
+                </button>
+              )}
             </div>
           </div>
-          <div className="bc-gama-active-actions">
-            {isFinished ? (
-              <button type="button" className="bc-gold-btn" onClick={() => claim(false)}>
-                🎁 領取探險成果
-              </button>
-            ) : (
-              <button type="button" className="bc-mini-dev cf" onClick={() => claim(true)}>
-                ⚡ 貓薄荷維他命加速歸來
-              </button>
-            )}
-          </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {report ? (
-        <div className="bc-gama-report">
-          <div className="bc-gama-report-head">
-            <h3>📜 「{report.areaName}」探險報告書</h3>
-            <button type="button" className="bc-mini-dev" onClick={() => setReport(null)}>
-              關閉
-            </button>
+        {report ? (
+          <div className="bc-gama-report real-1to1">
+            <div className="bc-gama-report-head">
+              <h3>「{report.areaName}」探險報告書</h3>
+              <button type="button" className="bc-gold-btn" onClick={() => setReport(null)}>
+                關閉
+              </button>
+            </div>
+            <ul className="bc-gama-logs">
+              {report.logs.map((l, idx) => (
+                <li key={idx}>{l}</li>
+              ))}
+            </ul>
+            <div className="bc-gama-rewards">
+              <span className="pill-gold">XP +{report.xpEarned.toLocaleString()}</span>
+              <span className="pill-gold">貓罐頭 +{report.catfoodEarned}</span>
+              <span className="pill-dark">隊伍經驗 +{report.gamatotoXpEarned}</span>
+              {report.leveledUp ? <span className="pill-gold">升級至 Lv.{report.newLevel}！</span> : null}
+              {report.helperFound ? <span className="pill-gold">招募到新隊員 +1！</span> : null}
+              {report.droppedItems.map((d) => {
+                const it = itemById.get(d.itemId);
+                return (
+                  <span key={d.itemId} className="bc-gama-drop-chip">
+                    {it?.icon ? <img src={it.icon} alt="" /> : null}
+                    {it?.name ?? `道具 #${d.itemId}`} ×{d.count}
+                  </span>
+                );
+              })}
+            </div>
           </div>
-          <ul className="bc-gama-logs">
-            {report.logs.map((l, idx) => (
-              <li key={idx}>{l}</li>
-            ))}
-          </ul>
-          <div className="bc-gama-rewards">
-            <span className="pill-gold">✨ XP +{report.xpEarned.toLocaleString()}</span>
-            <span className="pill-gold">🥫 貓罐頭 +{report.catfoodEarned}</span>
-            <span className="pill-dark">🧭 隊伍經驗 +{report.gamatotoXpEarned}</span>
-            {report.leveledUp ? <span className="pill-gold">⬆ 升級至 Lv.{report.newLevel}！</span> : null}
-            {report.helperFound ? <span className="pill-gold">🐱 招募到新隊員 +1！</span> : null}
-            {report.droppedItems.map((d) => {
-              const it = itemById.get(d.itemId);
-              return (
-                <span key={d.itemId} className="bc-gama-drop-chip">
-                  {it?.icon ? <img src={it.icon} alt="" /> : null}
-                  {it?.name ?? `道具 #${d.itemId}`} ×{d.count}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      <div className="bc-ponos-content">
-        <div className="bc-gama-grid">
+        <div className="bc-gama-grid real-1to1">
           {gData.areas.map((area) => {
             const unlocked = save.sandboxMode || g.level >= area.unlockLevel;
             const busy = activeArea !== null;
             return (
-              <div key={area.id} className={`bc-gama-card ${unlocked ? '' : 'locked'}`}>
+              <div key={area.id} className={`bc-gama-card real-1to1 ${unlocked ? '' : 'locked'}`}>
                 <div className="bc-gama-card-head">
                   <b>
                     {String(area.id + 1).padStart(2, '0')}. {area.name}
                   </b>
                   <span className="lv-tag">
-                    {unlocked ? `探險經驗 +${area.gamatotoXp}` : `🔒 需 Lv.${area.unlockLevel}`}
+                    {unlocked ? `隊伍EXP +${area.gamatotoXp}` : `需 Lv.${area.unlockLevel}`}
                   </span>
                 </div>
                 <div className="bc-gama-drops-preview">
                   <span>可尋獲：</span>
-                  <span className="bc-gama-drop-mini">🥫 罐頭</span>
+                  <span className="bc-gama-drop-mini">貓罐頭</span>
                   {area.dropItemIds
                     .filter((id) => id !== 22)
                     .map((iid) => {
@@ -204,6 +195,10 @@ export function GamatotoScreen({ save, onUpdateSave, onBack }: Props) {
           })}
         </div>
       </div>
+
+      {/* Authentic Brown Zigzag Soil Edge + Official Bottom Wood Bar (64_gamatoto_full.png!) */}
+      <div className="gama-soil-zigzag" aria-hidden="true" />
+      <PonosBottomBar save={save} onBack={onBack} backTitle="返回貓咪基地" />
     </div>
   );
 }

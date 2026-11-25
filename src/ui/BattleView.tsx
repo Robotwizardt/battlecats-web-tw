@@ -202,82 +202,134 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   const currentChapter = chaptersReq.data?.[chapterIdx] ?? null;
   const currentStage = archiveStage ?? dojoStage ?? towerFloor ?? akuStage ?? eventStage ?? solRun?.stage ?? catfruitStage ?? currentChapter?.stages[stageIdx] ?? null;
 
-  const syncHud = useCallback(
-    (eng: BattleEngine) => {
-      const snap = eng.getSnapshot();
-      setSnapshot(snap);
-      setSlots(eng.slots.map((s) => ({ ...s })));
-      if (snap.bossBgmActive && !lastBossBgmRef.current && eng.stage.bossBgmId >= 0) {
-        lastBossBgmRef.current = true;
-        soundRef.current?.playBgm(eng.stage.bossBgmId);
-      }
-      const isCannonReady = snap.cannonCharge >= snap.cannonMaxCharge && !snap.cannonBeam.active;
-      if (isCannonReady && !lastCannonReadyRef.current) {
-        lastCannonReadyRef.current = true;
-        soundRef.current?.playSfxId(UI_SFX.cannonReady, 0.9);
-      } else if (!isCannonReady) {
-        lastCannonReadyRef.current = false;
-      }
-      if (snap.outcome === 'victory' && !rewardClaimedRef.current && currentChapter && currentStage) {
-        rewardClaimedRef.current = true;
-        let capturedReward: StageRewardResult | null = null;
-        updateSave((prev) => {
-          const res = archiveStage
-            ? applyArchiveVictoryToSave(prev, archiveStage, aggregated.xpMult, Math.random, battleItems)
-            : dojoStage
-              ? applyDojoResultToSave(prev, dojoStage, snap.dojoScore, aggregated.xpMult, battleItems)
-            : towerFloor
-              ? applyTowerVictoryToSave(prev, towerFloor, aggregated.xpMult, Math.random, battleItems)
-            : akuStage
-              ? applyAkuVictoryToSave(prev, akuStage, aggregated.xpMult, Math.random, battleItems)
-            : eventStage
-              ? applyEventVictoryToSave(prev, eventStage, aggregated.xpMult, Math.random, battleItems)
-            : solRun
-              ? applySolVictoryToSave(prev, solRun.sub, solRun.stage, solRun.crown, aggregated.xpMult, Math.random, battleItems)
-            : catfruitStage
-              ? applyCatfruitVictoryToSave(prev, catfruitStage, aggregated.xpMult, Math.random, battleItems)
-              : applyStageVictoryToSave(prev, currentChapter.chapter, currentStage, aggregated.xpMult, Math.random, battleItems);
-          capturedReward = res.reward;
-          return res.next;
-        });
-        setLastReward(capturedReward);
-      }
-    },
-    [archiveStage, dojoStage, towerFloor, akuStage, eventStage, solRun, catfruitStage, currentChapter, currentStage, aggregated.xpMult, battleItems, updateSave],
-  );
+  // Keep latest save/config in refs so mutating save (on Victory reward or Cat God spend) NEVER resets the running battle!
+  const latestRef = useRef({
+    save,
+    updateSave,
+    currentChapter,
+    currentStage,
+    activeLineup,
+    activeCombos,
+    enemiesMap,
+    bgs: bgsReq.data,
+    aggregated,
+    treasureBonuses,
+    battleItems,
+    archiveStage,
+    dojoStage,
+    towerFloor,
+    akuStage,
+    eventStage,
+    solRun,
+    catfruitStage,
+  });
+  latestRef.current = {
+    save,
+    updateSave,
+    currentChapter,
+    currentStage,
+    activeLineup,
+    activeCombos,
+    enemiesMap,
+    bgs: bgsReq.data,
+    aggregated,
+    treasureBonuses,
+    battleItems,
+    archiveStage,
+    dojoStage,
+    towerFloor,
+    akuStage,
+    eventStage,
+    solRun,
+    catfruitStage,
+  };
 
-  // Initialize battle engine & load all stage/unit/enemy anims (supports all 882 cats + 792 enemies!)
+  const syncHud = useCallback((eng: BattleEngine) => {
+    const snap = eng.getSnapshot();
+    setSnapshot(snap);
+    setSlots(eng.slots.map((s) => ({ ...s })));
+    if (snap.bossBgmActive && !lastBossBgmRef.current && eng.stage.bossBgmId >= 0) {
+      lastBossBgmRef.current = true;
+      soundRef.current?.playBgm(eng.stage.bossBgmId);
+    }
+    const isCannonReady = snap.cannonCharge >= snap.cannonMaxCharge && !snap.cannonBeam.active;
+    if (isCannonReady && !lastCannonReadyRef.current) {
+      lastCannonReadyRef.current = true;
+      soundRef.current?.playSfxId(UI_SFX.cannonReady, 0.9);
+    } else if (!isCannonReady) {
+      lastCannonReadyRef.current = false;
+    }
+    const cur = latestRef.current;
+    if (snap.outcome === 'victory' && !rewardClaimedRef.current && cur.currentChapter && cur.currentStage) {
+      rewardClaimedRef.current = true;
+      const res = cur.archiveStage
+        ? applyArchiveVictoryToSave(cur.save, cur.archiveStage, cur.aggregated.xpMult, Math.random, cur.battleItems)
+        : cur.dojoStage
+          ? applyDojoResultToSave(cur.save, cur.dojoStage, snap.dojoScore, cur.aggregated.xpMult, cur.battleItems)
+        : cur.towerFloor
+          ? applyTowerVictoryToSave(cur.save, cur.towerFloor, cur.aggregated.xpMult, Math.random, cur.battleItems)
+        : cur.akuStage
+          ? applyAkuVictoryToSave(cur.save, cur.akuStage, cur.aggregated.xpMult, Math.random, cur.battleItems)
+        : cur.eventStage
+          ? applyEventVictoryToSave(cur.save, cur.eventStage, cur.aggregated.xpMult, Math.random, cur.battleItems)
+        : cur.solRun
+          ? applySolVictoryToSave(cur.save, cur.solRun.sub, cur.solRun.stage, cur.solRun.crown, cur.aggregated.xpMult, Math.random, cur.battleItems)
+        : cur.catfruitStage
+          ? applyCatfruitVictoryToSave(cur.save, cur.catfruitStage, cur.aggregated.xpMult, Math.random, cur.battleItems)
+          : applyStageVictoryToSave(cur.save, cur.currentChapter.chapter, cur.currentStage, cur.aggregated.xpMult, Math.random, cur.battleItems);
+      setLastReward(res.reward);
+      cur.updateSave(() => res.next);
+    }
+  }, []);
+
+  const dataReady = Boolean(currentChapter && currentStage && activeLineup.length > 0 && enemiesMap.size > 0);
+  const battleKey = [
+    chapterIdx,
+    stageIdx,
+    archiveStage?.code ?? '',
+    dojoStage?.id ?? '',
+    towerFloor?.id ?? '',
+    akuStage?.code ?? '',
+    eventStage?.code ?? '',
+    solRun ? `${solRun.sub.id}:${solRun.stage.code}:${solRun.crown}` : '',
+    catfruitStage?.id ?? '',
+    runToken,
+  ].join('|');
+
+  // Initialize battle engine ONLY when data becomes ready or the selected stage / runToken changes!
   useEffect(() => {
-    if (!currentChapter || !currentStage || activeLineup.length === 0 || enemiesMap.size === 0) return;
+    if (!dataReady) return;
+    const cur = latestRef.current;
+    if (!cur.currentChapter || !cur.currentStage || cur.activeLineup.length === 0 || cur.enemiesMap.size === 0) return;
 
     let alive = true;
     const animDurations = new Map<string, number>();
 
     const archiveCostMult =
-      archiveStage?.outbreakChapter === 0 ? 1.0 : archiveStage?.outbreakChapter === 2 ? 2.0 : 1.5;
+      cur.archiveStage?.outbreakChapter === 0 ? 1.0 : cur.archiveStage?.outbreakChapter === 2 ? 2.0 : 1.5;
 
     const engine = new BattleEngine({
-      stage: currentStage,
-      lineup: activeLineup,
-      enemies: enemiesMap,
+      stage: cur.currentStage,
+      lineup: cur.activeLineup,
+      enemies: cur.enemiesMap,
       animDurations,
-      seed: 157000 + currentChapter.chapter * 1000 + currentStage.id * 31 + runToken,
-      chapterCostMult: archiveStage
+      seed: 157000 + cur.currentChapter.chapter * 1000 + cur.currentStage.id * 31 + runToken,
+      chapterCostMult: cur.archiveStage
         ? archiveCostMult
-        : dojoStage || towerFloor || akuStage || eventStage || solRun || catfruitStage
+        : cur.dojoStage || cur.towerFloor || cur.akuStage || cur.eventStage || cur.solRun || cur.catfruitStage
           ? 1.5
-          : currentChapter.costMult,
-      chapterEnemyMult: solRun
-        ? (solRun.sub.crownMults[solRun.crown - 1] ?? 100) / 100
-        : archiveStage || dojoStage || towerFloor || akuStage || eventStage || catfruitStage
+          : cur.currentChapter.costMult,
+      chapterEnemyMult: cur.solRun
+        ? (cur.solRun.sub.crownMults[cur.solRun.crown - 1] ?? 100) / 100
+        : cur.archiveStage || cur.dojoStage || cur.towerFloor || cur.akuStage || cur.eventStage || cur.catfruitStage
           ? 1.0
-          : currentChapter.enemyMult,
-      catBaseHp: 1000 + ((save.cannonLevels[0] ?? 1) - 1) * 400 + (treasureBonuses?.baseHpBonus ?? 0),
-      bonuses: aggregated.battle,
-      battleItems,
-      cannonType: save.equippedCannon ?? 0,
-      cannonLevel: save.cannonLevels[save.equippedCannon ?? 0] ?? 1,
-      timeLimitFrames: dojoStage ? dojoStage.timeLimitSeconds * 30 : 0,
+          : cur.currentChapter.enemyMult,
+      catBaseHp: 1000 + ((cur.save.cannonLevels[0] ?? 1) - 1) * 400 + (cur.treasureBonuses?.baseHpBonus ?? 0),
+      bonuses: cur.aggregated.battle,
+      battleItems: cur.battleItems,
+      cannonType: cur.save.equippedCannon ?? 0,
+      cannonLevel: cur.save.cannonLevels[cur.save.equippedCannon ?? 0] ?? 1,
+      timeLimitFrames: cur.dojoStage ? cur.dojoStage.timeLimitSeconds * 30 : 0,
       onEvent: (ev) => soundRef.current?.playEvent(ev),
     });
     engineRef.current = engine;
@@ -288,8 +340,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     setMenuOpen(false);
     syncHud(engine);
 
-    soundRef.current?.playBgm(currentStage.bgmId || 3);
-    if (activeCombos.length > 0) {
+    soundRef.current?.playBgm(cur.currentStage.bgmId || 3);
+    if (cur.activeCombos.length > 0) {
       soundRef.current?.playSfxId(UI_SFX.combo, 0.85);
     }
 
@@ -297,22 +349,22 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     const maxOffset = Math.max(0, engine.stageWidth - visibleWorld);
     cameraRef.current.offsetX = Math.max(0, Math.min(maxOffset, engine.catBaseX - visibleWorld + 260));
 
-    const bgGrad = bgsReq.data?.find((b) => b.id === currentStage.bgId) ?? bgsReq.data?.[0] ?? null;
+    const bgGrad = cur.bgs?.find((b) => b.id === cur.currentStage!.bgId) ?? cur.bgs?.[0] ?? null;
     assetsRef.current.bgGradient = bgGrad;
 
-    const bgUrl = `/assets/ui/bg${String(currentStage.bgId).padStart(3, '0')}.png`;
+    const bgUrl = `/assets/ui/bg${String(cur.currentStage.bgId).padStart(3, '0')}.png`;
     // Authentic TW EoC castle mapping: Taiwan (stage 0) has twIndex=45 -> ec045_tw.png (not Alaska ec000_tw.png!)
     const isMainlineEoc =
-      !archiveStage &&
-      !dojoStage &&
-      !towerFloor &&
-      !akuStage &&
-      !eventStage &&
-      !solRun &&
-      !catfruitStage &&
-      currentChapter.saga === 'eoc' &&
-      typeof currentStage.twIndex === 'number';
-    const resolvedCastleId = isMainlineEoc ? currentStage.twIndex! : currentStage.castleId;
+      !cur.archiveStage &&
+      !cur.dojoStage &&
+      !cur.towerFloor &&
+      !cur.akuStage &&
+      !cur.eventStage &&
+      !cur.solRun &&
+      !cur.catfruitStage &&
+      cur.currentChapter.saga === 'eoc' &&
+      typeof cur.currentStage.twIndex === 'number';
+    const resolvedCastleId = isMainlineEoc ? cur.currentStage.twIndex! : cur.currentStage.castleId;
     const enemyCastleUrl = `/assets/ui/ec${String(Math.max(0, resolvedCastleId)).padStart(3, '0')}_tw.png`;
     const catCastleUrl = `/assets/ui/cat_castle_000.png`;
 
@@ -329,7 +381,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
 
     const keys = new Set<string>();
     for (const s of engine.slots) keys.add(s.animKey);
-    for (const w of currentStage.waves) {
+    for (const w of cur.currentStage.waves) {
       keys.add(`enemy_${String(w.enemyId).padStart(3, '0')}_e`);
     }
 
@@ -353,25 +405,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     return () => {
       alive = false;
     };
-  }, [
-    currentChapter,
-    currentStage,
-    activeLineup,
-    activeCombos.length,
-    enemiesMap,
-    bgsReq.data,
-    aggregated.battle,
-    battleItems,
-    save.equippedCannon,
-    save.cannonLevels,
-    dojoStage,
-    towerFloor,
-    akuStage,
-    eventStage,
-    solRun,
-    runToken,
-    syncHud,
-  ]);
+  }, [dataReady, battleKey, runToken, syncHud]);
 
   // Fixed-timestep 30Hz loop
   useEffect(() => {
@@ -407,7 +441,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         if (canvas) {
           const ctx = canvas.getContext('2d');
           if (ctx) {
-            renderBattleCanvas(ctx, engine, assetsRef.current, cameraRef.current);
+            renderBattleCanvas(ctx, engine, assetsRef.current, cameraRef.current, engine.slots.length > 5);
           }
         }
       }
@@ -790,9 +824,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
               ))}
             </div>
           ) : null}
-          <span className="bc-cannon-label">
-            <SpriteCut cut={cannonBlink ? IMG002.cannonFontBlink : IMG002.cannonFont} scale={0.86} />
-          </span>
+          {cannonReady ? (
+            <span className="bc-cannon-label">
+              <SpriteCut cut={cannonBlink ? IMG002.cannonFontBlink : IMG002.cannonFont} scale={0.86} />
+            </span>
+          ) : null}
         </button>
       </div>
 

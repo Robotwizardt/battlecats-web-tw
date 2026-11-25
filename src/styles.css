@@ -9995,3 +9995,1078 @@ button {
   max-height: none;
   object-fit: fill;
 }
+
+/* ============================================================================
+ * 1:1 UNLOCKED ENDGAME CALIBRATION (55_chapters_full.png & 59d_base_clean.png)
+ * ============================================================================ */
+
+/* Top Bar Left Group with inline [⇄] Switch Chapter Icon (59d_base_clean.png) */
+.ponos-wood-left-group {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 100%;
+}
+
+.ponos-wood-left-group:has(.ponos-wood-title-extra) .ponos-wood-title-wrap {
+  width: 196px;
+}
+
+.ponos-wood-title-extra {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+  z-index: 3;
+}
+
+.base-topbar-switch-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 1. CHAPTER SELECT OVER TITLE SCREEN (1:1 with Android 13 55_chapters_full.png!) */
+.ponos-chapter-overlay-root.real-1to1 .bc-title-logo-wrap.real-1to1 {
+  top: 8px;
+}
+
+.ponos-aku-portal-btn.real-1to1 {
+  position: absolute;
+  top: 52px;
+  right: 16px;
+  left: auto;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.ponos-chapter-dark-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 270px;
+  height: 328px;
+  background: rgba(0, 0, 0, 0.36);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.ponos-chapter-x-circle {
+  position: absolute;
+  right: 16px;
+  top: 218px;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  border: 5px solid #000000;
+  background: linear-gradient(180deg, #ffe347 0%, #f5a600 100%);
+  color: #ffffff;
+  font-size: 46px;
+  font-weight: 900;
+  line-height: 1;
+  -webkit-text-stroke: 3px #000000;
+  paint-order: stroke fill;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-chapter-bubble.real-1to1 {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 212px;
+  min-width: 316px;
+  max-width: 560px;
+  min-height: 68px;
+  padding: 8px 24px;
+  background: #ffd800;
+  border: 4px solid #000000;
+  border-radius: 14px;
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.ponos-chapter-bubble.real-1to1::before {
+  content: '';
+  position: absolute;
+  left: 26px;
+  bottom: -24px;
+  border-width: 24px 16px 0 6px;
+  border-style: solid;
+  border-color: #000000 transparent transparent transparent;
+}
+
+.ponos-chapter-bubble.real-1to1::after {
+  content: '';
+  position: absolute;
+  left: 30px;
+  bottom: -16px;
+  border-width: 18px 11px 0 4px;
+  border-style: solid;
+  border-color: #ffd800 transparent transparent transparent;
+}
+
+.ponos-chapter-bubble-txt.real-1to1 {
+  position: static;
+  width: auto;
+  font-size: 20px;
+  font-weight: 900;
+  color: #111111;
+  line-height: 1.3;
+}
+
+.ponos-chapter-band-carousel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 288px;
+  height: 300px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-chapter-cards-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+}
+
+.ponos-chapter-real-card {
+  position: relative;
+  padding: 0;
+  border-radius: 0;
+  background: #000000;
+  cursor: pointer;
+  overflow: visible;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-chapter-real-card.center {
+  border: 4px solid #f7d22d;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  z-index: 4;
+}
+
+.ponos-chapter-real-card.side {
+  border: 4px solid #000000;
+  filter: brightness(0.46);
+  z-index: 2;
+}
+
+.ponos-chapter-real-card.side:hover {
+  filter: brightness(0.72);
+}
+
+.ponos-chapter-real-card.locked {
+  filter: brightness(0.42) grayscale(0.65);
+}
+
+.ponos-chapter-blue-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 82px;
+  height: 112px;
+  border: none;
+  background: transparent;
+  color: rgba(112, 148, 224, 0.8);
+  font-size: 76px;
+  line-height: 1;
+  -webkit-text-stroke: 3px #ffffff;
+  paint-order: stroke fill;
+  cursor: pointer;
+  z-index: 12;
+}
+
+.ponos-chapter-blue-arrow.left {
+  left: 96px;
+}
+
+.ponos-chapter-blue-arrow.right {
+  right: 96px;
+}
+
+.ponos-card-footer.real-1to1 {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  background: rgba(0, 0, 0, 0.68);
+  border-radius: 6px;
+  color: #ffe347;
+  font-size: 16px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+/* 2. FULL UNLOCKED CAT BASE (1:1 with Android 13 59d_base_clean.png!) */
+.ponos-fusuma-backdrop {
+  z-index: 1 !important;
+}
+
+.ponos-base-exact-layer {
+  z-index: 5 !important;
+  pointer-events: none;
+}
+
+.ponos-base-exact-layer > * {
+  pointer-events: auto;
+}
+
+.base-abs-ur-strip.real-1to1 {
+  position: absolute;
+  left: 0;
+  top: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.base-wood-rank-pill.real-1to1 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 12px 0 18px;
+  background: linear-gradient(180deg, #b87b44 0%, #875024 65%, #653816 100%);
+  border: 4px solid #1a0d05;
+  border-left: none;
+  border-radius: 0 27px 27px 0;
+  cursor: pointer;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+.base-wood-rank-pill.real-1to1 .ur-info-dot {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid #2b1608;
+  background: linear-gradient(180deg, #e0aa6e 0%, #995d2d 100%);
+  color: #2b1608;
+  font-size: 20px;
+  font-weight: 900;
+  font-family: Georgia, serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.base-wood-rank-pill.real-1to1 .ur-lcd-val {
+  min-width: 174px;
+  height: 36px;
+  padding: 0 14px;
+  background: #040404;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-family: 'Courier New', monospace;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  color: #f6c915;
+}
+
+.base-wood-rank-pill.real-1to1 .ur-achieved-badge {
+  position: absolute;
+  right: -10px;
+  top: -14px;
+  pointer-events: none;
+}
+
+.base-calendar-btn.real-1to1 {
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+}
+
+.base-tr-info-btn {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  z-index: 10;
+}
+
+.base-abs-left-buttons.official-stack.with-ur {
+  top: 90px;
+  left: 22px;
+  gap: 16px;
+}
+
+.base-abs-left-buttons.official-stack .base-left-three-icons {
+  width: 422px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px 0;
+}
+
+/* Unified Bottom-Center Rounded Wooden Shelf for [儲藏庫 + 貓咪轉蛋 + 稀有轉蛋] */
+.base-unified-wood-shelf.real-1to1 {
+  position: absolute;
+  left: 472px;
+  bottom: 10px;
+  z-index: 8;
+  height: 106px;
+  padding: 0 18px 4px;
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  background: linear-gradient(180deg, #c2854d 0%, #9b5e2e 52%, #76421b 100%);
+  border: 4px solid #231105;
+  border-radius: 24px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 224, 178, 0.35),
+    0 5px 12px rgba(0, 0, 0, 0.5);
+}
+
+.base-shelf-fridge-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.shelf-fridge-lbl {
+  margin-top: -10px;
+  z-index: 2;
+}
+
+.ponos-cathead-gacha.real-1to1 {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.ponos-red-ticket-sq {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 5px;
+  background: #dc2626;
+  border: 2px solid #2b0808;
+  border-radius: 4px;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  text-shadow: 0 1px 0 #000;
+}
+
+/* ============================================================================
+ * 1:1 REAL GACHA, GAMATOTO & UNLOCKED SUB-SCREENS
+ * Matched to 62_gacha_normal.png, 62b_gacha_rare_clean.png & 64_gamatoto_full.png
+ * ============================================================================ */
+
+/* 3. GACHA SCREEN 1:1 */
+.ponos-gacha-root.real-1to1 {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ponos-gacha-root.normal-theme {
+  background: radial-gradient(ellipse 68% 64% at 50% 60%, #6d99a4 0%, #3a5c66 48%, #1a3037 100%);
+}
+
+.ponos-gacha-root.rare-theme {
+  background: radial-gradient(ellipse 72% 66% at 50% 62%, #7d3f96 0%, #481d5c 50%, #240c30 100%);
+}
+
+.ponos-gacha-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.ponos-gacha-top-row {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 8px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ponos-gacha-capsule-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gacha-capsule-tab {
+  position: relative;
+  height: 58px;
+  min-width: 196px;
+  padding: 0 18px;
+  border-radius: 30px;
+  border: 4px solid #121212;
+  background: linear-gradient(180deg, #e2e8f0 0%, #94a3b8 100%);
+  overflow: hidden;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: brightness(0.75);
+}
+
+.gacha-capsule-tab.active {
+  filter: none;
+  border-color: #ffe347;
+  box-shadow: 0 0 0 3px #000000, 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.gacha-capsule-tab.rare-tab.active {
+  border-color: #e81cff;
+}
+
+.gacha-capsule-tab .tab-bnr-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.88;
+}
+
+.gacha-capsule-tab .tab-label {
+  position: relative;
+  z-index: 2;
+  font-size: 20px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+  white-space: nowrap;
+}
+
+.gacha-info-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+}
+
+.gacha-side-tri {
+  position: absolute;
+  top: 44%;
+  transform: translateY(-50%);
+  width: 58px;
+  height: 92px;
+  border: none;
+  background: transparent;
+  color: #ffcc00;
+  font-size: 56px;
+  line-height: 1;
+  -webkit-text-stroke: 3px #000000;
+  paint-order: stroke fill;
+  cursor: pointer;
+  z-index: 10;
+}
+
+.gacha-side-tri.left {
+  left: 10px;
+}
+
+.gacha-side-tri.right {
+  right: 10px;
+}
+
+.ponos-gacha-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-top: -18px;
+  z-index: 4;
+}
+
+.ponos-gacha-banner-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.ponos-gacha-banner-frame {
+  width: 960px;
+  max-width: 82vw;
+  border-radius: 18px;
+  border: 5px solid #ffffff;
+  outline: 4px solid #000000;
+  overflow: hidden;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  background: #000000;
+}
+
+.ponos-gacha-banner-frame img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.ponos-gacha-banner-sub {
+  font-size: 20px;
+  font-weight: 900;
+  color: #ffe347;
+  -webkit-text-stroke: 1.5px #000000;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+
+.ponos-gacha-canvas-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gacha-fridge-btn {
+  position: absolute;
+  left: 138px;
+  bottom: 10px;
+  z-index: 9;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.gacha-fridge-lbl {
+  margin-top: -10px;
+  z-index: 2;
+}
+
+.gacha-pull-buttons {
+  position: absolute;
+  right: 18px;
+  bottom: 10px;
+  z-index: 9;
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+}
+
+.gacha-real-btn {
+  position: relative;
+  min-width: 274px;
+  height: 92px;
+  padding: 20px 18px 8px;
+  background: linear-gradient(180deg, #ffe24a 0%, #f5b400 58%, #d48900 100%);
+  border: 5px solid #000000;
+  border-radius: 16px;
+  box-shadow: inset 0 3px 0 rgba(255, 250, 210, 0.55), 0 4px 10px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.gacha-real-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gacha-btn-head {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 30px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 3px #000000;
+  paint-order: stroke fill;
+}
+
+.gacha-btn-head .red-em {
+  font-style: normal;
+  color: #ff2b2b;
+}
+
+.gacha-btn-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.gacha-btn-cost .cost-num {
+  font-size: 40px;
+  font-weight: 900;
+  color: #ffe347;
+  -webkit-text-stroke: 3px #000000;
+  paint-order: stroke fill;
+  line-height: 1;
+}
+
+.ticket-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  border: 2.5px solid #000000;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  transform: rotate(-10deg);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+.ticket-chip.silver {
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 55%, #94a3b8 100%);
+  color: #111111;
+}
+
+.ticket-chip.gold {
+  background: linear-gradient(135deg, #fef08a 0%, #facc15 55%, #ca8a04 100%);
+  color: #2b1804;
+}
+
+.gacha-bottom-ticket-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  height: 44px;
+  padding: 0 18px 0 12px;
+  margin-right: 16px;
+  background: #0a0a0a;
+  border: 3px solid #2b1608;
+  border-radius: 22px;
+}
+
+.gacha-bottom-ticket-pill .ticket-pill-num {
+  font-size: 30px;
+  font-weight: 900;
+  color: #ffe347;
+  font-family: 'Courier New', monospace;
+  line-height: 1;
+}
+
+/* 4. GAMATOTO EXPEDITION 1:1 (64_gamatoto_full.png) */
+.ponos-gamatoto-root.real-1to1 {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, #2b3595 0%, #5562c9 34%, #a8b4f0 56%, #88b845 56%, #75a838 86%, #6a9931 100%);
+}
+
+.gama-real-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px 18px 6px;
+  z-index: 4;
+}
+
+.gama-wood-plaque {
+  padding: 8px 26px;
+  background: linear-gradient(180deg, #b87b44 0%, #875024 65%, #5c3111 100%);
+  border: 4px solid #231105;
+  border-radius: 6px;
+  box-shadow: 0 5px 10px rgba(0, 0, 0, 0.45);
+  font-size: 28px;
+  font-weight: 900;
+  color: #ffe347;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+}
+
+.gama-status-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gama-wood-chip {
+  padding: 6px 14px;
+  background: linear-gradient(180deg, #d4a46a 0%, #9b642e 100%);
+  border: 3px solid #1e0f04;
+  border-radius: 18px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  text-shadow: 0 1.5px 0 #000000;
+}
+
+.gama-real-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 20px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bc-gama-active-banner.real-1to1,
+.bc-gama-report.real-1to1 {
+  background: rgba(34, 28, 18, 0.9);
+  border: 3px solid #ffffff;
+  outline: 3px solid #000000;
+  border-radius: 0;
+  color: #ffffff;
+}
+
+.bc-gama-card.real-1to1 {
+  background: rgba(255, 248, 224, 0.94);
+  border: 3px solid #2b1808;
+  border-radius: 10px;
+  color: #2b1808;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+}
+
+.bc-gama-card.real-1to1 b {
+  color: #2b1808;
+}
+
+.bc-gama-card.real-1to1 .lv-tag {
+  background: #6b3b18;
+  color: #ffe347;
+}
+
+.bc-gama-card.real-1to1 .bc-gama-drops-preview {
+  color: #4a3520;
+}
+
+.gama-soil-zigzag {
+  height: 22px;
+  flex: none;
+  background:
+    linear-gradient(135deg, #75a838 25%, transparent 25%) -16px 0 / 32px 22px,
+    linear-gradient(225deg, #75a838 25%, transparent 25%) -16px 0 / 32px 22px,
+    linear-gradient(180deg, #594433 0%, #473526 100%);
+}
+
+/* 5. COHESIVE WARM PONOS CREAM SUB-SCREENS (User Rank & Missions/Shrine) */
+.ponos-sub-real-page {
+  background: linear-gradient(180deg, #fff6d2 0%, #f8df94 100%);
+}
+
+.ponos-sub-meta-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ponos-sub-meta-pills span {
+  padding: 4px 12px;
+  background: rgba(30, 15, 5, 0.65);
+  border: 2px solid #2b1608;
+  border-radius: 14px;
+  color: #ffe347;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.ponos-sub-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  background: rgba(155, 96, 48, 0.16);
+  border-bottom: 2px solid rgba(92, 49, 17, 0.28);
+}
+
+.ponos-sub-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ponos-sub-tabs button {
+  padding: 6px 14px;
+  border: 3px solid #2b1608;
+  border-radius: 18px;
+  background: #f2e0b4;
+  color: #2b1608;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ponos-sub-tabs button.active {
+  background: linear-gradient(180deg, #ffe347 0%, #e8a400 100%);
+  color: #000000;
+}
+
+.ponos-sub-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 20px 18px;
+}
+
+.ponos-sub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ponos-sub-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #fffdf4;
+  border: 3px solid #2b1608;
+  border-radius: 10px;
+  color: #2b1608;
+}
+
+.ponos-sub-card.ready {
+  border-color: #d97706;
+  box-shadow: inset 0 0 0 2px #fde047;
+}
+
+.ponos-sub-card.claimed {
+  opacity: 0.72;
+  background: #ede6d0;
+}
+
+.sub-card-rank {
+  font-size: 15px;
+  font-weight: 900;
+  color: #9a3412;
+  white-space: nowrap;
+}
+
+.sub-card-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sub-card-icon {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.sub-card-desc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sub-card-desc b {
+  font-size: 14px;
+  color: #1c1208;
+}
+
+.sub-card-desc span {
+  font-size: 12px;
+  color: #5c452c;
+}
+
+.sub-card-rew {
+  color: #b45309 !important;
+  font-weight: 800;
+}
+
+.ponos-sub-done-btn {
+  padding: 6px 12px;
+  border: 2px solid #78716c;
+  border-radius: 8px;
+  background: #d6d3d1;
+  color: #44403c;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.bc-shrine-tier-card.real-1to1 {
+  background: #fffdf4;
+  border: 3px solid #7f1d1d;
+  color: #2b1608;
+}
+
+.bc-shrine-tier-card.real-1to1 b {
+  color: #991b1b;
+}
+
+.bc-shrine-tier-card.real-1to1 p {
+  color: #4a3520;
+}
+
+/* Official Giant White Cat Capsule on Normal Gacha (composited from gatya_001.png, 62_gacha_normal.png!) */
+.ponos-normal-capsule-hero {
+  position: relative;
+  width: 330px;
+  height: 318px;
+  cursor: pointer;
+  margin-top: 10px;
+}
+
+.ponos-normal-capsule-hero .cap-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 1;
+}
+
+.ponos-normal-capsule-hero .cap-ear {
+  position: absolute;
+  top: 2px;
+  z-index: 2;
+}
+
+.ponos-normal-capsule-hero .cap-ear.left {
+  left: 84px;
+}
+
+.ponos-normal-capsule-hero .cap-ear.right {
+  right: 84px;
+}
+
+.ponos-normal-capsule-hero .cap-body {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  z-index: 3;
+}
+
+.ponos-normal-capsule-hero .cap-face {
+  position: absolute;
+  left: 50%;
+  top: 112px;
+  transform: translateX(-50%);
+  z-index: 4;
+}
+
+/* Crisp top-bar subtitle outside the fade mask + readable Gamatoto drop chips */
+.ponos-wood-left-group:has(.ponos-wood-subtitle) .ponos-wood-title-wrap {
+  width: 196px;
+}
+
+.ponos-wood-subtitle.crisp {
+  margin-left: 4px;
+  padding: 4px 12px;
+  background: rgba(30, 15, 5, 0.65);
+  border: 2px solid #2b1608;
+  border-radius: 14px;
+  color: #ffe347;
+  font-size: 15px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.bc-gama-card.real-1to1 .bc-gama-drop-mini {
+  background: #ede0be;
+  border: 1.5px solid #9c7a48;
+  color: #2b1808;
+  font-weight: 800;
+}
+
+/* Battle HUD fixes: pixel-exact 110:85 (1.294) PONOS deploy card ratio for BOTH 1-row & 2-row + suppress focus ring */
+.bc-battle-root button:focus {
+  outline: none;
+}
+
+.bc-hud-bottom {
+  height: 196px;
+  padding: 0 12px 6px;
+  align-items: flex-end;
+}
+
+.bc-deploy-slot {
+  width: 100%;
+  height: 100%;
+}
+
+.bc-deploy-slot .bc-slot-frame {
+  width: 100%;
+  height: 100%;
+}
+
+/* 1-row exact Android 13 11_battle_clean.png measurement: 123x95 (exact 110:85 = 1.295 ratio), gap 24px */
+.bc-slot-grid-ponos.one-row {
+  grid-template-columns: repeat(5, 123px);
+  grid-template-rows: 95px;
+  gap: 0 24px;
+  margin-bottom: 8px;
+}
+
+/* 2-row exact proportional 110:85 ratio: 108x84 (1.286 ratio, crisp 18px gaps, ZERO horizontal squish!) */
+.bc-slot-grid-ponos.two-rows {
+  grid-template-columns: repeat(5, 108px);
+  grid-template-rows: repeat(2, 84px);
+  gap: 6px 18px;
+  margin-bottom: 2px;
+}

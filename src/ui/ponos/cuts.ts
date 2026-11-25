@@ -37,6 +37,7 @@ const A29 = { atlas: '/assets/ui/img029_tw.png', atlasW: 1053, atlasH: 492 };
 const A31 = { atlas: '/assets/ui/img031_tw.png', atlasW: 1024, atlasH: 697 };
 const A31C = { atlas: '/assets/ui/img031_char_000.png', atlasW: 237, atlasH: 59 };
 const A50 = { atlas: '/assets/ui/img050_01.png', atlasW: 898, atlasH: 192 };
+const AG1 = { atlas: '/assets/ui/gatya_001.png', atlasW: 1024, atlasH: 512 };
 
 function r(base: { atlas: string; atlasW: number; atlasH: number }, x: number, y: number, w: number, h: number): CutRect {
   return { ...base, x, y, w, h };
@@ -396,6 +397,14 @@ export const IMG050 = {
   rareGacha: r(A50, 300, 1, 297, 46),
   platinumGacha: r(A50, 599, 49, 297, 46),
   legendGacha: r(A50, 1, 145, 297, 46),
+};
+
+export const GATYA001 = {
+  shadow: r(AG1, 414, 237, 181, 9),
+  body: r(AG1, 321, 1, 274, 234),
+  face: r(AG1, 686, 75, 95, 103),
+  leftEar: r(AG1, 681, 180, 50, 72),
+  rightEar: r(AG1, 733, 180, 48, 73),
 };
 
 // Authentic 10 enemy trait icons directly from img015.png (verified via img015.imgcut cuts 219..227, 294)

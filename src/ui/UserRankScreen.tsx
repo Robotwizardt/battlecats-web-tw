@@ -6,8 +6,8 @@ import {
 } from '../game/saveStore';
 import type { GameItemDef, UserRankRewardDef } from '../game/types';
 import { useJson } from '../game/useJson';
-import { SpriteCut } from './ponos/SpriteCut';
-import { IMG006 } from './ponos/cuts';
+import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
+import { IMG008 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -81,34 +81,30 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
   };
 
   return (
-    <div className="bc-ponos-page bc-rank-page">
-      <div className="bc-ponos-topbar">
-        <button type="button" className="bc-back-circle" onClick={onBack} title="返回">
-          <SpriteCut cut={IMG006.backCircle} scale={0.62} />
-          <span className="bc-back-arrow">
-            <SpriteCut cut={IMG006.backArrow} scale={0.58} />
-          </span>
-        </button>
-
-        <div className="bc-base-banner-title">👑 使用者等級（USER RANK）· 當前等級 {curRank}</div>
-
-        <div className="bc-resource-pills">
-          <span className="pill-gold">🚩 首領旗 {save.leadership}</span>
-          <span className="pill-dark">已領 {claimedSet.size} / {allMilestones.length}</span>
-          {nextMilestone ? <span className="pill-dark">下一目標 {nextMilestone.rank}</span> : null}
-        </div>
-      </div>
+    <div className="ponos-cream-page ponos-sub-real-page bc-rank-page">
+      <PonosTopBar
+        titleCut={IMG008.titleBase}
+        subtitle={`使用者等級 ${curRank}`}
+        save={save}
+        centerSlot={
+          <div className="ponos-sub-meta-pills">
+            <span>首領旗 ×{save.leadership}</span>
+            <span>已領 {claimedSet.size}/{allMilestones.length}</span>
+            {nextMilestone ? <span>下一階 {nextMilestone.rank}</span> : null}
+          </div>
+        }
+      />
 
       {toast ? <div className="bc-toast">{toast}</div> : null}
 
-      <div className="bc-rank-toolbar">
-        <div className="bc-upgrade-tabs">
+      <div className="ponos-sub-toolbar">
+        <div className="ponos-sub-tabs">
           <button
             type="button"
             className={filter === 'claimable' ? 'active' : ''}
             onClick={() => setFilter('claimable')}
           >
-            待領取 / 進行中 ({claimableList.length} 可領)
+            待領取 ({claimableList.length} 可領)
           </button>
           <button
             type="button"
@@ -128,7 +124,7 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
 
         <button
           type="button"
-          className="bc-gold-btn"
+          className="bc-gold-btn primary"
           disabled={claimableList.length === 0}
           onClick={claimAll}
         >
@@ -136,8 +132,8 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
         </button>
       </div>
 
-      <div className="bc-ponos-content">
-        <div className="bc-rank-grid">
+      <div className="ponos-sub-scroll">
+        <div className="ponos-sub-grid">
           {visibleList.map((m) => {
             const isClaimed = claimedSet.has(m.rank);
             const canClaim = !isClaimed && (save.sandboxMode || curRank >= m.rank);
@@ -145,25 +141,21 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
             return (
               <div
                 key={m.rank}
-                className={`bc-rank-card ${isClaimed ? 'claimed' : canClaim ? 'ready' : 'locked'}`}
+                className={`ponos-sub-card ${isClaimed ? 'claimed' : canClaim ? 'ready' : 'locked'}`}
               >
-                <div className="bc-rank-num">RANK {m.rank}</div>
-                <div className="bc-rank-body">
+                <div className="sub-card-rank">RANK {m.rank}</div>
+                <div className="sub-card-body">
                   {itemDef?.icon ? (
-                    <img src={itemDef.icon} alt="" className="bc-rank-icon" />
-                  ) : (
-                    <span className="bc-rank-emoji">
-                      {m.rewardId === 6 ? '✨' : m.rewardId === 21 ? '🎟️' : m.rewardId === 20 ? '🎫' : '🏆'}
-                    </span>
-                  )}
-                  <div className="bc-rank-desc">
+                    <img src={itemDef.icon} alt="" className="sub-card-icon" />
+                  ) : null}
+                  <div className="sub-card-desc">
                     <b>{m.message}</b>
                     <span>領取加贈首領旗 ×1 · 統率力上限 +5</span>
                   </div>
                 </div>
                 <button
                   type="button"
-                  className={isClaimed ? 'bc-mini-dev' : 'bc-gold-btn'}
+                  className={isClaimed ? 'ponos-sub-done-btn' : 'bc-gold-btn primary'}
                   disabled={!canClaim}
                   onClick={() => claimOne(m)}
                 >
@@ -174,6 +166,8 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
           })}
         </div>
       </div>
+
+      <PonosBottomBar save={save} onBack={onBack} backTitle="返回貓咪基地" />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { IMG006, IMG008, type CutRect } from './cuts';
 
 interface TopBarProps {
   titleCut: CutRect;
+  titleExtra?: ReactNode;
   subtitle?: string;
   save: SaveData;
   showEnergy?: boolean;
@@ -19,12 +20,15 @@ interface TopBarProps {
  * - Smooth brown bar matching img008_tw.png exact vertical gradient so title text blends seamlessly with zero box seam
  * - Right: Authentic warm-tan rounded-left capsule stretching to right edge, with 經驗值 XP over left rim + giant gold digits
  */
-export function PonosTopBar({ titleCut, subtitle, save, centerSlot, rightExtra }: TopBarProps) {
+export function PonosTopBar({ titleCut, titleExtra, subtitle, save, centerSlot, rightExtra }: TopBarProps) {
   return (
     <header className="ponos-wood-topbar official-smooth real-1to1">
-      <div className="ponos-wood-title-wrap">
-        <SpriteCut cut={titleCut} scale={1.16} />
-        {subtitle ? <span className="ponos-wood-subtitle">{subtitle}</span> : null}
+      <div className="ponos-wood-left-group">
+        <div className="ponos-wood-title-wrap">
+          <SpriteCut cut={titleCut} scale={1.16} />
+        </div>
+        {subtitle ? <span className="ponos-wood-subtitle crisp">{subtitle}</span> : null}
+        {titleExtra ? <div className="ponos-wood-title-extra">{titleExtra}</div> : null}
       </div>
 
       {centerSlot ? <div className="ponos-wood-center">{centerSlot}</div> : null}

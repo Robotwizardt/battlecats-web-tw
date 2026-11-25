@@ -10,8 +10,8 @@ import {
 } from '../game/saveStore';
 import type { GameItemDef } from '../game/types';
 import { useJson } from '../game/useJson';
-import { SpriteCut } from './ponos/SpriteCut';
-import { IMG006 } from './ponos/cuts';
+import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
+import { IMG008 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -70,36 +70,29 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
   };
 
   return (
-    <div className="bc-ponos-page bc-missions-page">
-      <div className="bc-ponos-topbar">
-        <button type="button" className="bc-back-circle" onClick={onBack} title="返回基地">
-          <SpriteCut cut={IMG006.backCircle} scale={0.62} />
-          <span className="bc-back-arrow">
-            <SpriteCut cut={IMG006.backArrow} scale={0.58} />
-          </span>
-        </button>
-
-        <div className="bc-upgrade-tabs">
-          <button type="button" className={tab === 'missions' ? 'active' : ''} onClick={() => setTab('missions')}>
-            📋 貓咪任務 ({claimable.length} 可領)
-          </button>
-          <button type="button" className={tab === 'shrine' ? 'active' : ''} onClick={() => setTab('shrine')}>
-            ⛩️ 貓咪神社 (Lv.{shrineLv})
-          </button>
-        </div>
-
-        <div className="bc-resource-pills">
-          <span className="pill-gold">XP {save.xp.toLocaleString()}</span>
-          <span className="pill-dark">🥫 {save.catfood} · 🎟 {save.rareTickets}</span>
-        </div>
-      </div>
+    <div className="ponos-cream-page ponos-sub-real-page bc-missions-page">
+      <PonosTopBar
+        titleCut={IMG008.titleBase}
+        subtitle={tab === 'missions' ? '貓咪任務' : `貓咪神社 Lv.${shrineLv}`}
+        save={save}
+        centerSlot={
+          <div className="ponos-sub-tabs top">
+            <button type="button" className={tab === 'missions' ? 'active' : ''} onClick={() => setTab('missions')}>
+              貓咪任務 ({claimable.length} 可領)
+            </button>
+            <button type="button" className={tab === 'shrine' ? 'active' : ''} onClick={() => setTab('shrine')}>
+              貓咪神社 (Lv.{shrineLv})
+            </button>
+          </div>
+        }
+      />
 
       {toast ? <div className="bc-toast">{toast}</div> : null}
 
       {tab === 'missions' ? (
         <>
-          <div className="bc-rank-toolbar">
-            <div className="bc-upgrade-tabs">
+          <div className="ponos-sub-toolbar">
+            <div className="ponos-sub-tabs">
               {(
                 [
                   ['all', '全部任務'],
@@ -115,7 +108,7 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
             </div>
             <button
               type="button"
-              className="bc-gold-btn"
+              className="bc-gold-btn primary"
               disabled={claimable.length === 0}
               onClick={claimAllMissions}
             >
@@ -123,8 +116,8 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
             </button>
           </div>
 
-          <div className="bc-ponos-content">
-            <div className="bc-rank-grid">
+          <div className="ponos-sub-scroll">
+            <div className="ponos-sub-grid">
               {visibleMissions.map((m) => {
                 const prog = getMissionProgress(save, m);
                 const isClaimed = claimedSet.has(m.id);
@@ -133,25 +126,23 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
                 return (
                   <div
                     key={m.id}
-                    className={`bc-rank-card ${isClaimed ? 'claimed' : canClaim ? 'ready' : 'locked'}`}
+                    className={`ponos-sub-card ${isClaimed ? 'claimed' : canClaim ? 'ready' : 'locked'}`}
                   >
-                    <div className="bc-rank-body">
+                    <div className="sub-card-body">
                       {rewardItem?.icon ? (
-                        <img src={rewardItem.icon} alt="" className="bc-rank-icon" />
-                      ) : (
-                        <span className="bc-rank-emoji">🏅</span>
-                      )}
-                      <div className="bc-rank-desc">
+                        <img src={rewardItem.icon} alt="" className="sub-card-icon" />
+                      ) : null}
+                      <div className="sub-card-desc">
                         <b>
                           {m.title}（{prog.current}/{prog.target}）
                         </b>
                         <span>{m.description}</span>
-                        <span className="bc-mission-rew">🎁 {m.reward.label}</span>
+                        <span className="sub-card-rew">獎勵：{m.reward.label}</span>
                       </div>
                     </div>
                     <button
                       type="button"
-                      className={isClaimed ? 'bc-mini-dev' : 'bc-gold-btn'}
+                      className={isClaimed ? 'ponos-sub-done-btn' : 'bc-gold-btn primary'}
                       disabled={!canClaim}
                       onClick={() => {
                         const res = claimMissionRewardInSave(save, m.id, prog.done, m.reward);
@@ -160,7 +151,7 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
                           return;
                         }
                         onUpdateSave(() => res.next);
-                        flash(`🎉 領取「${m.title}」：${m.reward.label}`);
+                        flash(`領取「${m.title}」：${m.reward.label}`);
                       }}
                     >
                       {isClaimed ? '已領取' : canClaim ? '領取' : `${Math.round((prog.current / prog.target) * 100)}%`}
@@ -172,10 +163,10 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
           </div>
         </>
       ) : (
-        <div className="bc-ponos-content">
-          <div className="bc-shrine-box">
+        <div className="ponos-sub-scroll">
+          <div className="bc-shrine-box real-1to1">
             <div className="bc-shrine-header">
-              <h2>⛩️ 貓咪神社 · 神社等級 Lv.{shrineLv}</h2>
+              <h2>貓咪神社 · 神社等級 Lv.{shrineLv}</h2>
               <div className="bc-shrine-meta">
                 <span>累計香油錢：{save.shrineXp.toLocaleString()} XP</span>
                 <span>累計參拜：{save.shrineOfferings} 次</span>
@@ -204,12 +195,12 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
                   { tier: '5m', title: '大額奉納', cost: '5,000,000 XP', desc: '黃金貓薄荷 / 黃金種子 / 暗黑貓眼石×2（計入保底）' },
                 ] as const
               ).map((t) => (
-                <div key={t.tier} className="bc-shrine-tier-card">
+                <div key={t.tier} className="bc-shrine-tier-card real-1to1">
                   <b>{t.title}</b>
                   <span className="lv-tag">{t.cost}</span>
                   <p>{t.desc}</p>
-                  <button type="button" className="bc-gold-btn" onClick={() => handleOffer(t.tier)}>
-                    ⛩️ 供奉香油錢
+                  <button type="button" className="bc-gold-btn primary" onClick={() => handleOffer(t.tier)}>
+                    供奉香油錢
                   </button>
                 </div>
               ))}
@@ -217,6 +208,8 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
           </div>
         </div>
       )}
+
+      <PonosBottomBar save={save} onBack={onBack} backTitle="返回貓咪基地" />
     </div>
   );
 }

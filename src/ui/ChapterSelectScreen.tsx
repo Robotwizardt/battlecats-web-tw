@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { getFeatureUnlocks } from '../game/progression';
 import { getChapterOutbreakClearedCount, isStageUnlocked, type SaveData } from '../game/saveStore';
-import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
-import { IMG006_EXT, IMG008, IMG011, IMG011_CHAPTER, IMG011_FUTURE, IMG011_SPACE, type CutRect } from './ponos/cuts';
+import { IMG011, IMG011_CHAPTER, IMG011_FUTURE, IMG011_SPACE, type CutRect } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -72,7 +71,6 @@ export function ChapterSelectScreen({
   onOpenDojo,
   onOpenAku,
   onOpenAllStages,
-  onUseLeadership,
   onBackTitle,
 }: Props) {
   const [group, setGroup] = useState<SagaGroup>('main');
@@ -218,107 +216,111 @@ export function ChapterSelectScreen({
   const nextIdx = (safeIdx + 1) % slides.length;
 
   return (
-    <div className="ponos-chapter-root">
-      <PonosTopBar
-        titleCut={IMG008.titleMoveBase}
-        save={save}
-        onUseLeadership={onUseLeadership}
-      />
+    <div className="bc-title-root ponos-chapter-overlay-root real-1to1">
+      {/* 1:1 Official Title Screen Backdrop (verified directly in Android 13 55_chapters_full.png!) */}
+      <img src="/assets/ui/img012_tw.png" alt="" className="bc-title-bg" draggable={false} />
 
-      <main className="ponos-chapter-carousel-stage">
-        {/* Top-right Aku Portal Shortcut (img011_00_chapter_button cuts 38 & 40) */}
-        {group === 'main' ? (
-          <button
-            type="button"
-            className={`ponos-aku-portal-btn ${!unlocks.aku ? 'locked' : ''}`}
-            disabled={!unlocks.aku}
-            onClick={onOpenAku}
-            title={unlocks.aku ? '前往魔界篇 49 關' : '通關世界篇第3章月球解鎖魔界之門'}
-          >
-            <SpriteCut cut={IMG011_CHAPTER.akuPortal} scale={0.86} />
-            <SpriteCut cut={IMG011_CHAPTER.akuPortalText} scale={0.92} />
-          </button>
-        ) : null}
+      <div className="bc-title-ver-tr">Version 15.7.0</div>
 
-        {/* Official PONOS Yellow Speech Bubble right above the centered active card (img011 cut 8) */}
-        {activeSlide ? (
-          <div className="ponos-chapter-bubble">
-            <SpriteCut cut={IMG011_CHAPTER.yellowBubble} scale={1.68} />
-            <div className="ponos-chapter-bubble-txt">{activeSlide.bubbleText}</div>
-          </div>
-        ) : null}
+      <div className="bc-title-logo-wrap real-1to1">
+        <SpriteCut cut={IMG011.logo} scale={1.12} />
+      </div>
 
-        {/* Authentic Single-Row 3-Card Horizontal Ribbon with Official Left/Right Orange Arrows */}
-        <div className="ponos-ribbon-row">
-          <button type="button" className="ponos-ribbon-arrow left" onClick={() => step(-1)} title="左切換">
-            <SpriteCut cut={IMG006_EXT.arrowLeft} scale={0.84} />
-          </button>
+      {/* Top-right Aku Portal Shortcut (only when unlocked) */}
+      {group === 'main' && unlocks.aku ? (
+        <button
+          type="button"
+          className="ponos-aku-portal-btn real-1to1"
+          onClick={onOpenAku}
+          title="前往魔界篇 49 關"
+        >
+          <SpriteCut cut={IMG011_CHAPTER.akuPortal} scale={0.76} />
+          <SpriteCut cut={IMG011_CHAPTER.akuPortalText} scale={0.82} />
+        </button>
+      ) : null}
 
-          <div className="ponos-ribbon-cards">
-            {[
-              { idx: prevIdx, pos: 'side left' },
-              { idx: safeIdx, pos: 'center' },
-              { idx: nextIdx, pos: 'side right' },
-            ].map(({ idx, pos }) => {
-              const s = slides[idx];
-              if (!s) return null;
-              const isCenter = pos === 'center';
-              return (
-                <button
-                  key={`${pos}-${s.id}`}
-                  type="button"
-                  className={`ponos-ribbon-card ${pos} ${s.isEventCard ? 'event-card' : ''} ${!s.unlocked ? 'locked' : ''}`}
-                  onClick={() => {
-                    if (isCenter) {
-                      if (s.unlocked) s.onActivate();
-                    } else {
-                      setFocusIdx(idx);
-                    }
-                  }}
-                >
-                  <SpriteCut cut={s.cut} scale={isCenter ? 1.06 : 0.78} />
+      {/* Official Horizontal Translucent Dark Band behind the Chapter Ribbon (y=270..600 in 55_chapters_full.png) */}
+      <div className="ponos-chapter-dark-band" aria-hidden="true" />
 
-                  {s.footerText ? (
-                    <div className="ponos-card-footer">
-                      {s.showTreasureLabel ? <SpriteCut cut={IMG011_CHAPTER.bestTreasureText} scale={0.68} /> : null}
-                      <span>{s.footerText}</span>
-                    </div>
-                  ) : null}
-
-                  {s.showOutbreak ? (
-                    <span className="ponos-card-outbreak">
-                      <SpriteCut cut={IMG011_CHAPTER.outbreakCloud} scale={0.62} />
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-
-          <button type="button" className="ponos-ribbon-arrow right" onClick={() => step(1)} title="右切換">
-            <SpriteCut cut={IMG006_EXT.arrowLeft} scale={0.84} />
-          </button>
-        </div>
-      </main>
-
-      <PonosBottomBar
-        save={save}
-        onBack={group === 'main' ? onBackTitle : () => { setGroup('main'); setFocusIdx(0); }}
-        backTitle={group === 'main' ? '返回標題畫面' : '返回篇章總覽'}
+      {/* Official Round Yellow X Close Button on Right Edge (returns to Title or Main Saga list) */}
+      <button
+        type="button"
+        className="ponos-chapter-x-circle"
+        onClick={() => {
+          if (group === 'main') onBackTitle();
+          else {
+            setGroup('main');
+            setFocusIdx(0);
+          }
+        }}
+        title={group === 'main' ? '返回標題畫面' : '返回篇章總覽'}
       >
-        <div className="ponos-chapter-dots">
-          {slides.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              className={`ponos-chapter-dot-btn ${safeIdx === idx ? 'active' : ''} ${!s.unlocked ? 'locked' : ''}`}
-              onClick={() => setFocusIdx(idx)}
-            >
-              {s.shortLabel}
-            </button>
-          ))}
+        ✕
+      </button>
+
+      {/* Official Yellow Speech Bubble perched directly above the Centered Active Card */}
+      {activeSlide ? (
+        <div className="ponos-chapter-bubble real-1to1">
+          <span className="ponos-chapter-bubble-txt real-1to1">{activeSlide.bubbleText}</span>
         </div>
-      </PonosBottomBar>
+      ) : null}
+
+      {/* 1:1 Single-Row Chapter Card Carousel directly inside the dark band */}
+      <div className="ponos-chapter-band-carousel">
+        <button type="button" className="ponos-chapter-blue-arrow left" onClick={() => step(-1)} title="左切換">
+          ◀
+        </button>
+
+        <div className="ponos-chapter-cards-track">
+          {[
+            { idx: prevIdx, pos: 'side left' },
+            { idx: safeIdx, pos: 'center' },
+            { idx: nextIdx, pos: 'side right' },
+          ].map(({ idx, pos }) => {
+            const s = slides[idx];
+            if (!s) return null;
+            const isCenter = pos === 'center';
+            return (
+              <button
+                key={`${pos}-${s.id}`}
+                type="button"
+                className={`ponos-chapter-real-card ${pos} ${!s.unlocked ? 'locked' : ''}`}
+                onClick={() => {
+                  if (isCenter) {
+                    if (s.unlocked) s.onActivate();
+                  } else {
+                    setFocusIdx(idx);
+                  }
+                }}
+              >
+                <SpriteCut cut={s.cut} scale={isCenter ? 1.1 : 0.78} />
+
+                {isCenter && s.footerText ? (
+                  <div className="ponos-card-footer real-1to1">
+                    {s.showTreasureLabel ? <SpriteCut cut={IMG011_CHAPTER.bestTreasureText} scale={0.62} /> : null}
+                    <span>{s.footerText}</span>
+                  </div>
+                ) : null}
+
+                {s.showOutbreak ? (
+                  <span className="ponos-card-outbreak">
+                    <SpriteCut cut={IMG011_CHAPTER.outbreakCloud} scale={0.56} />
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <button type="button" className="ponos-chapter-blue-arrow right" onClick={() => step(1)} title="右切換">
+          ▶
+        </button>
+      </div>
+
+      {/* Bottom-right © PONOS Corp. */}
+      <div className="bc-title-copy real-1to1">
+        <SpriteCut cut={IMG011_CHAPTER.ponosCopy} scale={1.16} />
+      </div>
     </div>
   );
 }
