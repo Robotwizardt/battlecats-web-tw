@@ -15,16 +15,15 @@ interface TopBarProps {
 }
 
 /**
- * 1:1 PONOS Official Top Wooden Bar verified directly against TW/JP App Store screenshots (appstore_tw_0.jpg, tw_2.jpg):
- * - Smooth caramel-brown wooden gradient (img008_tw.png cut 0, 55px -> 62px at 720p)
- * - Left: Official wooden title plaque (關卡選擇 / 貓咪基地 / 隊伍編成 / 升級 / 移動至貓咪基地)
- * - Right: ONLY 經驗值 + XP (+) + GIANT GOLD SPRITE DIGITS (zero black web boxes, zero catfood/energy clutter!)
+ * 1:1 PONOS Official Top Bar verified directly against live Android 13 TW 15.7.0 screenshots:
+ * - Smooth brown bar matching img008_tw.png exact vertical gradient so title text blends seamlessly with zero box seam
+ * - Right: Authentic warm-tan rounded-left capsule stretching to right edge, with 經驗值 XP over left rim + giant gold digits
  */
 export function PonosTopBar({ titleCut, subtitle, save, centerSlot, rightExtra }: TopBarProps) {
   return (
-    <header className="ponos-wood-topbar official-smooth">
+    <header className="ponos-wood-topbar official-smooth real-1to1">
       <div className="ponos-wood-title-wrap">
-        <SpriteCut cut={titleCut} scale={1.06} />
+        <SpriteCut cut={titleCut} scale={1.16} />
         {subtitle ? <span className="ponos-wood-subtitle">{subtitle}</span> : null}
       </div>
 
@@ -33,13 +32,13 @@ export function PonosTopBar({ titleCut, subtitle, save, centerSlot, rightExtra }
       <div className="ponos-wood-resources">
         {rightExtra}
 
-        <div className="ponos-official-xp" title="經驗值 XP">
-          <span className="xp-zh-lbl">經驗值</span>
-          <span className="xp-icon-plus">
-            <SpriteCut cut={IMG006.xpIcon} scale={0.86} />
+        <div className="ponos-res-capsule xp" title="經驗值 XP">
+          <span className="res-capsule-prefix">
+            <span className="xp-zh-lbl">經驗值</span>
+            <SpriteCut cut={IMG006.xpIcon} scale={0.82} />
           </span>
-          <span className="xp-gold-digits">
-            <SpriteNumber value={String(save.xp)} font="moneyBig" scale={0.92} gap={-3} />
+          <span className="res-capsule-digits">
+            <SpriteNumber value={String(save.xp)} font="moneyBig" scale={0.94} gap={-3} />
           </span>
         </div>
       </div>
@@ -56,19 +55,18 @@ interface BottomBarProps {
 }
 
 /**
- * 1:1 PONOS Official Bottom Wooden Bar verified directly against TW/JP App Store screenshots:
- * - Bottom-left: Iconic 96x96 round yellow Back Arrow button overhanging the bottom rim (0x0586d00: x=3, y=540)
- * - Bottom-center: Screen-specific action (e.g. 道具商店 button on World Map / Cat Base)
- * - Bottom-right: ALWAYS 貓罐頭 + Red Can (+) + GIANT GOLD SPRITE DIGITS!
+ * 1:1 PONOS Official Bottom Bar verified directly against live Android 13 TW 15.7.0 screenshots:
+ * - Bottom-left: Large round yellow Back Arrow overhanging the top of the bottom bar
+ * - Bottom-right: Matching warm-tan rounded-left capsule with red Cat Food Can + 貓罐頭 sitting over its left rim
  */
 export function PonosBottomBar({ save, onBack, backTitle = '返回', children, rightSlot }: BottomBarProps) {
   return (
-    <footer className="ponos-wood-bottombar official-smooth">
+    <footer className="ponos-wood-bottombar official-smooth real-1to1">
       {onBack ? (
         <button type="button" className="ponos-back-btn-bl" onClick={onBack} title={backTitle}>
-          <SpriteCut cut={IMG006.backCircle} scale={0.98} />
+          <SpriteCut cut={IMG006.backCircle} scale={1.06} />
           <span className="ponos-back-arrow-inner">
-            <SpriteCut cut={IMG006.backArrow} scale={0.84} />
+            <SpriteCut cut={IMG006.backArrow} scale={0.9} />
           </span>
         </button>
       ) : null}
@@ -78,16 +76,18 @@ export function PonosBottomBar({ save, onBack, backTitle = '返回', children, r
       <div className="ponos-bottom-right">
         {rightSlot}
         {save ? (
-          <div className="ponos-official-catfood" title="貓罐頭">
-            <SpriteCut cut={IMG006.catfoodLabel} scale={0.94} />
-            <span className="cf-can-wrap">
-              <SpriteCut cut={IMG006.catfoodCan} scale={0.92} />
+          <div className="ponos-res-capsule cf" title="貓罐頭">
+            <span className="res-capsule-cf-can">
+              <SpriteCut cut={IMG006.catfoodCan} scale={0.88} />
               <span className="cf-plus-mini">
                 <SpriteCut cut={IMG006.catfoodPlus} scale={0.76} />
               </span>
+              <span className="cf-label-under">
+                <SpriteCut cut={IMG006.catfoodLabel} scale={0.84} />
+              </span>
             </span>
-            <span className="cf-gold-digits">
-              <SpriteNumber value={String(save.catfood)} font="moneyBig" scale={0.92} gap={-3} />
+            <span className="res-capsule-digits">
+              <SpriteNumber value={String(save.catfood)} font="moneyBig" scale={0.94} gap={-3} />
             </span>
           </div>
         ) : null}

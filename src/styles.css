@@ -8487,3 +8487,666 @@ button {
   border: 3px solid rgba(0, 0, 0, 0.55);
   box-shadow: none;
 }
+
+/* ============================================================================
+ * 1:1 REAL ANDROID 13 APK CALIBRATION (jp.co.ponos.battlecatstw 15.7.0)
+ * Every color, pixel size & coordinate measured verbatim from live Redroid captures
+ * ============================================================================ */
+
+/* 1. TOP & BOTTOM WOOD BARS — exact img008_tw.png gradient + warm-tan rounded-left resource capsules */
+.ponos-wood-topbar.real-1to1 {
+  height: 58px;
+  padding: 0 0 0 10px;
+  background: linear-gradient(180deg, #b87c47 0%, #9b6030 42%, #75411c 76%, #562b12 100%);
+  border-bottom: 3px solid #1b0d05;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.35);
+}
+
+.ponos-wood-topbar.real-1to1 .ponos-wood-title-wrap {
+  gap: 8px;
+  margin-left: 0;
+  overflow: hidden;
+  height: 54px;
+  display: flex;
+  align-items: center;
+}
+
+.ponos-wood-bottombar.real-1to1 {
+  height: 58px;
+  padding: 0 0 0 120px;
+  background: linear-gradient(180deg, #562b12 0%, #75411c 24%, #9b6030 62%, #b87c47 100%);
+  border-top: 3px solid #1b0d05;
+}
+
+.ponos-wood-bottombar.real-1to1 .ponos-back-btn-bl {
+  left: 6px;
+  bottom: 4px;
+}
+
+.ponos-wood-topbar.real-1to1 .ponos-wood-resources,
+.ponos-wood-bottombar.real-1to1 .ponos-bottom-right {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0;
+}
+
+/* Official warm-tan rounded-left resource capsule flush to right edge (x=955..1280) */
+.ponos-res-capsule {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 328px;
+  height: 46px;
+  padding: 0 14px 0 88px;
+  background: linear-gradient(180deg, #e5c687 0%, #d2b06f 52%, #be9854 100%);
+  border: 3px solid #261408;
+  border-right: none;
+  border-radius: 24px 0 0 24px;
+  box-shadow: inset 0 2px 0 rgba(255, 245, 210, 0.45);
+}
+
+.ponos-res-capsule.xp .res-capsule-prefix {
+  position: absolute;
+  left: -58px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ponos-res-capsule.xp .xp-zh-lbl {
+  font-size: 20px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow:
+    -2px -2px 0 #000,
+    2px -2px 0 #000,
+    -2px 2px 0 #000,
+    2px 2px 0 #000,
+    0 2px 0 #000;
+  white-space: nowrap;
+}
+
+.ponos-res-capsule.cf .res-capsule-cf-can {
+  position: absolute;
+  left: -10px;
+  top: 50%;
+  transform: translateY(-54%);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ponos-res-capsule.cf .cf-plus-mini {
+  position: absolute;
+  right: -10px;
+  top: -2px;
+}
+
+.ponos-res-capsule.cf .cf-label-under {
+  margin-top: -12px;
+  z-index: 2;
+}
+
+.ponos-res-capsule .res-capsule-digits {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 2. REAL PONOS NATIVE DIALOG BOX (02_after_start.png, 08_base.png, 10_battle_live.png) */
+.ponos-native-dialog {
+  width: 660px;
+  max-width: 90%;
+  background: linear-gradient(180deg, #433c2b 0%, #2b261b 55%, #1c1911 100%);
+  border: 3px solid #ffffff;
+  outline: 4px solid #000000;
+  border-radius: 0;
+  padding: 26px 34px 28px;
+  color: #ffffff;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ponos-native-dialog h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 2px 0 #000;
+}
+
+.ponos-native-desc {
+  margin: 0;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.6;
+  color: #f8f5ec;
+}
+
+.ponos-native-dialog.bc-pause-native {
+  width: 520px;
+}
+
+.ponos-native-dialog.bc-pause-native .bc-pause-row label {
+  color: #f8f5ec;
+}
+
+/* 3. TITLE SCREEN 1:1 (01_title_or_eula.png, 06_after_age.png) */
+.bc-title-ver-tr {
+  position: absolute;
+  top: 6px;
+  right: 16px;
+  z-index: 12;
+  font-size: 28px;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: -0.5px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.bc-title-logo-wrap.real-1to1 {
+  top: 10px;
+  filter: none;
+}
+
+.bc-title-btn-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 370px;
+  height: 226px;
+  background: rgba(0, 0, 0, 0.34);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.bc-title-actions.real-1to1 {
+  top: 400px;
+  gap: 22px;
+  z-index: 8;
+}
+
+.bc-title-copy.real-1to1 {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  left: auto;
+  transform: none;
+  z-index: 12;
+}
+
+/* 4. CAT BASE 1:1 (19_catbase_clean.png, 20_base_menu_popup.png) */
+.base-abs-left-buttons.official-stack.clean-top {
+  top: 24px;
+  left: 22px;
+  gap: 18px;
+}
+
+.base-abs-left-buttons.official-stack.with-ur {
+  top: 88px;
+  left: 22px;
+  gap: 14px;
+}
+
+.base-abs-teal-bubble.real-1to1 {
+  position: absolute;
+  right: 26px;
+  top: 72px;
+  left: auto;
+  z-index: 7;
+  cursor: pointer;
+}
+
+.ponos-teal-bubble-content.real-1to1 {
+  position: absolute;
+  inset: 24px 36px 56px 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  color: #ffffff;
+}
+
+.ponos-teal-bubble-content.real-1to1 .bubble-goal-head b {
+  font-size: 24px;
+  color: #ffffff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.65);
+}
+
+.ponos-teal-bubble-content.real-1to1 .bubble-goal-sub,
+.ponos-teal-bubble-content.real-1to1 .bubble-quote-text {
+  font-size: 18px;
+  line-height: 1.5;
+  color: #f3f7f6;
+}
+
+/* Giant White Cat peeking from BOTTOM-RIGHT corner (19_catbase_clean.png) */
+.base-abs-big-cat.real-1to1 {
+  position: absolute;
+  right: -14px;
+  bottom: -92px;
+  left: auto;
+  top: auto;
+  z-index: 6;
+  cursor: pointer;
+}
+
+.base-abs-bottom-facilities {
+  position: absolute;
+  left: 340px;
+  bottom: 10px;
+  z-index: 8;
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.base-abs-fridge-inline {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.base-abs-gacha-pedestal.inline-real {
+  position: static;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 8px 16px 6px;
+  background: linear-gradient(180deg, #b87c47 0%, #864e24 100%);
+  border: 3px solid #2b1608;
+  border-radius: 12px 12px 0 0;
+}
+
+/* Official Silver-Gray "選單" Popup (20_base_menu_popup.png) */
+.ponos-menu-popup.real-1to1 {
+  position: relative;
+  width: 640px;
+  max-width: 92%;
+  padding: 0;
+  background: #8f8f8f;
+  border: 5px solid #000000;
+  border-radius: 26px;
+  overflow: visible;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
+}
+
+.ponos-menu-x-circle {
+  position: absolute;
+  right: -20px;
+  top: -22px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 4px solid #000000;
+  background: linear-gradient(180deg, #ffe347 0%, #f5a600 100%);
+  color: #ffffff;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow:
+    -2px -2px 0 #000,
+    2px -2px 0 #000,
+    -2px 2px 0 #000,
+    2px 2px 0 #000;
+  cursor: pointer;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-menu-silver-head {
+  height: 76px;
+  background: linear-gradient(180deg, #ffffff 0%, #eef0f2 55%, #cfd3d8 100%);
+  border-bottom: 3px solid #595959;
+  border-radius: 21px 21px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ponos-menu-gray-body {
+  padding: 18px 24px 20px;
+  background: #929292;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ponos-menu-silver-foot {
+  height: 54px;
+  background: linear-gradient(180deg, #ffffff 0%, #dfe2e6 70%, #b8bdc4 100%);
+  border-top: 3px solid #595959;
+  border-radius: 0 0 21px 21px;
+}
+
+/* 5. WORLD MAP 1:1 (07_chapters.png, 23_worldmap_2st.png) */
+.map-top-city-ribbon.real-1to1 {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 1180px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.map-top-city-ribbon.real-1to1 > * {
+  pointer-events: auto;
+}
+
+.map-blue-arrow-spacer {
+  width: 64px;
+  height: 84px;
+  pointer-events: none;
+}
+
+.map-top-city-cards.real-1to1 {
+  display: grid;
+  grid-template-columns: 230px 286px 230px;
+  align-items: start;
+  justify-items: center;
+  gap: 26px;
+}
+
+.map-stage-slot-placeholder {
+  width: 230px;
+  height: 10px;
+  pointer-events: none;
+}
+
+.map-real-stage-plate-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.map-real-stage-plate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 4px solid #000000;
+  border-radius: 0;
+  cursor: pointer;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f5f5 68%, #c9c9c9 100%);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+}
+
+.map-real-stage-plate.active {
+  width: 274px;
+  height: 90px;
+}
+
+.map-real-stage-plate.side {
+  width: 220px;
+  height: 74px;
+  opacity: 0.78;
+}
+
+.plate-city-name {
+  font-size: 38px;
+  font-weight: 900;
+  color: #f8b400;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #000000;
+}
+
+.map-real-stage-plate.side .plate-city-name {
+  font-size: 30px;
+}
+
+.plate-clear-tag {
+  position: absolute;
+  left: -6px;
+  top: -10px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffe347;
+  -webkit-text-stroke: 1px #000;
+  paint-order: stroke fill;
+}
+
+.plate-treasure-star {
+  position: absolute;
+  right: -12px;
+  top: -14px;
+}
+
+.plate-energy-under {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.plate-energy-lbl {
+  font-size: 24px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+}
+
+.plate-energy-val {
+  font-size: 26px;
+  font-weight: 900;
+  color: #38e8ff;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+}
+
+.map-official-br-cluster.real-1to1 {
+  right: 18px;
+  bottom: 18px;
+  gap: 8px;
+}
+
+.map-real-energy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 10px 0 22px;
+  background: linear-gradient(180deg, #ffe44d 0%, #f5b300 62%, #d48200 100%);
+  border: 3px solid #000000;
+  border-radius: 24px;
+}
+
+.map-real-energy-pill .energy-zh {
+  font-size: 26px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+}
+
+.map-real-energy-pill .energy-lcd-green {
+  min-width: 112px;
+  height: 34px;
+  padding: 0 12px;
+  background: #050805;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-family: 'Courier New', monospace;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: #4ade80;
+  text-shadow: 0 0 6px rgba(74, 222, 128, 0.7);
+}
+
+/* 6. BATTLE SCREEN 1:1 (11_battle_clean.png, 12_battle_after.png, 14_victory.png, 16_post_victory.png) */
+.bc-hud-tr.real-1to1 {
+  right: 14px;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.bc-hud-tr-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bc-real-speedup-btn {
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bc-real-speedup-btn img {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+  display: block;
+}
+
+.bc-real-speedup-btn.off img {
+  filter: grayscale(1) brightness(0.68) contrast(1.15);
+}
+
+.bc-real-speedup-btn.on img {
+  filter: hue-rotate(175deg) saturate(1.9) brightness(1.12);
+}
+
+/* Solid light-gray empty slots with thick 5px black border (11_battle_clean.png) */
+.bc-slot-frame.empty-frame.subtle {
+  background: #a9a9a9;
+  border: 5px solid #000000;
+  border-radius: 0;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.35);
+}
+
+.bc-deploy-slot .bc-slot-frame {
+  border: 5px solid #000000;
+  border-radius: 0;
+  background: #ffffff;
+}
+
+.bc-deploy-slot.ready .bc-slot-frame {
+  background: #ffffff;
+}
+
+/* Crisp cyan cooldown progress bar (14_victory.png) */
+.bc-slot-cd-track.real-1to1 {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 5px;
+  height: 15px;
+  background: #000000;
+  border: 3px solid #000000;
+  border-radius: 0;
+  z-index: 4;
+}
+
+.bc-slot-cd-fill.real-1to1 {
+  height: 100%;
+  background: #22eeff;
+}
+
+/* 1:1 Android 13 Victory Overlay — zero modal box, battlefield stays open, full-width navy XP strip! */
+.bc-real-result-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.bc-real-result-banner {
+  margin-top: -40px;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+}
+
+.bc-real-xp-ribbon {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 24px;
+  background: rgba(18, 26, 62, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.bc-real-xp-ribbon .ribbon-zh {
+  font-size: 32px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+}
+
+.bc-real-xp-ribbon .ribbon-bonus {
+  font-size: 20px;
+  font-weight: 900;
+  color: #fde047;
+  -webkit-text-stroke: 1.5px #000000;
+  paint-order: stroke fill;
+}
+
+.bc-real-result-actions {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.bc-real-result-actions .bc-gold-btn.wide-ok {
+  min-width: 280px;
+  height: 68px;
+  font-size: 30px;
+  font-weight: 900;
+}
+
+/* Micro-polish: seamless title edge fade & edge-to-edge unit icon inside deploy card */
+.ponos-wood-topbar.real-1to1 .ponos-wood-title-wrap {
+  -webkit-mask-image: linear-gradient(90deg, #000000 0%, #000000 72%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000000 0%, #000000 72%, transparent 100%);
+}
+
+.bc-deploy-slot .bc-slot-uni {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

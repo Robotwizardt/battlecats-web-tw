@@ -145,16 +145,21 @@ export function WorldMapScreen({
       ? { ok: true, errors: [] }
       : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, chapter.costMult, selectedStage.restriction);
 
-  // Build visible top city ribbon (up to 4 cards around selectedStage, matching official appstore_tw_0.jpg top strip!)
-  const topVisibleStages = (() => {
-    const start = Math.max(0, Math.min(stages.length - 4, selectedStageIdx - 1));
-    return stages.slice(start, start + 4);
-  })();
+  // 1:1 Android 13 World Map top strip: ONLY unlocked prev / active / next (max 3 plates, never locked ??? spam!)
+  const prevStage = selectedStageIdx > 0 ? stages[selectedStageIdx - 1] : null;
+  const nextStage =
+    selectedStageIdx + 1 < stages.length &&
+    (outbreakMode || isStageUnlocked(save, chapter.chapter, selectedStageIdx + 1))
+      ? stages[selectedStageIdx + 1]
+      : null;
+  const hasAnyBattleItem =
+    save.sandboxMode || BATTLE_ITEM_LIST.some((b) => (save.items[b.itemId] ?? 0) > 0 || save.activeBattleItems[b.key]);
+  const showOutbreakBadge = outbreakClearedCount > 0 || (save.clearedStages['eoc1-06'] ?? 0) > 0 || save.sandboxMode;
 
   return (
     <div className={`ponos-map-root ${outbreakMode ? 'outbreak-mode' : ''}`}>
       {/* Official Smooth Wood Top Bar: Left 關卡選擇 + Right 經驗值 XP [GOLD DIGITS] */}
-      <PonosTopBar titleCut={IMG008.titleStageSelect} subtitle={chapter.name} save={save} />
+      <PonosTopBar titleCut={IMG008.titleStageSelect} save={save} />
 
       {/* Interactive World Map Viewport */}
       <div
@@ -289,10 +294,11 @@ export function WorldMapScreen({
             })}
           </svg>
 
-          {/* Official RED DOT CITY PINS + Walking White Cat (matching appstore_tw_0.jpg!) */}
+          {/* Official RED DOT CITY PINS + Walking White Cat (1:1 Android 13: only show unlocked cities!) */}
           {stages.map((st) => {
             if (!st.mapPos) return null;
             const unlocked = outbreakMode ? true : isStageUnlocked(save, chapter.chapter, st.id);
+            if (!unlocked) return null;
             const zCode = `z${chapterIdx}-${String(st.id).padStart(2, '0')}`;
             const cleared = outbreakMode
               ? (save.clearedStages[zCode] ?? 0) > 0
@@ -326,98 +332,100 @@ export function WorldMapScreen({
           })}
         </div>
 
-        {/* TOP OF MAP: Official Horizontal Row of White 県ウィンドウ City Cards (matching appstore_tw_0.jpg!) */}
-        <div className="map-top-city-ribbon" onPointerDown={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            className="map-blue-arrow left"
-            disabled={selectedStageIdx <= 0}
-            onClick={() => stepStage(-1)}
-            title="上一關"
-          >
-            ◀
-          </button>
+        {/* TOP OF MAP: 1:1 Android 13 Stage Plates (prev dimmed | CENTER WHITE ACTIVE | next dimmed) with 統率力 -X directly beneath! */}
+        <div className="map-top-city-ribbon real-1to1" onPointerDown={(e) => e.stopPropagation()}>
+          {prevStage ? (
+            <button
+              type="button"
+              className="map-blue-arrow left"
+              onClick={() => stepStage(-1)}
+              title="上一關"
+            >
+              ◀
+            </button>
+          ) : (
+            <span className="map-blue-arrow-spacer" />
+          )}
 
-          <div className="map-top-city-cards">
-            {topVisibleStages.map((st) => {
-              const unlocked = outbreakMode ? true : isStageUnlocked(save, chapter.chapter, st.id);
-              const isSel = st.id === selectedStage.id;
+          <div className="map-top-city-cards real-1to1">
+            {[
+              { st: prevStage, role: 'side' as const },
+              { st: selectedStage, role: 'center' as const },
+              { st: nextStage, role: 'side' as const },
+            ].map(({ st, role }, slotIdx) => {
+              if (!st) {
+                return <div key={`empty-${slotIdx}`} className="map-stage-slot-placeholder" />;
+              }
+              const isSel = role === 'center';
               const tr = save.treasures[st.code] ?? 0;
               const cl = save.clearedStages[st.code] ?? 0;
               const obStage = outbreakMode ? chapterOutbreakStages.find((s) => s.cityStageId === st.id) : null;
               const energyVal = outbreakMode ? (obStage?.energy ?? st.energy) : st.energy;
 
               return (
-                <button
-                  key={st.id}
-                  type="button"
-                  disabled={!unlocked}
-                  className={`map-top-city-card ${isSel ? 'selected' : ''} ${!unlocked ? 'locked' : ''}`}
-                  onClick={() => onSelectStage(st.id)}
-                >
-                  <SpriteCut cut={IMG031.cityWindow} scale={1.12} />
-                  <div className="top-city-overlay">
-                    {cl > 0 ? <span className="top-city-clear">CLEAR</span> : null}
+                <div key={st.id} className={`map-real-stage-plate-wrap ${isSel ? 'active' : 'side'}`}>
+                  <button
+                    type="button"
+                    className={`map-real-stage-plate ${isSel ? 'active' : 'side'}`}
+                    onClick={() => onSelectStage(st.id)}
+                  >
+                    {cl > 0 ? <span className="plate-clear-tag">CLEAR!</span> : null}
                     {!outbreakMode && TREASURE_CUTS[tr] ? (
-                      <span className="top-city-treasure">
-                        <SpriteCut cut={TREASURE_CUTS[tr]!} scale={0.74} />
+                      <span className="plate-treasure-star">
+                        <SpriteCut cut={TREASURE_CUTS[tr]!} scale={0.76} />
                       </span>
                     ) : null}
-                    <div className="top-city-name">{unlocked ? st.name : '？？？'}</div>
-                    <div className="top-city-energy">
-                      <SpriteCut cut={IMG031.energySmallLabel} scale={0.58} />
-                      <b>-{energyVal}</b>
-                    </div>
+                    <span className="plate-city-name">{st.name}</span>
+                  </button>
+                  <div className="plate-energy-under">
+                    <span className="plate-energy-lbl">統率力</span>
+                    <span className="plate-energy-val">-{energyVal}</span>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
 
-          <button
-            type="button"
-            className="map-blue-arrow right"
-            disabled={
-              selectedStageIdx >= stages.length - 1 ||
-              (!outbreakMode && !isStageUnlocked(save, chapter.chapter, selectedStageIdx + 1))
-            }
-            onClick={() => stepStage(1)}
-            title="下一關"
-          >
-            ▶
-          </button>
+          {nextStage ? (
+            <button
+              type="button"
+              className="map-blue-arrow right"
+              onClick={() => stepStage(1)}
+              title="下一關"
+            >
+              ▶
+            </button>
+          ) : (
+            <span className="map-blue-arrow-spacer" />
+          )}
         </div>
 
-        {/* BOTTOM-LEFT ABOVE BACK: Official Purple Zombie Outbreak Badge (matching appstore_jp_0.jpg!) */}
-        <button
-          type="button"
-          className={`ponos-map-outbreak-bl ${outbreakMode ? 'active' : ''}`}
-          onClick={() => setOutbreakMode((v) => !v)}
-          onPointerDown={(e) => e.stopPropagation()}
-          title="切換不死生物襲來關卡（整章 48/48 統率力上限 +50）"
-        >
-          <SpriteCut cut={IMG011_CHAPTER.outbreakCloud} scale={0.68} />
-          <span className="outbreak-float-cnt">{outbreakClearedCount}/48</span>
-        </button>
+        {/* BOTTOM-LEFT ABOVE BACK: Outbreak Badge only once unlocked */}
+        {showOutbreakBadge ? (
+          <button
+            type="button"
+            className={`ponos-map-outbreak-bl ${outbreakMode ? 'active' : ''}`}
+            onClick={() => setOutbreakMode((v) => !v)}
+            onPointerDown={(e) => e.stopPropagation()}
+            title="切換不死生物襲來關卡（整章 48/48 統率力上限 +50）"
+          >
+            <SpriteCut cut={IMG011_CHAPTER.outbreakCloud} scale={0.68} />
+            <span className="outbreak-float-cnt">{outbreakClearedCount}/48</span>
+          </button>
+        ) : null}
 
         {battleError ? <div className="bc-toast">{battleError}</div> : null}
 
-        {/* BOTTOM-RIGHT CLUSTER: EXACT MATCH TO appstore_tw_0.jpg!
-            Row 1: Yellow Oval 統率力 [ cur/max ] +
-            Row 2: Yellow Square 編成 (隊伍 N) + Giant Gold 戰鬥開始!!
-            Row 3: 6 Circular Battle Item Icons with x0 counters underneath */}
-        <div className="map-official-br-cluster" onPointerDown={(e) => e.stopPropagation()}>
+        {/* BOTTOM-RIGHT CLUSTER: 1:1 Android 13 統率力 green-LCD pill + 戰鬥開始!! */}
+        <div className="map-official-br-cluster real-1to1" onPointerDown={(e) => e.stopPropagation()}>
           {restTags.length > 0 ? (
             <div className={`map-br-rest-pill ${restCheck.ok ? 'ok' : 'fail'}`}>⚠ {restTags.join(' / ')}</div>
           ) : null}
 
-          {/* Row 1: Yellow Oval 統率力 Pill directly above 戰鬥開始!! */}
           <div className="map-br-energy-row">
-            <div className="map-official-energy-pill" title="統率力（每分鐘自然回復 1 點，點擊 + 使用首領旗補滿）">
-              <SpriteCut cut={IMG031.energyLabel} scale={0.74} />
-              <span className="energy-pill-box">
-                {save.energy}/{maxEnergy}
-              </span>
+            <div className="map-real-energy-pill" title={`統率力 ${save.energy}/${maxEnergy}（點擊 + 使用首領旗補滿）`}>
+              <span className="energy-zh">統率力</span>
+              <span className="energy-lcd-green">{save.energy}</span>
               <button
                 type="button"
                 className="ponos-plus-btn"
@@ -425,21 +433,22 @@ export function WorldMapScreen({
                 onClick={onUseLeadership}
                 title={`使用首領旗補滿統率力（持有 ${save.leadership} 面）`}
               >
-                <SpriteCut cut={IMG006.catfoodPlus} scale={0.94} />
+                <SpriteCut cut={IMG006.catfoodPlus} scale={0.92} />
               </button>
             </div>
           </div>
 
-          {/* Row 2: Yellow Square 編成 + Giant Gold 戰鬥開始!! */}
           <div className="map-br-action-row">
-            <button type="button" className="ponos-equip-sq-btn map-equip-tagged" onClick={onOpenLineup} title="隊伍編成">
-              <span className="equip-slot-num-tag">隊伍 {save.activeLineupSlot + 1}</span>
-              <SpriteCut cut={IMG031.equipSquareBtn} scale={1.12} />
-            </button>
+            {save.unlockedAssetIds.length >= 2 || save.sandboxMode ? (
+              <button type="button" className="ponos-equip-sq-btn map-equip-tagged" onClick={onOpenLineup} title="隊伍編成">
+                <span className="equip-slot-num-tag">隊伍 {save.activeLineupSlot + 1}</span>
+                <SpriteCut cut={IMG031.equipSquareBtn} scale={1.1} />
+              </button>
+            ) : null}
 
             <button
               type="button"
-              className="bc-attack-btn"
+              className="bc-attack-btn real-1to1"
               disabled={outbreakMode ? !selectedOutbreakStage : !selUnlocked || !restCheck.ok}
               title={!restCheck.ok ? `編隊不符出擊限制：${restCheck.errors[0] ?? ''}` : '戰鬥開始!!'}
               onClick={() => {
@@ -450,49 +459,52 @@ export function WorldMapScreen({
                 }
               }}
             >
-              <SpriteCut cut={IMG031.attackBtnFrame} scale={1.1} />
+              <SpriteCut cut={IMG031.attackBtnFrame} scale={1.12} />
               <span className="bc-attack-btn-text">
-                <SpriteCut cut={IMG031.attackBtnText} scale={1.06} />
+                <SpriteCut cut={IMG031.attackBtnText} scale={1.08} />
               </span>
             </button>
           </div>
 
-          {/* Row 3: Official 6 Circular Battle Item Buttons with x0 counters underneath */}
-          <div className="map-br-items-row">
-            {BATTLE_ITEM_LIST.map((b) => {
-              const active = save.activeBattleItems[b.key];
-              const count = save.items[b.itemId] ?? 0;
-              const disabled = !active && !save.sandboxMode && count <= 0;
-              return (
-                <button
-                  key={b.key}
-                  type="button"
-                  disabled={disabled}
-                  className={`map-circle-item-btn ${active ? 'active' : ''}`}
-                  onClick={() => onToggleBattleItem(b.key)}
-                  title={`${b.name}（${b.short}）`}
-                >
-                  <span className="circle-item-disc">
-                    <img src={`/assets/items/gatyaitemD_${String(b.itemId).padStart(2, '0')}_f.png`} alt={b.name} />
-                  </span>
-                  <span className="circle-item-cnt">×{save.sandboxMode ? '∞' : count}</span>
-                </button>
-              );
-            })}
-          </div>
+          {hasAnyBattleItem ? (
+            <div className="map-br-items-row">
+              {BATTLE_ITEM_LIST.map((b) => {
+                const active = save.activeBattleItems[b.key];
+                const count = save.items[b.itemId] ?? 0;
+                const disabled = !active && !save.sandboxMode && count <= 0;
+                return (
+                  <button
+                    key={b.key}
+                    type="button"
+                    disabled={disabled}
+                    className={`map-circle-item-btn ${active ? 'active' : ''}`}
+                    onClick={() => onToggleBattleItem(b.key)}
+                    title={`${b.name}（${b.short}）`}
+                  >
+                    <span className="circle-item-disc">
+                      <img src={`/assets/items/gatyaitemD_${String(b.itemId).padStart(2, '0')}_f.png`} alt={b.name} />
+                    </span>
+                    <span className="circle-item-cnt">×{save.sandboxMode ? '∞' : count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {/* Bottom Official Smooth Wood Bar: Back Arrow (left) + 道具商店 (center) + 貓罐頭 [GOLD DIGITS] (right) */}
+      {/* Bottom Official Smooth Wood Bar */}
       <PonosBottomBar save={save} onBack={onBack} backTitle="返回貓咪基地">
-        <button
-          type="button"
-          className="ponos-shop-pill-btn"
-          onClick={onOpenUpgrade}
-          title="道具商店 / 升級角色"
-        >
-          <SpriteCut cut={IMG006.itemShopBtn} scale={0.98} />
-        </button>
+        {save.unlockedAssetIds.length >= 2 || save.sandboxMode ? (
+          <button
+            type="button"
+            className="ponos-shop-pill-btn"
+            onClick={onOpenUpgrade}
+            title="道具商店 / 升級角色"
+          >
+            <SpriteCut cut={IMG006.itemShopBtn} scale={0.98} />
+          </button>
+        ) : null}
       </PonosBottomBar>
     </div>
   );

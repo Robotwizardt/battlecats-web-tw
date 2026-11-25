@@ -132,76 +132,69 @@ export function BaseMenuScreen({
 
       {/* Pixel-Exact Official Cat Base Stage */}
       <div className="ponos-base-exact-layer">
-        {/* LEFT TOP ROW: [⇄ Move Base] + [Wooden User Rank Bar] + [Cat Calendar] */}
-        <div className="base-abs-ur-strip official-left">
-          <button
-            type="button"
-            className="base-switch-chapter-btn"
-            onClick={onBackChapters}
-            title="切換篇章 / 移動至其他貓咪基地"
-          >
-            <SpriteCut cut={IMG007_UI.switchChapterBtn} scale={1.06} />
-          </button>
+        {/* LEFT TOP ROW: Only show User Rank / Switch Chapter / Calendar once unlocked (keeps fresh Cat Base 1:1 clean!) */}
+        {unlocks.userrank || save.sandboxMode ? (
+          <div className="base-abs-ur-strip official-left">
+            <button
+              type="button"
+              className="base-switch-chapter-btn"
+              onClick={onBackChapters}
+              title="切換篇章 / 移動至其他貓咪基地"
+            >
+              <SpriteCut cut={IMG007_UI.switchChapterBtn} scale={1.06} />
+            </button>
 
-          <button
-            type="button"
-            className={`base-wood-rank-btn ${!unlocks.userrank ? 'locked' : ''}`}
-            disabled={!unlocks.userrank}
-            onClick={onOpenUserRank}
-            title={unlocks.userrank ? '查看使用者等級獎勵' : '通關世界1第7關解鎖使用者等級'}
-          >
-            <SpriteCut cut={IMG007_UI.rankWoodBar} scale={0.92} />
-            <span className="rank-bar-lbl">使用者等級</span>
-            <span className="rank-bar-num">{userRank}</span>
-            <span className="rank-bar-info">
-              <SpriteCut cut={IMG007_UI.rankInfoBtn} scale={0.86} />
-            </span>
-          </button>
+            <button
+              type="button"
+              className="base-wood-rank-btn"
+              onClick={onOpenUserRank}
+              title="查看使用者等級獎勵"
+            >
+              <SpriteCut cut={IMG007_UI.rankWoodBar} scale={0.92} />
+              <span className="rank-bar-lbl">使用者等級</span>
+              <span className="rank-bar-num">{userRank}</span>
+              <span className="rank-bar-info">
+                <SpriteCut cut={IMG007_UI.rankInfoBtn} scale={0.86} />
+              </span>
+            </button>
 
-          <button
-            type="button"
-            className="base-calendar-btn"
-            onClick={() => (unlocks.events ? onOpenEvents() : setMenuOpen(true))}
-            title="活動日程 / 活動關卡"
-          >
-            <SpriteCut cut={IMG007_UI.calendarBtn} scale={0.92} />
-          </button>
-        </div>
+            <button
+              type="button"
+              className="base-calendar-btn"
+              onClick={() => (unlocks.events ? onOpenEvents() : setMenuOpen(true))}
+              title="活動日程 / 活動關卡"
+            >
+              <SpriteCut cut={IMG007_UI.calendarBtn} scale={0.92} />
+            </button>
+          </div>
+        ) : null}
 
-        {/* UPPER-RIGHT: Official Green (i) Info Button */}
-        <button
-          type="button"
-          className="base-abs-info-circle"
-          onClick={() => setMenuOpen(true)}
-          title="活動公告 / 基地選單"
-        >
-          <SpriteCut cut={IMG007_UI.infoBtn} scale={1.06} />
-        </button>
-
-        {/* LEFT MAIN STACK: 3 Giant Yellow Buttons + Official 選單 / 加碼多多 / 任務 Square Buttons Right Below */}
-        <div className="base-abs-left-buttons official-stack">
+        {/* LEFT MAIN STACK: Official Giant Yellow Buttons + 選單 / 加碼多多 / 任務 directly below */}
+        <div className={`base-abs-left-buttons official-stack ${unlocks.userrank || save.sandboxMode ? 'with-ur' : 'clean-top'}`}>
           <button type="button" className="bc-img10-btn primary" onClick={onEnterMap}>
-            <SpriteCut cut={IMG010.menuBtnFrame} scale={1.62} />
+            <SpriteCut cut={IMG010.menuBtnFrame} scale={1.66} />
             <span className="bc-img10-label">
-              <SpriteCut cut={IMG010.startBattleText} scale={1.3} />
+              <SpriteCut cut={IMG010.startBattleText} scale={1.32} />
             </span>
           </button>
 
           <button type="button" className="bc-img10-btn" onClick={onOpenUpgrade}>
-            <SpriteCut cut={IMG010.menuBtnFrame} scale={1.62} />
+            <SpriteCut cut={IMG010.menuBtnFrame} scale={1.66} />
             <span className="bc-img10-label">
-              <SpriteCut cut={IMG010.powerUpText} scale={1.3} />
+              <SpriteCut cut={IMG010.powerUpText} scale={1.32} />
             </span>
           </button>
 
-          <button type="button" className="bc-img10-btn" onClick={onOpenLineup}>
-            <SpriteCut cut={IMG010.menuBtnFrame} scale={1.62} />
-            <span className="bc-img10-label">
-              <SpriteCut cut={IMG010.lineupText} scale={1.3} />
-            </span>
-          </button>
+          {save.unlockedAssetIds.length >= 2 || save.sandboxMode ? (
+            <button type="button" className="bc-img10-btn" onClick={onOpenLineup}>
+              <SpriteCut cut={IMG010.menuBtnFrame} scale={1.66} />
+              <span className="bc-img10-label">
+                <SpriteCut cut={IMG010.lineupText} scale={1.32} />
+              </span>
+            </button>
+          ) : null}
 
-          {/* Official 3 Square Icons directly underneath 隊伍編成 (Miraheze Cat_Base_Menu: Menu / GAMATOTO / Missions) */}
+          {/* Official Square Icons directly underneath */}
           <div className="base-left-three-icons">
             <button
               type="button"
@@ -209,44 +202,46 @@ export function BaseMenuScreen({
               onClick={() => setMenuOpen(true)}
               title="選單（寶物清單 / 貓咪圖鑑 / 敵人圖鑑 / 開發隊 / 12高塔 / 全6,429關）"
             >
-              <SpriteCut cut={IMG007_UI.menuBookBtn} scale={0.9} />
+              <SpriteCut cut={IMG007_UI.menuBookBtn} scale={0.96} />
             </button>
 
-            <button
-              type="button"
-              className={`base-sq-icon-btn ${!unlocks.gamatoto ? 'locked' : ''}`}
-              disabled={!unlocks.gamatoto}
-              onClick={onOpenGamatoto}
-              title={unlocks.gamatoto ? '加碼多多探險隊' : '通關世界1第10關解鎖'}
-            >
-              <SpriteCut cut={IMG007_UI.gamatotoBtn} scale={0.9} />
-            </button>
+            {unlocks.gamatoto || save.sandboxMode ? (
+              <button
+                type="button"
+                className="base-sq-icon-btn"
+                onClick={onOpenGamatoto}
+                title="加碼多多探險隊"
+              >
+                <SpriteCut cut={IMG007_UI.gamatotoBtn} scale={0.96} />
+              </button>
+            ) : null}
 
-            <button
-              type="button"
-              className={`base-sq-icon-btn ${!unlocks.missions ? 'locked' : ''}`}
-              disabled={!unlocks.missions}
-              onClick={onOpenMissions}
-              title={unlocks.missions ? '貓薄荷任務與貓咪神社' : '通關世界1第1關解鎖任務'}
-            >
-              <SpriteCut cut={IMG007_UI.missionBtn} scale={0.9} />
-              {claimableMissions > 0 ? (
-                <span className="ponos-dock-achieved">
-                  <SpriteCut cut={IMG007_UI.achievedBadge} scale={0.86} />
-                </span>
-              ) : null}
-            </button>
+            {unlocks.missions || save.sandboxMode ? (
+              <button
+                type="button"
+                className="base-sq-icon-btn"
+                onClick={onOpenMissions}
+                title="貓薄荷任務與貓咪神社"
+              >
+                <SpriteCut cut={IMG007_UI.missionBtn} scale={0.96} />
+                {claimableMissions > 0 ? (
+                  <span className="ponos-dock-achieved">
+                    <SpriteCut cut={IMG007_UI.achievedBadge} scale={0.86} />
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
           </div>
         </div>
 
-        {/* CENTER-RIGHT: Official Dark-Teal Speech Bubble (img009 cut 2) + Giant Blinking White Cat (img007_000) */}
+        {/* RIGHT: Official Dark-Teal Speech Bubble directly above Bottom-Right Peeking White Cat (1:1 with Android 13 19_catbase_clean.png!) */}
         <div
-          className="base-abs-teal-bubble official-pos"
+          className="base-abs-teal-bubble real-1to1"
           onClick={() => setQuoteIdx((i) => (i >= CAT_QUOTES.length - 1 ? -1 : i + 1))}
           title="點擊切換貓咪提示"
         >
-          <SpriteCut cut={IMG009.speechBubble} scale={1.72} />
-          <div className="ponos-teal-bubble-content">
+          <SpriteCut cut={IMG009.speechBubble} scale={2.12} />
+          <div className="ponos-teal-bubble-content real-1to1">
             {quoteIdx === -1 ? (
               <>
                 <div className="bubble-goal-head">
@@ -271,81 +266,85 @@ export function BaseMenuScreen({
         </div>
 
         <div
-          className="base-abs-big-cat official-pos"
+          className="base-abs-big-cat real-1to1"
           onClick={() => setQuoteIdx((i) => (i >= CAT_QUOTES.length - 1 ? -1 : i + 1))}
         >
-          <SpriteCut cut={IMG007.catNormal} scale={1.34} />
+          <SpriteCut cut={IMG007.catNormal} scale={1.48} />
           {blinking ? (
             <span className="ponos-base-cat-blink">
-              <SpriteCut cut={IMG007.catBlink} scale={1.34} />
+              <SpriteCut cut={IMG007.catBlink} scale={1.48} />
             </span>
           ) : null}
         </div>
 
-        {/* CENTER-BOTTOM: White Fridge 儲藏庫 (sitting next to Gacha Pedestal above bottom wooden bar!) */}
-        <button
-          type="button"
-          className="base-abs-fridge-btn"
-          onClick={onOpenStorage}
-          title="貓咪儲藏庫 & 藍球兌換"
-        >
-          <SpriteCut cut={IMG010.storageIcon} scale={1.06} />
-          <span className="ponos-fridge-lbl">
-            <SpriteCut cut={IMG010.storageText} scale={0.96} />
-          </span>
-          {storageCount > 0 ? <span className="ponos-red-count">{storageCount}</span> : null}
-        </button>
+        {/* Fridge & Gacha Pedestal: cleanly placed left of the bottom-right cat once unlocked (never blocking the cat!) */}
+        {unlocks.gacha || storageCount > 0 || save.sandboxMode ? (
+          <div className="base-abs-bottom-facilities">
+            <button
+              type="button"
+              className="base-abs-fridge-inline"
+              onClick={onOpenStorage}
+              title="貓咪儲藏庫 & 藍球兌換"
+            >
+              <SpriteCut cut={IMG010.storageIcon} scale={0.96} />
+              <span className="ponos-fridge-lbl">
+                <SpriteCut cut={IMG010.storageText} scale={0.9} />
+              </span>
+              {storageCount > 0 ? <span className="ponos-red-count">{storageCount}</span> : null}
+            </button>
 
-        {/* BOTTOM-RIGHT HORIZONTAL WOODEN GACHA PEDESTAL (0x0640ec4..0x0641550) */}
-        <div className="base-abs-gacha-pedestal">
-          <button
-            type="button"
-            className={`ponos-cathead-gacha ${!unlocks.gacha ? 'locked' : ''}`}
-            disabled={!unlocks.gacha}
-            onClick={() => onOpenGacha('normal')}
-            title={unlocks.gacha ? '前往貓咪轉蛋（普通轉蛋 / 藍球）' : '通關世界篇第1章第5關（蒙古）解鎖轉蛋機'}
-          >
-            <SpriteCut cut={IMG007_UI.gachaNormalHead} scale={1.08} />
-            <span className="ponos-ticket-badge silver">{save.normalTickets}</span>
-          </button>
+            <div className="base-abs-gacha-pedestal inline-real">
+              <button
+                type="button"
+                className="ponos-cathead-gacha"
+                onClick={() => onOpenGacha('normal')}
+                title="前往貓咪轉蛋（普通轉蛋 / 藍球）"
+              >
+                <SpriteCut cut={IMG007_UI.gachaNormalHead} scale={1.0} />
+                <span className="ponos-ticket-badge silver">{save.normalTickets}</span>
+              </button>
 
-          <button
-            type="button"
-            className={`ponos-cathead-gacha ${!unlocks.gacha ? 'locked' : ''}`}
-            disabled={!unlocks.gacha}
-            onClick={() => onOpenGacha('rare')}
-            title={unlocks.gacha ? '前往稀有轉蛋' : '通關世界篇第1章第5關（蒙古）解鎖轉蛋機'}
-          >
-            <SpriteCut cut={IMG007_UI.gachaRareHead} scale={1.08} />
-            <span className="ponos-ticket-badge gold">{save.rareTickets}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Bottom Official Smooth Wood Bar: Back Arrow (left) + 道具商店 (center) + 貓罐頭 [GOLD DIGITS] (right) */}
-      <PonosBottomBar save={save} onBack={onBackChapters} backTitle="返回篇章 / 模式選擇大廳">
-        <button
-          type="button"
-          className="ponos-shop-pill-btn"
-          onClick={onOpenUpgrade}
-          title="道具商店 / 貓咪商店"
-        >
-          <SpriteCut cut={IMG006.itemShopBtn} scale={0.96} />
-        </button>
-      </PonosBottomBar>
-
-      {/* Official PONOS "選單" Popup Window with Real img007_tw Wide Buttons (寶物清單 / 貓咪圖鑑 / 敵人圖鑑) */}
-      {menuOpen ? (
-        <div className="bc-modal-backdrop" onClick={() => setMenuOpen(false)}>
-          <div className="ponos-menu-popup" onClick={(e) => e.stopPropagation()}>
-            <div className="ponos-menu-popup-head">
-              <SpriteCut cut={IMG007_UI.menuTitleText} scale={0.95} />
-              <button type="button" className="ponos-close-x" onClick={() => setMenuOpen(false)}>
-                <SpriteCut cut={IMG006.closeX} scale={0.48} />
+              <button
+                type="button"
+                className="ponos-cathead-gacha"
+                onClick={() => onOpenGacha('rare')}
+                title="前往稀有轉蛋"
+              >
+                <SpriteCut cut={IMG007_UI.gachaRareHead} scale={1.0} />
+                <span className="ponos-ticket-badge gold">{save.rareTickets}</span>
               </button>
             </div>
+          </div>
+        ) : null}
+      </div>
 
-            <div className="ponos-menu-official-sprites">
+      {/* Bottom Official Smooth Wood Bar: Back Arrow (left) + 貓罐頭 [GOLD DIGITS] (right) */}
+      <PonosBottomBar save={save} onBack={onBackChapters} backTitle="返回篇章 / 模式選擇大廳">
+        {save.unlockedAssetIds.length >= 2 || save.sandboxMode ? (
+          <button
+            type="button"
+            className="ponos-shop-pill-btn"
+            onClick={onOpenUpgrade}
+            title="道具商店 / 貓咪商店"
+          >
+            <SpriteCut cut={IMG006.itemShopBtn} scale={0.96} />
+          </button>
+        ) : null}
+      </PonosBottomBar>
+
+      {/* Official PONOS Silver-Gray "選單" Popup Window (1:1 with Android 13 20_base_menu_popup.png!) */}
+      {menuOpen ? (
+        <div className="bc-modal-backdrop" onClick={() => setMenuOpen(false)}>
+          <div className="ponos-menu-popup real-1to1" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="ponos-menu-x-circle" onClick={() => setMenuOpen(false)} title="關閉">
+              ✕
+            </button>
+            <div className="ponos-menu-silver-head">
+              <SpriteCut cut={IMG007_UI.menuTitleText} scale={0.98} />
+            </div>
+
+            <div className="ponos-menu-gray-body">
+              <div className="ponos-menu-official-sprites">
               <button
                 type="button"
                 className="ponos-dock-sprite-btn"
@@ -496,6 +495,8 @@ export function BaseMenuScreen({
                 開發者數據檢查器
               </button>
             </div>
+            </div>
+            <div className="ponos-menu-silver-foot" />
           </div>
         </div>
       ) : null}

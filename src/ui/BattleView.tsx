@@ -31,7 +31,7 @@ import {
   type StageRewardResult,
 } from '../game/saveStore';
 import { applyTalentsToUnit } from '../game/talents';
-import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, DojoStageDef, Enemy, EventStageDef, GameItemDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, TreasureChapterDef, Unit } from '../game/types';
+import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, DojoStageDef, Enemy, EventStageDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, TreasureChapterDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -77,7 +77,6 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   const bgsReq = useJson<BgGradient[]>('/data/bgs.json');
   const combosReq = useJson<CatCombo[]>('/data/combos.json');
   const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
-  const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const cannonsReq = useJson<CannonDef[]>('/data/cannons.json');
   const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
 
@@ -315,7 +314,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
       typeof currentStage.twIndex === 'number';
     const resolvedCastleId = isMainlineEoc ? currentStage.twIndex! : currentStage.castleId;
     const enemyCastleUrl = `/assets/ui/ec${String(Math.max(0, resolvedCastleId)).padStart(3, '0')}_tw.png`;
-    const catCastleUrl = `/assets/ui/rc000.png`;
+    const catCastleUrl = `/assets/ui/cat_castle_000.png`;
 
     void Promise.all([
       loadImageOptional(bgUrl),
@@ -540,7 +539,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         }}
       />
 
-      {/* TOP-LEFT: Authentic Pause Button + Plain Gold-Outlined Stage Name (matching appstore_tw_1.jpg!) + Speed Up + Cat God */}
+      {/* TOP-LEFT: 1:1 Android 13 — ONLY (||) Pause + Plain Gold-Outlined Stage Name */}
       <div className="bc-hud-tl">
         <button
           type="button"
@@ -551,24 +550,10 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
             setMenuOpen(true);
           }}
         >
-          <SpriteCut cut={IMG002.optionsBtn} scale={0.95} />
+          <SpriteCut cut={IMG002.optionsBtn} scale={1.06} />
         </button>
 
         <span className="bc-official-stage-title">{currentStage.name}</span>
-
-        <button
-          type="button"
-          className={`bc-speed-item-btn ${speedMult > 1 ? 'active-item' : 'dim-item'}`}
-          title={battleItems?.speedUp || save.sandboxMode ? '加速 (1x / 2x / 3x)' : '加速 (1x / 2x)'}
-          onClick={() => {
-            soundRef.current?.playSfxId(UI_SFX.tap);
-            const allow3x = Boolean(battleItems?.speedUp || save.sandboxMode);
-            setSpeedMult((s) => (s === 1 ? 2 : s === 2 && allow3x ? 3 : 1));
-          }}
-        >
-          <img src="/assets/items/gatyaitemD_00_f.png" alt="加速" draggable={false} />
-          <span className="bc-hud-speed-tag">{speedMult}×</span>
-        </button>
 
         {battleItems?.catCpu ? (
           <button
@@ -608,23 +593,6 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         {battleItems?.treasureRadar ? <span className="bc-hud-active-chip">📡雷達</span> : null}
         {battleItems?.catJobs ? <span className="bc-hud-active-chip">📘XP×1.5</span> : null}
 
-        {!dojoStage && !towerFloor && !akuStage && !eventStage && !solRun && !catfruitStage ? (
-          <button
-            type="button"
-            className="bc-god-sprite-btn"
-            title="召喚貓咪神奇蹟（消耗貓罐頭）"
-            onClick={() => {
-              soundRef.current?.playSfxId(UI_SFX.tap);
-              setGodOpen(true);
-            }}
-          >
-            <SpriteCut cut={IMG002.godBg} scale={0.44} />
-            <span className="bc-god-icon-inner">
-              <SpriteCut cut={IMG002.godIcon} scale={0.58} />
-            </span>
-          </button>
-        ) : null}
-
         {snapshot.babyBoomTimer > 0 ? (
           <span className="bc-hud-babyboom-pill">
             🔥 神速出擊 {Math.ceil(snapshot.babyBoomTimer / 30)}s（0円/0CD）
@@ -640,14 +608,46 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         ) : null}
       </div>
 
-      {/* TOP-RIGHT: Authentic img001_tw Big Gold Money Digits */}
-      <div className="bc-hud-tr">
+      {/* TOP-RIGHT: 1:1 Android 13 — Big Gold Money Digits + Circular SPEED UP Button Directly Beneath! */}
+      <div className="bc-hud-tr real-1to1">
         <SpriteNumber
           value={`${snapshot.money}/${snapshot.walletMax}円`}
           font={walletFull ? 'moneyBigGlow' : 'moneyBig'}
-          scale={0.88}
+          scale={0.96}
           gap={-3}
         />
+
+        <div className="bc-hud-tr-sub">
+          <button
+            type="button"
+            className={`bc-real-speedup-btn ${speedMult > 1 ? 'on' : 'off'}`}
+            title={battleItems?.speedUp || save.sandboxMode ? '加速 (1x / 2x / 3x)' : '加速 (1x / 2x)'}
+            onClick={() => {
+              soundRef.current?.playSfxId(UI_SFX.tap);
+              const allow3x = Boolean(battleItems?.speedUp || save.sandboxMode);
+              setSpeedMult((s) => (s === 1 ? 2 : s === 2 && allow3x ? 3 : 1));
+            }}
+          >
+            <img src="/assets/items/gatyaitemD_00_f.png" alt="SPEED UP" draggable={false} />
+          </button>
+
+          {!dojoStage && !towerFloor && !akuStage && !eventStage && !solRun && !catfruitStage && (save.clearedStages['eoc1-02'] || save.sandboxMode) ? (
+            <button
+              type="button"
+              className="bc-god-sprite-btn"
+              title="召喚貓咪神奇蹟（消耗貓罐頭）"
+              onClick={() => {
+                soundRef.current?.playSfxId(UI_SFX.tap);
+                setGodOpen(true);
+              }}
+            >
+              <SpriteCut cut={IMG002.godBg} scale={0.44} />
+              <span className="bc-god-icon-inner">
+                <SpriteCut cut={IMG002.godIcon} scale={0.58} />
+              </span>
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* COMBO ACTIVATION RIBBON (first 3 seconds of battle) */}
@@ -739,18 +739,19 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
                   )}
                   {!ready ? <div className="bc-slot-dim" /> : null}
                   {onCd ? (
-                    <div className="bc-slot-cd-track">
-                      <div className="bc-slot-cd-fill" style={{ width: `${Math.round(cdRatio * 100)}%` }} />
+                    <div className="bc-slot-cd-track real-1to1">
+                      <div className="bc-slot-cd-fill real-1to1" style={{ width: `${Math.round(cdRatio * 100)}%` }} />
                     </div>
-                  ) : null}
-                  <div className="bc-slot-price">
-                    <SpriteNumber
-                      value={`${slot.cost}円`}
-                      font={ready ? 'moneySmall' : 'moneySmallDim'}
-                      scale={0.76}
-                      gap={-2}
-                    />
-                  </div>
+                  ) : (
+                    <div className="bc-slot-price">
+                      <SpriteNumber
+                        value={`${slot.cost}円`}
+                        font={ready ? 'moneySmall' : 'moneySmallDim'}
+                        scale={0.82}
+                        gap={-2}
+                      />
+                    </div>
+                  )}
                 </div>
               </button>
             );
@@ -795,110 +796,69 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         </button>
       </div>
 
-      {/* VICTORY / DEFEAT OVERLAY with Authentic img004_tw Banners */}
+      {/* 1:1 Android 13 VICTORY / DEFEAT OVERLAY (No dark modal box! Battlefield stays visible with full-width navy XP ribbon!) */}
       {snapshot.outcome !== 'playing' ? (
-        <div className="bc-modal-backdrop">
-          <div className="bc-result-panel">
+        <div className="bc-real-result-overlay">
+          <div className="bc-real-result-banner">
             <SpriteCut
               cut={snapshot.outcome === 'victory' ? IMG004.victoryBanner : IMG004.defeatBanner}
-              scale={1.0}
+              scale={1.1}
             />
-            {lastReward ? (
-              <div className="bc-result-xp-row">
-                <SpriteCut cut={IMG004.xpLabel} scale={0.85} />
-                <SpriteNumber value={String(lastReward.xpEarned)} font="xp" scale={0.82} gap={-2} />
-                <SpriteCut cut={IMG004.getLabel} scale={0.85} />
-              </div>
-            ) : null}
-            {lastReward && lastReward.catfoodEarned > 0 ? (
-              <div className="bc-result-cf">
-                🥫 +{lastReward.catfoodEarned} 貓罐頭{lastReward.ticketEarned ? ' · 🎫 +1 貓咪轉蛋券' : ''}
-              </div>
-            ) : null}
-            {lastReward && lastReward.droppedItemIds && lastReward.droppedItemIds.length > 0 ? (
-              <div className="bc-result-cf-drops">
-                {lastReward.droppedItemIds.map((iid, k) => {
-                  const it = itemsReq.data?.find((x) => x.id === iid);
-                  return (
-                    <span key={`${iid}-${k}`} className="bc-cf-drop-chip">
-                      {it?.icon ? <img src={it.icon} alt="" /> : null}
-                      獲得 {it?.name ?? `貓薄荷 #${iid}`} ×1
-                    </span>
-                  );
-                })}
-              </div>
-            ) : null}
-            {lastReward && lastReward.treasureDropped > 0 ? (
-              <div className="bc-result-treasure">
-                {TREASURE_ICONS[lastReward.treasureDropped]} 獲得 {TREASURE_NAMES[lastReward.treasureDropped]}
-                {lastReward.treasureUpgraded ? '（NEW!）' : ''}
-              </div>
-            ) : null}
-            {lastReward && typeof lastReward.unlockedCatAssetId === 'number' ? (
-              <div className="bc-result-unlock-cat">
-                {unitByAsset.get(lastReward.unlockedCatAssetId)?.icon ? (
-                  <img src={unitByAsset.get(lastReward.unlockedCatAssetId)!.icon!} alt="" />
-                ) : null}
-                <span>
-                  🎉 獲得新角色：{unitByAsset.get(lastReward.unlockedCatAssetId)?.name ?? `貓咪 #${lastReward.unlockedCatAssetId}`}！
+          </div>
+          {lastReward ? (
+            <div className="bc-real-xp-ribbon">
+              <span className="ribbon-zh">獲得</span>
+              <SpriteNumber value={String(lastReward.xpEarned)} font="moneyBig" scale={0.94} gap={-2} />
+              <span className="ribbon-zh">經驗值!!</span>
+              {lastReward.catfoodEarned > 0 ? <span className="ribbon-bonus">🥫 +{lastReward.catfoodEarned}</span> : null}
+              {lastReward.treasureDropped > 0 ? (
+                <span className="ribbon-bonus">
+                  {TREASURE_ICONS[lastReward.treasureDropped]} {TREASURE_NAMES[lastReward.treasureDropped]}
                 </span>
-              </div>
-            ) : null}
-            {lastReward && typeof lastReward.unlockedTrueFormAssetId === 'number' ? (
-              <div className="bc-result-unlock-cat">
-                <span>
-                  🌟 解鎖三階進化：{unitByAsset.get(lastReward.unlockedTrueFormAssetId)?.name ?? `貓咪 #${lastReward.unlockedTrueFormAssetId}`}！
+              ) : null}
+              {typeof lastReward.unlockedCatAssetId === 'number' ? (
+                <span className="ribbon-bonus">
+                  🎉 解鎖 {unitByAsset.get(lastReward.unlockedCatAssetId)?.name ?? `貓咪 #${lastReward.unlockedCatAssetId}`}
                 </span>
-              </div>
-            ) : null}
-            {lastReward && typeof lastReward.dojoScore === 'number' ? (
-              <div className="bc-result-dojo-box">
-                <b>
-                  🥋 道場結算積分：{lastReward.dojoScore.toLocaleString()}（{lastReward.dojoRankLabel}）
-                  {lastReward.dojoNewRecord ? ' 🎉 NEW RECORD!' : ''}
-                </b>
-              </div>
-            ) : null}
-            <div className="bc-result-stats-strip">
-              <span>⚔ 總輸出 {snapshot.totalDamageDealt.toLocaleString()}</span>
-              <span>💀 擊殺 {snapshot.kills}</span>
-              <span>🐱 出兵 {snapshot.catsDeployed}</span>
-              <span>⏱ {Math.round(snapshot.frame / 30)}s</span>
+              ) : null}
+              {typeof lastReward.dojoScore === 'number' ? (
+                <span className="ribbon-bonus">🥋 {lastReward.dojoScore.toLocaleString()} ({lastReward.dojoRankLabel})</span>
+              ) : null}
             </div>
-            <div className="bc-result-btns">
+          ) : null}
+          <div className="bc-real-result-actions">
+            <button
+              type="button"
+              className="bc-gold-btn"
+              onClick={() => {
+                soundRef.current?.playSfxId(UI_SFX.confirm);
+                setRunToken((n) => n + 1);
+              }}
+            >
+              再打一次
+            </button>
+            <button
+              type="button"
+              className="bc-gold-btn primary wide-ok"
+              onClick={() => {
+                soundRef.current?.playSfxId(UI_SFX.confirm);
+                onExitToMap();
+              }}
+            >
+              OK
+            </button>
+            {snapshot.outcome === 'victory' && stageIdx + 1 < currentChapter.stages.length ? (
               <button
                 type="button"
                 className="bc-gold-btn"
                 onClick={() => {
                   soundRef.current?.playSfxId(UI_SFX.confirm);
-                  setRunToken((n) => n + 1);
+                  onChangeStage(chapterIdx, stageIdx + 1);
                 }}
               >
-                再打一次
+                下一關 →
               </button>
-              {snapshot.outcome === 'victory' && stageIdx + 1 < currentChapter.stages.length ? (
-                <button
-                  type="button"
-                  className="bc-gold-btn primary"
-                  onClick={() => {
-                    soundRef.current?.playSfxId(UI_SFX.confirm);
-                    onChangeStage(chapterIdx, stageIdx + 1);
-                  }}
-                >
-                  下一關 →
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="bc-gold-btn"
-                onClick={() => {
-                  soundRef.current?.playSfxId(UI_SFX.cancel);
-                  onExitToMap();
-                }}
-              >
-                返回世界地圖
-              </button>
-            </div>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -957,7 +917,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
 
       {menuOpen ? (
         <div className="bc-modal-backdrop" onClick={() => setMenuOpen(false)}>
-          <div className="bc-pause-dialog" onClick={(e) => e.stopPropagation()}>
+          <div className="ponos-native-dialog bc-pause-native" onClick={(e) => e.stopPropagation()}>
             <h2>戰鬥選單</h2>
             <div className="bc-pause-row">
               <label>章節</label>

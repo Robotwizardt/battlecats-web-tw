@@ -71,8 +71,8 @@ export function renderBattleCanvas(
 ): void {
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
-  // Authentic Battle Cats 16:9 ground line (~72% down so green grass + zig-zag brown sawtooth border sits right behind deploy cards!)
-  const groundY = Math.round(h * 0.72);
+  // 1:1 Android 13 ground line (y ≈ 525 -> grass band + zig-zag brown sawtooth border at y ≈ 580!)
+  const groundY = Math.round(h * 0.75);
   const scale = camera.scale;
 
   // Screen shake during boss shockwave
@@ -89,23 +89,23 @@ export function renderBattleCanvas(
 
   const worldToScreenX = (wx: number) => (wx - camera.offsetX) * scale;
 
-  // 1. Seamless Official DataLocal/bg.csv Sky & Ground gradients
-  // Official bgXXX.png (1024x512): x=0..768, y=0..318 is sky+clouds, y=318..512 is grass + iconic brown zig-zag sawtooth border + dirt!
+  // 1. 1:1 Android 13 Sky & Clouds + Ground (matches 11_battle_clean.png: bright pastel sky-blue + tall soft clouds!)
   const img = assets.bgImage && assets.bgImage.complete && assets.bgImage.naturalWidth > 1 ? assets.bgImage : null;
   const srcHorizonW = img ? Math.min(768, img.naturalWidth) : 768;
   const srcHorizonH = img ? Math.min(318, Math.floor(img.naturalHeight * 0.62)) : 318;
-  const dstHorizonW = srcHorizonW * scale * 1.48;
-  const dstHorizonH = srcHorizonH * scale * 1.48;
-  const horizonTopY = Math.max(30, Math.round(groundY - dstHorizonH + 14));
+  const dstHorizonW = srcHorizonW * scale * 2.1;
+  const dstHorizonH = srcHorizonH * scale * 2.1;
+  const horizonTopY = Math.round(groundY - dstHorizonH + 22);
 
   const g = assets.bgGradient;
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonTopY + 18);
-  if (g) {
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, Math.max(120, horizonTopY + 120));
+  if (g && g.id !== 0) {
     skyGrad.addColorStop(0, rgb(g.skyTop));
     skyGrad.addColorStop(1, rgb(g.skyBottom));
   } else {
-    skyGrad.addColorStop(0, '#4a98e8');
-    skyGrad.addColorStop(1, '#9be2ff');
+    // Exact RGB match to bg000.png top edge (#7cd9ff) for zero sky seam
+    skyGrad.addColorStop(0, '#6fd2ff');
+    skyGrad.addColorStop(1, '#7cd9ff');
   }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(-20, -20, w + 40, groundY + 20);
@@ -138,24 +138,26 @@ export function renderBattleCanvas(
       );
     }
 
-    // Seamless same-RGB alpha feather right across horizonTopY so sky melts smoothly into bgXXX.png
-    const [sr, sg, sb] = g ? g.skyBottom : [155, 226, 255];
-    const seamGrad = ctx.createLinearGradient(0, horizonTopY - 2, 0, horizonTopY + 52);
-    seamGrad.addColorStop(0, `rgba(${sr}, ${sg}, ${sb}, 1)`);
-    seamGrad.addColorStop(0.25, `rgba(${sr}, ${sg}, ${sb}, 0.72)`);
-    seamGrad.addColorStop(1, `rgba(${sr}, ${sg}, ${sb}, 0)`);
-    ctx.fillStyle = seamGrad;
-    ctx.fillRect(-20, horizonTopY - 2, w + 40, 56);
+    // Soft sky-color feather at top of bgXXX.png if zoomed out
+    if (horizonTopY > 0) {
+      const topCol = g && g.id !== 0 ? g.skyBottom : [124, 217, 255];
+      const seamGrad = ctx.createLinearGradient(0, horizonTopY - 4, 0, horizonTopY + 84);
+      seamGrad.addColorStop(0, `rgba(${topCol[0]}, ${topCol[1]}, ${topCol[2]}, 1)`);
+      seamGrad.addColorStop(0.35, `rgba(${topCol[0]}, ${topCol[1]}, ${topCol[2]}, 0.85)`);
+      seamGrad.addColorStop(1, `rgba(${topCol[0]}, ${topCol[1]}, ${topCol[2]}, 0)`);
+      ctx.fillStyle = seamGrad;
+      ctx.fillRect(-20, horizonTopY - 4, w + 40, 90);
+    }
 
-    // Full ground slice (y=318..512) including grass + iconic brown zig-zag sawtooth edge!
+    // Full ground slice (y=318..512) including bright green grass + iconic brown zig-zag sawtooth edge!
     const srcGndY = srcHorizonH;
     const srcGndH = img.naturalHeight - srcGndY;
     if (srcGndH > 8) {
-      const dstGndW = srcHorizonW * scale * 1.48;
-      const dstGndH = Math.max(h - groundY + 60, srcGndH * scale * 1.48);
+      const dstGndW = srcHorizonW * scale * 1.95;
+      const dstGndH = Math.max(h - groundY + 120, srcGndH * scale * 1.95);
       const groundShift = (-camera.offsetX * scale) % dstGndW;
       for (let x = groundShift - dstGndW; x < w + dstGndW; x += dstGndW) {
-        ctx.drawImage(img, 0, srcGndY, srcHorizonW, srcGndH, x, groundY - 46, dstGndW, dstGndH);
+        ctx.drawImage(img, 0, srcGndY, srcHorizonW, srcGndH, x, groundY - 82, dstGndW, dstGndH);
       }
     }
   }
@@ -181,7 +183,7 @@ export function renderBattleCanvas(
     }
   }
 
-  // 4. Enemy Base (left) & Cat Base (right) + Authentic img001_tw HP digits
+  // 4. Enemy Base (left) & Cat Base (right) + 1:1 Android 13 Castle Scale & Clean HP Digits (ZERO HP bars underneath!)
   const drawBase = (
     worldX: number,
     img: HTMLImageElement | null,
@@ -190,41 +192,31 @@ export function renderBattleCanvas(
     side: 'enemy' | 'cat',
   ) => {
     const sx = worldToScreenX(worldX);
-    const baseW = 128 * scale * 1.5;
-    const baseH = 256 * scale * 1.5;
+    const baseW = 128 * scale * 2.15;
+    const baseH = 256 * scale * 2.15;
 
     if (side === 'cat' && engine.cannonBeam.active && assets.cannonCastleAnim) {
       const cAnim = assets.cannonCastleAnim.bundle.anims['00'] ?? null;
       const dur = cAnim ? Math.max(1, cAnim.duration) : 24;
       const f = Math.min(dur, Math.floor((engine.cannonBeam.elapsed / engine.cannonBeam.duration) * dur));
       drawAnimFrame(ctx, assets.cannonCastleAnim, cAnim, f, {
-        x: sx + baseW * 0.35,
-        y: groundY + 12,
-        scale: scale * 1.25,
+        x: sx + baseW * 0.32,
+        y: groundY - 22,
+        scale: scale * 1.65,
         flipX: false,
       });
     } else if (img && img.complete && img.naturalWidth > 1) {
       if (side === 'cat') {
-        ctx.drawImage(img, sx - baseW * 0.15, groundY - baseH + 22, baseW, baseH);
+        ctx.drawImage(img, sx - baseW * 0.16, groundY - baseH - 18, baseW, baseH);
       } else {
-        ctx.drawImage(img, sx - baseW * 0.85, groundY - baseH + 22, baseW, baseH);
+        ctx.drawImage(img, sx - baseW * 0.84, groundY - baseH - 18, baseW, baseH);
       }
     }
 
-    // Authentic Battle Cats base HP bar + img001_tw sprite digits
-    const labelCenter = side === 'cat' ? sx + baseW * 0.28 : sx - baseW * 0.28;
-    const hpY = groundY - baseH - 6;
-    drawCastleHpSprites(ctx, assets.img001, `${Math.ceil(hp)}/${maxHp}`, labelCenter, hpY, 1.05);
-
-    const barW = 112;
-    const barH = 8;
-    const barX = labelCenter - barW / 2;
-    const barY = hpY + 21;
-    const pct = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
-    ctx.fillStyle = '#140e0a';
-    ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
-    ctx.fillStyle = side === 'cat' ? '#38bdf8' : '#ef4444';
-    ctx.fillRect(barX, barY, barW * pct, barH);
+    // 1:1 Android 13: ONLY crisp img001_tw castle HP digits floating high above castle (NO red/blue HP bar rectangle!)
+    const labelCenter = side === 'cat' ? sx + baseW * 0.34 : sx - baseW * 0.34;
+    const hpY = groundY - baseH - 46;
+    drawCastleHpSprites(ctx, assets.img001, `${Math.ceil(hp)}/${maxHp}`, labelCenter, hpY, 1.24);
   };
 
   drawBase(engine.enemyBaseX, assets.enemyCastle, engine.enemyBaseHp, engine.enemyBaseMaxHp, 'enemy');
@@ -323,8 +315,8 @@ export function renderBattleCanvas(
           : ent.animFrame % (dur + 1);
       drawAnimFrame(ctx, loaded, anim, frame, {
         x: sx,
-        y: sy,
-        scale: scale * 0.62,
+        y: sy - 24,
+        scale: scale * 1.12,
         flipX: false,
         alpha: ent.hitFlashTimer > 0 ? 0.62 : 1,
       });
