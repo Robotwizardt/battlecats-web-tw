@@ -1,14 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoundManager, UI_SFX } from './engine/audio/soundManager';
+import { computeTreasureSetBonuses } from './game/progression';
 import {
   EMPTY_BATTLE_LOADOUT,
+  getMaxEnergy,
   spendEnergyAndItemsForStage,
   syncEnergyInSave,
   toggleBattleItemInSave,
   useLeadershipInSave,
   useSaveStore,
 } from './game/saveStore';
-import type { ArchiveStageDef, BattleItemsLoadout, CatfruitStageDef, DojoStageDef, EventStageDef, SolSubChapterDef, StageDef, TowerFloorDef } from './game/types';
+import type {
+  ArchiveStageDef,
+  BattleItemsLoadout,
+  CatfruitStageDef,
+  DojoStageDef,
+  EventStageDef,
+  SolSubChapterDef,
+  StageDef,
+  TowerFloorDef,
+  TreasureChapterDef,
+} from './game/types';
+import { useJson } from './game/useJson';
 import { AllStagesScreen } from './ui/AllStagesScreen';
 import { AnimView } from './ui/AnimView';
 import { AtlasView } from './ui/AtlasView';
@@ -100,6 +113,7 @@ export default function App() {
   const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map'>('base');
   const [prevHubScreen, setPrevHubScreen] = useState<'chapters' | 'base'>('base');
   const [upgradeTab, setUpgradeTab] = useState<'cats' | 'shop' | 'catfruit' | 'storage' | 'tech'>('cats');
+  const [guideInitialTab, setGuideInitialTab] = useState<'cats' | 'enemies'>('cats');
   const [gachaInitialPool, setGachaInitialPool] = useState<'normal' | 'rare'>('rare');
   const [chapterIdx, setChapterIdx] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
@@ -112,22 +126,33 @@ export default function App() {
   const [activeArchiveStage, setActiveArchiveStage] = useState<ArchiveStageDef | null>(null);
   const [archiveReturnScreen, setArchiveReturnScreen] = useState<'allstages' | 'map'>('allstages');
   const [activeBattleLoadout, setActiveBattleLoadout] = useState<BattleItemsLoadout>({ ...EMPTY_BATTLE_LOADOUT });
+  const [activeBattleEnergyCost, setActiveBattleEnergyCost] = useState(0);
+  const [battleRunToken, setBattleRunToken] = useState(0);
   const [battleError, setBattleError] = useState<string | null>(null);
   const { save, updateSave } = useSaveStore();
+  const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
   const menuSndRef = useRef<SoundManager | null>(null);
 
   if (!menuSndRef.current) {
     menuSndRef.current = new SoundManager();
   }
 
-  // Natural Energy recovery (1 Energy / 60s)
+  const treasureBonuses = useMemo(
+    () => (treasuresReq.data ? computeTreasureSetBonuses(save, treasuresReq.data) : null),
+    [save, treasuresReq.data],
+  );
+  const treasureEnergyBonus = treasureBonuses?.maxEnergyBonus ?? 0;
+  const energyRecoveryMs = treasureBonuses?.energyRecoveryMs ?? 60_000;
+  const maxEnergy = getMaxEnergy(save, treasureEnergyBonus);
+
+  // Natural Energy recovery (authentic 1 Energy / 60s -> down to 30s with ItF Time Machine treasures!)
   useEffect(() => {
-    updateSave((prev) => syncEnergyInSave(prev));
+    updateSave((prev) => syncEnergyInSave(prev, Date.now(), treasureEnergyBonus, energyRecoveryMs));
     const timer = window.setInterval(() => {
-      updateSave((prev) => syncEnergyInSave(prev));
-    }, 30_000);
+      updateSave((prev) => syncEnergyInSave(prev, Date.now(), treasureEnergyBonus, energyRecoveryMs));
+    }, 15_000);
     return () => window.clearInterval(timer);
-  }, [updateSave]);
+  }, [updateSave, treasureEnergyBonus, energyRecoveryMs]);
 
   const flashBattleError = (msg: string) => {
     setBattleError(msg);
@@ -135,13 +160,13 @@ export default function App() {
   };
 
   const handleUseLeadership = () => {
-    const res = useLeadershipInSave(save);
+    const res = useLeadershipInSave(save, Date.now(), treasureEnergyBonus, energyRecoveryMs);
     if (!res.ok) {
       flashBattleError(res.error ?? '首領旗不足');
       return;
     }
     menuSndRef.current?.playSfxId(UI_SFX.confirm);
-    updateSave((prev) => useLeadershipInSave(prev).next);
+    updateSave((prev) => useLeadershipInSave(prev, Date.now(), treasureEnergyBonus, energyRecoveryMs).next);
   };
 
   const handleToggleBattleItem = (key: keyof BattleItemsLoadout) => {
@@ -160,7 +185,7 @@ export default function App() {
     arStage: ArchiveStageDef | null = null,
     returnTo: 'allstages' | 'map' = 'allstages',
   ) => {
-    const res = spendEnergyAndItemsForStage(save, energyCost);
+    const res = spendEnergyAndItemsForStage(save, energyCost, Date.now(), treasureEnergyBonus, energyRecoveryMs);
     if (!res.ok) {
       menuSndRef.current?.playSfxId(UI_SFX.cancel);
       flashBattleError(res.error ?? '統率力不足');
@@ -168,6 +193,8 @@ export default function App() {
     }
     updateSave(() => res.next);
     setActiveBattleLoadout(res.loadout);
+    setActiveBattleEnergyCost(Math.max(0, Math.floor(energyCost)));
+    setBattleRunToken((n) => n + 1);
     setActiveCatfruitStage(cfStage);
     setActiveSolRun(solRun);
     setActiveEventStage(evStage);
@@ -179,15 +206,93 @@ export default function App() {
     go('battle', UI_SFX.confirm);
   };
 
+  const handleRetryBattle = () => {
+    const res = spendEnergyAndItemsForStage(
+      save,
+      activeBattleEnergyCost,
+      Date.now(),
+      treasureEnergyBonus,
+      energyRecoveryMs,
+    );
+    if (!res.ok) {
+      menuSndRef.current?.playSfxId(UI_SFX.cancel);
+      flashBattleError(res.error ?? '統率力不足');
+      return;
+    }
+    updateSave(() => res.next);
+    setActiveBattleLoadout(res.loadout);
+    setBattleRunToken((n) => n + 1);
+  };
+
+  const handleAdvanceMainlineStage = (nextCh: number, nextSt: number, energyCost: number, restrictionError?: string) => {
+    if (restrictionError) {
+      menuSndRef.current?.playSfxId(UI_SFX.cancel);
+      flashBattleError(restrictionError);
+      return;
+    }
+    const res = spendEnergyAndItemsForStage(save, energyCost, Date.now(), treasureEnergyBonus, energyRecoveryMs);
+    if (!res.ok) {
+      menuSndRef.current?.playSfxId(UI_SFX.cancel);
+      flashBattleError(res.error ?? '統率力不足');
+      return;
+    }
+    updateSave(() => res.next);
+    setActiveBattleLoadout(res.loadout);
+    setActiveBattleEnergyCost(Math.max(0, Math.floor(energyCost)));
+    setActiveCatfruitStage(null);
+    setActiveSolRun(null);
+    setActiveEventStage(null);
+    setActiveAkuStage(null);
+    setActiveTowerFloor(null);
+    setActiveDojoStage(null);
+    setActiveArchiveStage(null);
+    setChapterIdx(nextCh);
+    setStageIdx(nextSt);
+    setBattleRunToken((n) => n + 1);
+  };
+
+  // Authentic PONOS per-screen BGM switching (000 Title/Chapters, 001 Base/Menus, 002 EoC/Events, 047 ItF, 075 CotC, 058 Gamatoto/Ototo, 062 Dojo)
   useEffect(() => {
     const snd = menuSndRef.current;
     if (!snd) return;
     if (screen === 'battle') {
       snd.stopBgm();
-    } else if (screen !== 'title') {
-      snd.playBgm(0);
+      return;
     }
-  }, [screen]);
+    const bgmId =
+      screen === 'title' || screen === 'chapters'
+        ? 0
+        : screen === 'map'
+          ? chapterIdx < 3
+            ? 2
+            : chapterIdx < 6
+              ? 47
+              : 75
+          : screen === 'gamatoto' || screen === 'ototo'
+            ? 58
+            : screen === 'dojo'
+              ? 62
+              : screen === 'sol' ||
+                  screen === 'events' ||
+                  screen === 'catfruit' ||
+                  screen === 'tower' ||
+                  screen === 'aku' ||
+                  screen === 'allstages'
+                ? 2
+                : 1;
+    snd.playBgm(bgmId);
+  }, [screen, chapterIdx]);
+
+  // Unlock browser audio cleanly on first gesture (including Title screen BGM)
+  useEffect(() => {
+    const unlock = () => menuSndRef.current?.unlockFromGesture();
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   const go = (next: Screen, sfx: number = UI_SFX.confirm) => {
     menuSndRef.current?.unlockFromGesture();
@@ -278,7 +383,10 @@ export default function App() {
           onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
           onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
           onOpenGamatoto={() => go('gamatoto', UI_SFX.confirm)}
-          onOpenGuide={() => go('guide', UI_SFX.tap)}
+          onOpenGuide={(tab) => {
+            setGuideInitialTab(tab ?? 'cats');
+            go('guide', UI_SFX.tap);
+          }}
           onQuickGoalAction={(target) => {
             if (target === 'upgrade') setUpgradeTab('shop');
             go(target, UI_SFX.confirm);
@@ -300,6 +408,7 @@ export default function App() {
       <Stage>
         <WorldMapScreen
           save={save}
+          maxEnergy={maxEnergy}
           chapterIdx={chapterIdx}
           selectedStageIdx={stageIdx}
           onSelectStage={(idx) => {
@@ -327,6 +436,7 @@ export default function App() {
       <Stage>
         <CatfruitStagesScreen
           save={save}
+          maxEnergy={maxEnergy}
           onSelectStage={(st) => launchBattle(st.energy || 0, st)}
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
@@ -386,6 +496,7 @@ export default function App() {
       <Stage>
         <SolStagesScreen
           save={save}
+          maxEnergy={maxEnergy}
           onLaunchSolStage={(sub, st, crown) => launchBattle(st.energy || 0, null, { sub, stage: st, crown })}
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
@@ -402,6 +513,7 @@ export default function App() {
       <Stage>
         <EventStagesScreen
           save={save}
+          maxEnergy={maxEnergy}
           onSelectStage={(st) => launchBattle(st.energy || 0, null, null, st)}
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
@@ -417,6 +529,7 @@ export default function App() {
       <Stage>
         <AkuRealmsScreen
           save={save}
+          maxEnergy={maxEnergy}
           onSelectStage={(st) => launchBattle(st.energy || 0, null, null, null, st)}
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
@@ -432,6 +545,7 @@ export default function App() {
       <Stage>
         <TowerScreen
           save={save}
+          maxEnergy={maxEnergy}
           onSelectFloor={(fl) => launchBattle(fl.energy || 0, null, null, null, null, fl)}
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
@@ -447,6 +561,7 @@ export default function App() {
       <Stage>
         <AllStagesScreen
           save={save}
+          maxEnergy={maxEnergy}
           onLaunchStage={(st) => launchBattle(st.energy || 0, null, null, null, null, null, null, st, 'allstages')}
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
@@ -491,6 +606,7 @@ export default function App() {
       <Stage>
         <DojoScreen
           save={save}
+          maxEnergy={maxEnergy}
           onSelectDojo={(st) => launchBattle(st.energy || 0, null, null, null, null, null, st)}
           onToggleBattleItem={handleToggleBattleItem}
           onUseLeadership={handleUseLeadership}
@@ -540,7 +656,7 @@ export default function App() {
   if (screen === 'guide') {
     return (
       <Stage>
-        <GuideScreen save={save} onBack={() => go('base', UI_SFX.cancel)} />
+        <GuideScreen save={save} initialTab={guideInitialTab} onBack={() => go('base', UI_SFX.cancel)} />
       </Stage>
     );
   }
@@ -553,6 +669,7 @@ export default function App() {
           updateSave={updateSave}
           chapterIdx={chapterIdx}
           stageIdx={stageIdx}
+          runToken={battleRunToken}
           catfruitStage={activeCatfruitStage}
           solRun={activeSolRun}
           eventStage={activeEventStage}
@@ -561,12 +678,9 @@ export default function App() {
           dojoStage={activeDojoStage}
           archiveStage={activeArchiveStage}
           battleItems={activeBattleLoadout}
-          onChangeStage={(ch, st) => {
-            setActiveCatfruitStage(null);
-            setActiveArchiveStage(null);
-            setChapterIdx(ch);
-            setStageIdx(st);
-          }}
+          battleError={battleError}
+          onRetryBattle={handleRetryBattle}
+          onChangeStage={handleAdvanceMainlineStage}
           onExitToMap={() =>
             go(
               activeArchiveStage

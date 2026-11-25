@@ -11,6 +11,7 @@ import { IMG006 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
+  maxEnergy?: number;
   onSelectDojo: (stage: DojoStageDef) => void;
   onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
   onUseLeadership: () => void;
@@ -20,6 +21,7 @@ interface Props {
 
 export function DojoScreen({
   save,
+  maxEnergy,
   onSelectDojo,
   onToggleBattleItem,
   onUseLeadership,
@@ -57,7 +59,7 @@ export function DojoScreen({
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{getMaxEnergy(save)}</span>
+          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"

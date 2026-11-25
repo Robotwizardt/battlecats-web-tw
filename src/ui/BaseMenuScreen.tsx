@@ -26,7 +26,7 @@ interface Props {
   onOpenUserRank: () => void;
   onOpenOtoto: () => void;
   onOpenGamatoto: () => void;
-  onOpenGuide: () => void;
+  onOpenGuide: (tab?: 'cats' | 'enemies') => void;
   onQuickGoalAction: (target: ProgressionGoal['targetScreen']) => void;
   onToggleSandbox: () => void;
   onUseLeadership: () => void;
@@ -375,7 +375,7 @@ export function BaseMenuScreen({
                 className="ponos-dock-sprite-btn"
                 onClick={() => {
                   setMenuOpen(false);
-                  onOpenGuide();
+                  onOpenGuide('cats');
                 }}
               >
                 <SpriteCut cut={IMG007_UI.catGuideBtn} scale={0.94} />
@@ -385,7 +385,7 @@ export function BaseMenuScreen({
                 className="ponos-dock-sprite-btn"
                 onClick={() => {
                   setMenuOpen(false);
-                  onOpenGuide();
+                  onOpenGuide('enemies');
                 }}
               >
                 <SpriteCut cut={IMG007_UI.enemyGuideBtn} scale={0.94} />

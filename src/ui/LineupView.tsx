@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { aggregateBonuses, matchActiveCombos } from '../game/combos';
+import { computeTreasureSetBonuses } from '../game/progression';
 import {
   copyLineupSlotInSave,
   getEffectiveCatLevel,
@@ -10,7 +11,7 @@ import {
   updateActiveLineupInSave,
   type SaveData,
 } from '../game/saveStore';
-import type { CatCombo, Unit } from '../game/types';
+import type { CatCombo, TreasureChapterDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
@@ -34,6 +35,7 @@ const FORM_LABELS = ['一階', '二階', '三階', '四階'];
 export function LineupView({ save, updateSave, onBack }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const combosReq = useJson<CatCombo[]>('/data/combos.json');
+  const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
   const [selectedSlot, setSelectedSlot] = useState(0);
   const [traitFilter, setTraitFilter] = useState<string | null>(null);
   const [comboModalOpen, setComboModalOpen] = useState(false);
@@ -74,9 +76,13 @@ export function LineupView({ save, updateSave, onBack }: Props) {
   }, [lineupRefs, combosReq.data]);
 
   const treas = useMemo(() => getTreasureSummary(save), [save]);
+  const treasureBonuses = useMemo(
+    () => (treasuresReq.data ? computeTreasureSetBonuses(save, treasuresReq.data) : null),
+    [save, treasuresReq.data],
+  );
   const bonuses = useMemo(
-    () => aggregateBonuses(activeCombos, save.tech, treas.pct, null, save.techPlus),
-    [activeCombos, save.tech, save.techPlus, treas.pct],
+    () => aggregateBonuses(activeCombos, save.tech, treas.pct, treasureBonuses, save.techPlus),
+    [activeCombos, save.tech, save.techPlus, treas.pct, treasureBonuses],
   );
 
   const placeCat = (assetId: number) => {

@@ -197,6 +197,16 @@ export interface WaveTracker {
   triggered: boolean;
 }
 
+export interface TraitFruitBonuses {
+  red: number;
+  black: number;
+  floating: number;
+  angel: number;
+  metal: number;
+  zombie: number;
+  alien: number;
+}
+
 export interface BattleBonuses {
   attackMult?: number;
   hpMult?: number;
@@ -204,14 +214,26 @@ export interface BattleBonuses {
   startMoney?: number;
   startWalletLevel?: number;
   walletMaxMult?: number;
+  walletMaxFlat?: number;
+  walletTechLevel?: number;
+  efficiencyTechLevel?: number;
   walletIncomeMult?: number;
   baseHpMult?: number;
+  baseHpFlat?: number;
   cannonDamageMult?: number;
+  cannonDamageFlat?: number;
+  cannonRange?: number;
   cannonStartPct?: number;
   cannonChargeMult?: number;
+  cannonChargeFrames?: number;
   rechargeMult?: number;
+  rechargeSubtractFrames?: number;
   killMoneyMult?: number;
   costMult?: number;
+  itfAlienMult?: number;
+  cotcStarAlienMult?: number;
+  mysteryMaskMults?: [number, number, number];
+  traitFruits?: TraitFruitBonuses;
 }
 
 export interface BattleConfig {
@@ -228,6 +250,8 @@ export interface BattleConfig {
   battleItems?: BattleItemsLoadout;
   cannonType?: number;
   cannonLevel?: number;
+  workerUnlocked?: boolean;
+  cannonUnlocked?: boolean;
   timeLimitFrames?: number;
   onEvent?: (ev: BattleAudioEvent) => void;
 }

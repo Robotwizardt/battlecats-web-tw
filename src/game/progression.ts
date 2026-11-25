@@ -1,3 +1,4 @@
+import type { TraitFruitBonuses } from '../engine/battle/types';
 import type { SaveData } from './saveStore';
 import type { TreasureChapterDef, TreasureSetDef, Unit } from './types';
 
@@ -31,13 +32,22 @@ export interface TreasureBonuses {
   hpMult: number;
   walletIncomeMult: number;
   walletMaxMult: number;
+  walletMaxFlat: number;
   rechargeMult: number;
+  rechargeSubtractFrames: number;
   xpMult: number;
   baseHpBonus: number;
   killMoneyMult: number;
   cannonDamageMult: number;
+  cannonDamageFlat: number;
   cannonChargeMult: number;
+  cannonChargeFramesReduce: number;
   maxEnergyBonus: number;
+  energyRecoveryMs: number;
+  itfAlienMult: number;
+  cotcStarAlienMult: number;
+  mysteryMaskMults: [number, number, number];
+  traitFruits: TraitFruitBonuses;
   activatedSets: number;
   totalSets: number;
 }
@@ -285,22 +295,35 @@ export function getTreasureSetStatus(
   return { collected, total, points, maxPoints, activePct, isActivated };
 }
 
-/** Aggregate authentic stat, economy, XP, and Max Energy bonuses from all 99 official Treasure Sets. */
+/** Aggregate authentic stat, economy, XP, Max Energy, Recovery, Alien/Starred/Mask & Fruit bonuses from all 99 official Treasure Sets. */
 export function computeTreasureSetBonuses(
   save: SaveData,
   chapters: TreasureChapterDef[] | null | undefined,
 ): TreasureBonuses {
   let attackBonus = 0;
   let hpBonus = 0;
-  let incomeBonus = 0;
-  let walletBonus = 0;
-  let rechargeRed = 0;
+  let drinkFractionSum = 0;
+  let walletMaxFlat = 0;
+  let rechargeSubtractFrames = 0;
   let xpBonus = 0;
   let baseHpBonus = 0;
   let killMoneyBonus = 0;
-  let cannonPowerBonus = 0;
-  let cannonChargeBonus = 0;
+  let cannonDamageFlat = 0;
+  let cannonChargeFramesReduce = 0;
   let maxEnergyBonus = 0;
+  let timeMachineFractionSum = 0;
+  let itfCrystalFractionSum = 0;
+  let cotcCrystalFractionSum = 0;
+  const maskFractions: [number, number, number] = [0, 0, 0];
+  const fruitSums = {
+    red: 0,
+    black: 0,
+    floating: 0,
+    angel: 0,
+    metal: 0,
+    zombie: 0,
+    alien: 0,
+  };
   let activatedSets = 0;
   let totalSets = 0;
 
@@ -313,39 +336,80 @@ export function computeTreasureSetBonuses(
         activatedSets++;
         const f = st.activePct / 100;
         switch (set.effectType) {
-          case 0:
+          case 0: // 銅牆鐵壁 / 古代石板: +7,000 Base HP per chapter
             baseHpBonus += Math.round((set.effectValue || 7000) * f);
             break;
-          case 1:
-          case 17:
-            cannonChargeBonus += 0.25 * f;
+          case 1: // 超強渦輪機: -150F cannon charge per chapter
+            cannonChargeFramesReduce += Math.round((set.effectValue || 150) * f);
             break;
-          case 2:
-            cannonPowerBonus += 0.35 * f;
+          case 2: // 新能源核心 / 宇宙能源: +500 cannon damage per chapter
+            cannonDamageFlat += Math.round((set.effectValue || 500) * f);
             break;
-          case 3:
-            incomeBonus += 0.35 * f;
+          case 3: // 提神飲料: Worker Cat income boost (3 chapters)
+            drinkFractionSum += f;
             break;
-          case 4:
-            walletBonus += 0.35 * f;
+          case 4: // 巨大金庫: +1,000 Wallet Max per chapter (effectValue=100000 -> /100 = 1000)
+            walletMaxFlat += Math.round(((set.effectValue || 100000) / 100) * f);
             break;
-          case 5:
-            killMoneyBonus += 0.35 * f;
+          case 5: // 無敵收銀機: +50% Kill Money per chapter
+            killMoneyBonus += ((set.effectValue || 50) / 100) * f;
             break;
-          case 6:
+          case 6: // 賢者之石 (+50%) / 微中子 (+25%): XP multiplier
             xpBonus += ((set.effectValue || 50) / 100) * f;
             break;
-          case 8:
+          case 7: // 時光機: -10s energy recovery per chapter (60s -> 30s at 300%)
+            timeMachineFractionSum += f;
+            break;
+          case 8: // 經營聖經 (+60) / 未來科技 (+30) / 暗物質 (+30): Max Energy
             maxEnergyBonus += Math.round((set.effectValue || 30) * f);
             break;
-          case 9:
+          case 9: // 傳說的貓之盾: +50% Unit HP per chapter (up to 2.5x)
             hpBonus += ((set.effectValue || 50) / 100) * f;
             break;
-          case 10:
+          case 10: // 傳說的貓咪神劍: +50% Unit ATK per chapter (up to 2.5x)
             attackBonus += ((set.effectValue || 50) / 100) * f;
             break;
-          case 11:
-            rechargeRed += 0.12 * f;
+          case 11: // 時間縮短鐘: -30F recharge per chapter (up to -90F = -3.0s)
+            rechargeSubtractFrames += Math.round((set.effectValue || 30) * f);
+            break;
+          case 12: // 紅血果實
+            fruitSums.red += f;
+            break;
+          case 13: // 暗黑果實
+            fruitSums.black += f;
+            break;
+          case 14: // 飛翔果實
+            fruitSums.floating += f;
+            break;
+          case 15: // 天界果實
+            fruitSums.angel += f;
+            break;
+          case 16: // 未來篇 藍/紅水晶 (6 sets: 700% -> 100% unstarred Alien magnification)
+            itfCrystalFractionSum += f;
+            break;
+          case 17: // 未知的力量: -100F cannon charge per chapter
+            cannonChargeFramesReduce += Math.round(100 * f);
+            break;
+          case 18: // 宇宙篇 15 套星際水晶 (15 sets: 1600% -> 100% Starred Alien magnification)
+            cotcCrystalFractionSum += f;
+            break;
+          case 19: // 鋼鐵果實
+            fruitSums.metal += f;
+            break;
+          case 20: // 冥界果實
+            fruitSums.zombie += f;
+            break;
+          case 21: // 異星果實
+            fruitSums.alien += f;
+            break;
+          case 22: // 宇宙1 神秘面具 (1100% -> 100% Cat God #367)
+            maskFractions[0] = Math.min(1, maskFractions[0] + f);
+            break;
+          case 23: // 宇宙2 神秘面具 (1100% -> 100% Cat God #419)
+            maskFractions[1] = Math.min(1, maskFractions[1] + f);
+            break;
+          case 24: // 宇宙3 神秘面具 (1100% -> 100% Cat God #446)
+            maskFractions[2] = Math.min(1, maskFractions[2] + f);
             break;
           default:
             break;
@@ -354,18 +418,46 @@ export function computeTreasureSetBonuses(
     }
   }
 
+  const walletIncomeMult = 1 + (Math.min(3, drinkFractionSum) / 3) * 0.72;
+  const energyRecoveryMs = Math.max(30_000, Math.round(60_000 - Math.min(3, timeMachineFractionSum) * 10_000));
+  const itfAlienMult = Math.max(1, 7 - Math.min(6, itfCrystalFractionSum));
+  const cotcStarAlienMult = Math.max(1, 16 - Math.min(15, cotcCrystalFractionSum));
+  const mysteryMaskMults: [number, number, number] = [
+    Math.max(1, 11 - 10 * maskFractions[0]),
+    Math.max(1, 11 - 10 * maskFractions[1]),
+    Math.max(1, 11 - 10 * maskFractions[2]),
+  ];
+  const traitFruits: TraitFruitBonuses = {
+    red: Math.min(1, fruitSums.red / 3),
+    black: Math.min(1, fruitSums.black / 3),
+    floating: Math.min(1, fruitSums.floating / 3),
+    angel: Math.min(1, fruitSums.angel / 3),
+    metal: Math.min(1, fruitSums.metal / 3),
+    zombie: Math.min(1, fruitSums.zombie / 3),
+    alien: Math.min(1, fruitSums.alien / 3),
+  };
+
   return {
     attackMult: 1 + attackBonus,
     hpMult: 1 + hpBonus,
-    walletIncomeMult: 1 + incomeBonus,
-    walletMaxMult: 1 + walletBonus,
-    rechargeMult: Math.max(0.55, 1 - rechargeRed),
+    walletIncomeMult,
+    walletMaxMult: 1,
+    walletMaxFlat,
+    rechargeMult: 1,
+    rechargeSubtractFrames,
     xpMult: 1 + xpBonus,
     baseHpBonus,
     killMoneyMult: 1 + killMoneyBonus,
-    cannonDamageMult: 1 + cannonPowerBonus,
-    cannonChargeMult: 1 + cannonChargeBonus,
+    cannonDamageMult: 1,
+    cannonDamageFlat,
+    cannonChargeMult: 1,
+    cannonChargeFramesReduce,
     maxEnergyBonus,
+    energyRecoveryMs,
+    itfAlienMult,
+    cotcStarAlienMult,
+    mysteryMaskMults,
+    traitFruits,
     activatedSets,
     totalSets,
   };

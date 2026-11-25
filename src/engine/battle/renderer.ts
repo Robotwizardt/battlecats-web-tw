@@ -164,15 +164,16 @@ export function renderBattleCanvas(
     }
   }
 
-  // 3. Cat Cannon range indicator on ground when cannon is ready (authentic img002_tw cuts 0 & 1)
+  // 3. Cat Cannon range indicator on ground when cannon is unlocked & ready (authentic img002_tw cuts 0 & 1)
   if (
-    engine.cannonCharge >= 900 &&
+    engine.cannonUnlocked &&
+    engine.cannonCharge >= engine.cannonMaxCharge &&
     !engine.cannonBeam.active &&
     assets.img002 &&
     assets.img002.complete &&
     assets.img002.naturalWidth > 1
   ) {
-    const rangeWorldX = Math.max(engine.enemyBaseX, engine.catBaseX - 1700);
+    const rangeWorldX = Math.max(engine.enemyBaseX, engine.catBaseX - engine.cannonRange);
     const rx = worldToScreenX(rangeWorldX);
     if (rx >= -40 && rx <= w + 40) {
       const lineCut = { x: 441, y: 260, w: 9, h: 98 };

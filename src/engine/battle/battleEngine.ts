@@ -8,11 +8,11 @@ import {
 } from './abilities.ts';
 import { SeededRng } from './rng.ts';
 import {
-  WALLET_UPGRADE_COSTS,
   computeCatStats,
   computeEnemyStats,
   getWalletIncomePerFrame,
   getWalletMax,
+  getWalletUpgradeCost,
 } from './stats.ts';
 import type {
   BattleAudioEvent,
@@ -33,8 +33,8 @@ const FORM_LETTERS = ['f', 'c', 's', 'u'] as const;
 const BASE_MARGIN = 800;
 const BACK_HIT_MARGIN = 320;
 const MAX_CATS = 50;
-const CANNON_CHARGE_MAX = 900;
-const CANNON_DAMAGE = 150;
+const CANNON_CHARGE_MAX = 1500;
+const CANNON_DAMAGE = 100;
 const CANNON_RANGE = 1700;
 const CANNON_DURATION = 24;
 const WAVE_STEP_WIDTH = 200;
@@ -42,6 +42,7 @@ const WAVE_STEP_FRAMES = 10;
 const SURGE_TICK_FRAMES = 20;
 const SURGE_HALF_WIDTH = 150;
 const BURROW_DURATION = 24;
+const COTC_GOD_IDS: readonly [number, number, number] = [367, 419, 446];
 
 function isTargetable(ent: BattleEntity): boolean {
   return (
@@ -78,6 +79,10 @@ export class BattleEngine {
   money = 0;
   walletLevel = 1;
   cannonCharge = 0;
+  readonly cannonMaxCharge: number;
+  readonly cannonRange: number;
+  readonly workerUnlocked: boolean;
+  readonly cannonUnlocked: boolean;
   cannonType = 0;
   cannonLevel = 1;
   catCpuEnabled = false;
@@ -138,19 +143,45 @@ export class BattleEngine {
       startMoney: b.startMoney ?? 0,
       startWalletLevel: b.startWalletLevel ?? 0,
       walletMaxMult: b.walletMaxMult ?? 1,
+      walletMaxFlat: b.walletMaxFlat ?? 0,
+      walletTechLevel: b.walletTechLevel ?? 1,
+      efficiencyTechLevel: b.efficiencyTechLevel ?? 1,
       walletIncomeMult: b.walletIncomeMult ?? 1,
       baseHpMult: b.baseHpMult ?? 1,
+      baseHpFlat: b.baseHpFlat ?? (config.catBaseHp ?? 1000),
       cannonDamageMult: b.cannonDamageMult ?? 1,
+      cannonDamageFlat: b.cannonDamageFlat ?? CANNON_DAMAGE,
+      cannonRange: b.cannonRange ?? CANNON_RANGE,
       cannonStartPct: b.cannonStartPct ?? 0,
       cannonChargeMult: b.cannonChargeMult ?? 1,
+      cannonChargeFrames: b.cannonChargeFrames ?? CANNON_CHARGE_MAX,
       rechargeMult: b.rechargeMult ?? 1,
+      rechargeSubtractFrames: b.rechargeSubtractFrames ?? 0,
       killMoneyMult: b.killMoneyMult ?? 1,
       costMult: b.costMult ?? 1,
+      itfAlienMult: b.itfAlienMult ?? 1,
+      cotcStarAlienMult: b.cotcStarAlienMult ?? 1,
+      mysteryMaskMults: b.mysteryMaskMults ?? [1, 1, 1],
+      traitFruits: b.traitFruits ?? {
+        red: 0,
+        black: 0,
+        floating: 0,
+        angel: 0,
+        metal: 0,
+        zombie: 0,
+        alien: 0,
+      },
     };
+
+    this.workerUnlocked = config.workerUnlocked ?? true;
+    this.cannonUnlocked = config.cannonUnlocked ?? true;
+    this.cannonRange = Math.max(400, this.bonuses.cannonRange);
+    this.cannonMaxCharge = Math.max(450, Math.round(this.bonuses.cannonChargeFrames));
 
     this.enemyBaseMaxHp = Math.max(1, config.stage.baseHp || 500);
     this.enemyBaseHp = this.enemyBaseMaxHp;
-    this.catBaseMaxHp = Math.max(1, Math.round((config.catBaseHp ?? 1000) * this.bonuses.baseHpMult));
+    const rawCatBaseHp = b.baseHpFlat !== undefined ? b.baseHpFlat + (config.catBaseHp ?? 0) : (config.catBaseHp ?? 1000);
+    this.catBaseMaxHp = Math.max(1, Math.round(rawCatBaseHp * this.bonuses.baseHpMult));
     this.catBaseHp = this.catBaseMaxHp;
 
     this.cannonType = Math.max(0, Math.min(7, config.cannonType ?? 0));
@@ -166,17 +197,19 @@ export class BattleEngine {
       this.walletLevel = Math.max(1, Math.min(8, (config.walletStartLevel ?? 1) + this.bonuses.startWalletLevel));
       this.money = Math.min(this.walletMax, Math.max(0, this.bonuses.startMoney));
     }
-    this.cannonCharge = Math.min(
-      CANNON_CHARGE_MAX,
-      Math.round((CANNON_CHARGE_MAX * Math.max(0, this.bonuses.cannonStartPct)) / 100),
-    );
+    this.cannonCharge = this.cannonUnlocked
+      ? Math.min(
+          this.cannonMaxCharge,
+          Math.round((this.cannonMaxCharge * Math.max(0, this.bonuses.cannonStartPct)) / 100),
+        )
+      : 0;
 
     config.lineup.slice(0, 10).forEach((cfg, idx) => {
       const fi = Math.max(0, Math.min(cfg.unit.forms.length - 1, cfg.formIndex));
       const form = cfg.unit.forms[fi];
       const letter = FORM_LETTERS[fi] ?? 'f';
       const computed = computeCatStats(cfg.unit, form, cfg.level, this.chapterCostMult * this.bonuses.costMult, 1.0);
-      const cd = Math.max(60, Math.round(computed.cooldownFrames * this.bonuses.rechargeMult));
+      const cd = Math.max(60, Math.round(computed.cooldownFrames * this.bonuses.rechargeMult) - this.bonuses.rechargeSubtractFrames);
       this.slots.push({
         slotIndex: idx,
         unitId: cfg.unit.id,
@@ -208,12 +241,14 @@ export class BattleEngine {
   }
 
   get walletMax(): number {
-    return Math.round(getWalletMax(this.walletLevel) * this.bonuses.walletMaxMult);
+    return Math.round(
+      getWalletMax(this.walletLevel, this.bonuses.walletTechLevel, this.bonuses.walletMaxFlat) *
+        this.bonuses.walletMaxMult,
+    );
   }
 
   get walletUpgradeCost(): number | null {
-    if (this.walletLevel >= 8) return null;
-    return Math.round(WALLET_UPGRADE_COSTS[this.walletLevel - 1] * this.chapterCostMult);
+    return getWalletUpgradeCost(this.walletLevel, this.bonuses.walletTechLevel);
   }
 
   get catCount(): number {
@@ -248,7 +283,7 @@ export class BattleEngine {
       walletLevel: this.walletLevel,
       walletUpgradeCost: this.walletUpgradeCost,
       cannonCharge: this.cannonCharge,
-      cannonMaxCharge: CANNON_CHARGE_MAX,
+      cannonMaxCharge: this.cannonMaxCharge,
       cannonBeam: this.cannonBeam,
       catCount: this.catCount,
       maxCats: this.stage.restriction?.maxDeploy ? Math.min(MAX_CATS, this.stage.restriction.maxDeploy) : MAX_CATS,
@@ -372,7 +407,7 @@ export class BattleEngine {
   }
 
   canUpgradeWallet(): boolean {
-    if (this.outcome !== 'playing') return false;
+    if (this.outcome !== 'playing' || !this.workerUnlocked) return false;
     const cost = this.walletUpgradeCost;
     return cost !== null && this.money >= cost;
   }
@@ -388,7 +423,12 @@ export class BattleEngine {
   }
 
   canFireCannon(): boolean {
-    return this.outcome === 'playing' && !this.cannonBeam.active && this.cannonCharge >= CANNON_CHARGE_MAX;
+    return (
+      this.outcome === 'playing' &&
+      this.cannonUnlocked &&
+      !this.cannonBeam.active &&
+      this.cannonCharge >= this.cannonMaxCharge
+    );
   }
 
   setCatCpuEnabled(enabled: boolean): void {
@@ -587,10 +627,11 @@ export class BattleEngine {
 
     this.money = Math.min(
       this.walletMax,
-      this.money + getWalletIncomePerFrame(this.walletLevel) * this.bonuses.walletIncomeMult,
+      this.money +
+        getWalletIncomePerFrame(this.walletLevel, this.bonuses.efficiencyTechLevel) * this.bonuses.walletIncomeMult,
     );
-    if (this.cannonCharge < CANNON_CHARGE_MAX && !this.cannonBeam.active) {
-      this.cannonCharge = Math.min(CANNON_CHARGE_MAX, this.cannonCharge + this.bonuses.cannonChargeMult);
+    if (this.cannonUnlocked && this.cannonCharge < this.cannonMaxCharge && !this.cannonBeam.active) {
+      this.cannonCharge = Math.min(this.cannonMaxCharge, this.cannonCharge + this.bonuses.cannonChargeMult);
     }
 
     for (const slot of this.slots) {
@@ -696,6 +737,15 @@ export class BattleEngine {
     }
   }
 
+  private getTreasureEnemyMultiplier(enemyDef: Enemy): number {
+    if (enemyDef.id === COTC_GOD_IDS[0]) return this.bonuses.mysteryMaskMults[0];
+    if (enemyDef.id === COTC_GOD_IDS[1]) return this.bonuses.mysteryMaskMults[1];
+    if (enemyDef.id === COTC_GOD_IDS[2]) return this.bonuses.mysteryMaskMults[2];
+    if (enemyDef.traits.includes('异星(星)')) return this.bonuses.cotcStarAlienMult;
+    if (enemyDef.traits.includes('异星')) return this.bonuses.itfAlienMult;
+    return 1;
+  }
+
   private spawnEnemy(
     enemyId: number,
     magnification: number,
@@ -705,12 +755,14 @@ export class BattleEngine {
   ): void {
     const enemyDef = this.enemiesDb.get(enemyId);
     if (!enemyDef) return;
-    const computed = computeEnemyStats(enemyDef, magnification, this.chapterEnemyMult);
+    const treasureEnemyMult = this.getTreasureEnemyMultiplier(enemyDef);
+    const effectiveChapterMult = this.chapterEnemyMult * treasureEnemyMult;
+    const computed = computeEnemyStats(enemyDef, magnification, effectiveChapterMult);
     const animKey = `enemy_${String(enemyId).padStart(3, '0')}_e`;
     const animDur = this.animDurations.get(animKey) ?? Math.max(16, (computed.attacks[0]?.foreswing ?? 8) + 8);
     const zLayer = this.rng.nextInt(Math.min(zMin, zMax), Math.max(zMin, zMax));
     const ab = enemyDef.combatAbilities ?? {};
-    const mult = (Math.max(1, magnification) / 100) * this.chapterEnemyMult;
+    const mult = (Math.max(1, magnification) / 100) * effectiveChapterMult;
     const shieldMax = ab.shield ? Math.round(ab.shield.hp * mult) : 0;
 
     const entity: BattleEntity = {
@@ -846,7 +898,7 @@ export class BattleEngine {
         this.cpuCooldown = 8;
         if (this.canFireCannon()) {
           const hasEnemyInRange = this.entities.some(
-            (e) => e.side === 'enemy' && e.state !== 'dead' && e.x >= this.catBaseX - CANNON_RANGE,
+            (e) => e.side === 'enemy' && e.state !== 'dead' && e.x >= this.catBaseX - this.cannonRange,
           );
           if (hasEnemyInRange) this.fireCannon();
         }
@@ -877,7 +929,7 @@ export class BattleEngine {
     // Spot cannons (2 Iron Wall, 3 Thunderbolt, 4 Waterblast) strike around targetX; sweep cannons sweep from catBaseX
     const isSpot = cType === 2 || cType === 3 || cType === 4;
     if (!isSpot) {
-      const beamFront = this.catBaseX - progress * CANNON_RANGE;
+      const beamFront = this.catBaseX - progress * this.cannonRange;
       this.cannonBeam.x = Math.max(this.enemyBaseX, beamFront);
     }
 
@@ -898,7 +950,9 @@ export class BattleEngine {
       if (!inHitZone) continue;
 
       this.cannonBeam.hitUids.add(ent.uid);
-      const baseDmg = Math.round(CANNON_DAMAGE * this.bonuses.cannonDamageMult * (1 + (lv - 1) * 0.04));
+      const baseDmg = Math.round(
+        this.bonuses.cannonDamageFlat * this.bonuses.cannonDamageMult * (1 + (lv - 1) * 0.04),
+      );
 
       if (cType === 0) {
         // 0 Normal Cannon: damage + knockback
@@ -1008,6 +1062,7 @@ export class BattleEngine {
               other,
               this.rng,
               true,
+              this.bonuses.traitFruits,
             );
             const proc = applyOnHitProcs(
               wave.side,
@@ -1016,6 +1071,7 @@ export class BattleEngine {
               wave.attackerCursed,
               other,
               this.rng,
+              this.bonuses.traitFruits,
             );
             this.applyDirectDamage(
               other,
@@ -1086,6 +1142,7 @@ export class BattleEngine {
               other,
               this.rng,
               true,
+              this.bonuses.traitFruits,
             );
             const proc = applyOnHitProcs(
               surge.side,
@@ -1094,6 +1151,7 @@ export class BattleEngine {
               surge.attackerCursed,
               other,
               this.rng,
+              this.bonuses.traitFruits,
             );
             this.applyDirectDamage(
               other,
@@ -1398,10 +1456,11 @@ export class BattleEngine {
         target,
         this.rng,
         useAbility,
+        this.bonuses.traitFruits,
       );
       let finalDmg = calc.damage;
       if (target.side === 'cat' && !calc.isMetalReduced) {
-        finalDmg = applyDefenderResistance(finalDmg, attacker.traits, target);
+        finalDmg = applyDefenderResistance(finalDmg, attacker.traits, target, this.bonuses.traitFruits);
       }
 
       const breaksBarrier =
@@ -1424,6 +1483,7 @@ export class BattleEngine {
               attacker.curseTimer > 0,
               target,
               this.rng,
+              this.bonuses.traitFruits,
             )
           : { triggeredKb: false };
 

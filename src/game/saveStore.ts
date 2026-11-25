@@ -118,32 +118,64 @@ export const BATTLE_ITEM_LIST: {
 
 export const OTOTO_MATERIAL_IDS = [85, 86, 87, 88, 89, 90, 91];
 
-export const TECH_META: { key: keyof TechLevels; label: string; desc: string; baseCost: number }[] = [
-  { key: 'efficiency', label: '工作狂貓效率', desc: '每級 +8% 產錢速度', baseCost: 600 },
-  { key: 'wallet', label: '工作狂貓錢包', desc: '每級 +10% 錢包上限', baseCost: 600 },
-  { key: 'baseHp', label: '貓咪城堡體力', desc: '每級 +20% 基地 HP', baseCost: 700 },
-  { key: 'cannonPower', label: '貓咪砲攻擊力', desc: '每級 +15% 砲擊傷害', baseCost: 750 },
-  { key: 'cannonCharge', label: '貓咪砲充能', desc: '每級 +6% 充能速度', baseCost: 750 },
-  { key: 'accounting', label: '會計能力', desc: '每級 +5% 擊殺賞金', baseCost: 650 },
-  { key: 'study', label: '學習力', desc: '每級 +5% 結算 XP', baseCost: 650 },
+export interface TechMetaDef {
+  key: keyof TechLevels;
+  label: string;
+  desc: string;
+  baseCost: number;
+  maxLv: number;
+  maxPlus: number;
+}
+
+/** All 10 official PONOS Base Techs in exact DataLocal/AbilityData.csv order. */
+export const TECH_META: TechMetaDef[] = [
+  { key: 'cannonPower', label: '貓咪砲攻擊力', desc: '每級 +50 貓咪砲基礎傷害（搭配能源寶物再大幅提升）', baseCost: 500, maxLv: 20, maxPlus: 10 },
+  { key: 'cannonRange', label: '貓咪砲射程', desc: '擴大貓咪砲覆蓋距離（Lv.1 700 → Lv.10 1,780，無藍球）', baseCost: 600, maxLv: 10, maxPlus: 0 },
+  { key: 'cannonCharge', label: '貓咪砲充電', desc: '縮短貓咪砲充能時間（50s 逐步縮短至最低 31.7s）', baseCost: 500, maxLv: 20, maxPlus: 10 },
+  { key: 'efficiency', label: '工作狂貓工作效率', desc: '提升戰鬥中每秒產錢速度（Lv.1 15元/s 起）', baseCost: 400, maxLv: 20, maxPlus: 10 },
+  { key: 'wallet', label: '工作狂貓錢包', desc: '提升戰鬥錢包上限（Lv.1 100元 → 滿配 16,500元）', baseCost: 400, maxLv: 20, maxPlus: 10 },
+  { key: 'baseHp', label: '貓咪城堡體力', desc: '每級大幅增加我方城堡體力（Lv.1 1,000 → Lv.30 50,000）', baseCost: 500, maxLv: 20, maxPlus: 10 },
+  { key: 'research', label: '研究力', desc: '每級縮短全體貓咪再生產時間 0.2 秒（下限 2.0 秒）', baseCost: 500, maxLv: 20, maxPlus: 10 },
+  { key: 'accounting', label: '會計能力', desc: '每級 +5% 擊殺敵人賞金收入', baseCost: 450, maxLv: 20, maxPlus: 10 },
+  { key: 'study', label: '學習力', desc: '每級 +5% 關卡結算經驗值 XP', baseCost: 450, maxLv: 20, maxPlus: 10 },
+  { key: 'energy', label: '統率力', desc: '每級 +10 統率力上限（Lv.1 100 → 滿配含寶物/襲來 1,200）', baseCost: 450, maxLv: 20, maxPlus: 10 },
 ];
 
 export const MAX_TECH_PLUS = 10;
 
 export const EMPTY_TECH_PLUS: TechLevels = {
+  cannonPower: 0,
+  cannonRange: 0,
+  cannonCharge: 0,
   efficiency: 0,
   wallet: 0,
   baseHp: 0,
-  cannonPower: 0,
-  cannonCharge: 0,
-  study: 0,
+  research: 0,
   accounting: 0,
+  study: 0,
+  energy: 0,
 };
+
+const DEFAULT_TECH_LEVELS: TechLevels = {
+  cannonPower: 1,
+  cannonRange: 1,
+  cannonCharge: 1,
+  efficiency: 1,
+  wallet: 1,
+  baseHp: 1,
+  research: 1,
+  accounting: 1,
+  study: 1,
+  energy: 1,
+};
+
+/** Official DataLocal/unitexp.csv 10-level tier multipliers (divided by 10). */
+const UNIT_EXP_TIER_MULTS = [10, 20, 30, 35, 40, 45, 50, 55, 60, 65] as const;
 
 /** Authentic Day-1 zero-start save: begins with only Lv.1 Cat (#000) and progresses step-by-step like the real game! */
 export function createDefaultSave(): SaveData {
   return {
-    version: 9,
+    version: 10,
     xp: 0,
     np: 0,
     catfood: 30,
@@ -168,15 +200,7 @@ export function createDefaultSave(): SaveData {
       ...Array.from({ length: 9 }, () => Array(10).fill(null) as (number | null)[]),
     ],
     lineupNames: ['主力編隊', '4★傳奇隊', '宇宙星際隊', '鋼鐵爆擊隊', '魔界破盾隊', '編隊 6', '編隊 7', '編隊 8', '編隊 9', '編隊 10'],
-    tech: {
-      efficiency: 1,
-      wallet: 1,
-      baseHp: 1,
-      cannonPower: 1,
-      cannonCharge: 1,
-      study: 1,
-      accounting: 1,
-    },
+    tech: { ...DEFAULT_TECH_LEVELS },
     techPlus: { ...EMPTY_TECH_PLUS },
     clearedStages: {},
     treasures: {},
@@ -204,7 +228,7 @@ export function createDefaultSave(): SaveData {
   };
 }
 
-/** Optional instant Sandbox preset for testing endgame content freely. */
+/** Optional instant Sandbox preset for testing endgame content freely (full gold treasures + maxed base tech). */
 export function createSandboxSave(): SaveData {
   const base = createDefaultSave();
   const basicIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -213,8 +237,17 @@ export function createSandboxSave(): SaveData {
   const catForms: Record<number, number> = {};
   for (const id of basicIds) {
     catLevels[id] = 20;
-    catPlusLevels[id] = 0;
+    catPlusLevels[id] = 10;
     catForms[id] = 1;
+  }
+  const treasures: Record<string, TreasureGrade> = {};
+  const prefixes = ['eoc1', 'eoc2', 'eoc3', 'itf1', 'itf2', 'itf3', 'cotc1', 'cotc2', 'cotc3'];
+  for (let ch = 0; ch < prefixes.length; ch++) {
+    for (let i = 0; i < 48; i++) {
+      const code =
+        ch === 1 && i === 47 ? 'stage49' : ch === 2 && i === 47 ? 'stage50' : `${prefixes[ch]}-${String(i).padStart(2, '0')}`;
+      treasures[code] = 3;
+    }
   }
   return {
     ...base,
@@ -235,12 +268,37 @@ export function createSandboxSave(): SaveData {
     catLevels,
     catPlusLevels,
     catForms,
+    tech: {
+      cannonPower: 20,
+      cannonRange: 10,
+      cannonCharge: 20,
+      efficiency: 20,
+      wallet: 20,
+      baseHp: 20,
+      research: 20,
+      accounting: 20,
+      study: 20,
+      energy: 20,
+    },
+    techPlus: {
+      cannonPower: 10,
+      cannonRange: 0,
+      cannonCharge: 10,
+      efficiency: 10,
+      wallet: 10,
+      baseHp: 10,
+      research: 10,
+      accounting: 10,
+      study: 10,
+      energy: 10,
+    },
+    treasures,
     lineup: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
     lineupSlots: [
       [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
       ...base.lineupSlots.slice(1),
     ],
-    energy: 300,
+    energy: 750,
     leadership: 20,
   };
 }
@@ -253,7 +311,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 9,
+    version: 10,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -393,8 +451,8 @@ export function hasTrueFormUnlocked(save: SaveData, unit: Unit): boolean {
   if (unit.trueFormEvolve || (unit.assetId >= 91 && unit.assetId <= 99) || unit.assetId === 352 || unit.assetId === 383 || unit.assetId === 554) {
     return Boolean(save.evolvedTrueForms[unit.assetId]);
   }
-  // Basic cats & non-catfruit cats unlock True Form at effective Lv 30 (20+10) or Lv 20 for early play
-  return getEffectiveCatLevel(save, unit.assetId) >= 20;
+  // Authentic PONOS rule: Basic cats & non-catfruit cats unlock True Form at effective Lv.30 (20+10)!
+  return getEffectiveCatLevel(save, unit.assetId) >= 30;
 }
 
 export function hasUltraFormUnlocked(save: SaveData, unit: Unit): boolean {
@@ -418,28 +476,47 @@ export function getUnlockedMaxForm(
     if (effectiveLevel >= 10) return Math.min(1, maxIdx);
     return 0;
   }
-  if (effectiveLevel >= 20) return Math.min(2, maxIdx);
+  if (effectiveLevel >= 30) return Math.min(2, maxIdx);
   if (effectiveLevel >= 10) return Math.min(1, maxIdx);
   return 0;
 }
 
+/** Authentic PONOS cat upgrade XP cost using unitbuy.csv 10-step table * unitexp.csv tier multiplier. */
 export function getCatUpgradeCost(unit: Unit, currentLevel: number, cap = BASE_CAT_LEVEL_CAP): number | null {
   if (currentLevel >= cap) return null;
   const costs = unit.upgradeCosts;
   if (costs && costs.length > 0) {
-    const idx = Math.min(costs.length - 1, Math.max(0, currentLevel - 1));
+    const lv0 = Math.max(0, currentLevel - 1);
+    const idx = lv0 % costs.length;
+    const tier = Math.floor(lv0 / costs.length);
+    const tierMult = (UNIT_EXP_TIER_MULTS[Math.min(tier, UNIT_EXP_TIER_MULTS.length - 1)] ?? 65) / 10;
     const base = Math.max(100, costs[idx] || 400);
-    const extraScale = currentLevel > 10 ? 1 + (currentLevel - 10) * 0.25 : 1;
-    return Math.round(base * extraScale);
+    return Math.round(base * tierMult);
   }
   return Math.round(300 * Math.pow(1.22, currentLevel - 1));
 }
 
-export function getTechUpgradeCost(key: keyof TechLevels, currentLevel: number): number | null {
-  if (currentLevel >= MAX_TECH_LEVEL) return null;
+/** Authentic AbilityData.csv tech level cap: Lv.10 before clearing EoC Ch1 Moon (or always Lv.10 for Cannon Range). */
+export function getTechLevelCap(save: SaveData, key: keyof TechLevels): number {
   const meta = TECH_META.find((t) => t.key === key);
-  const base = meta?.baseCost ?? 600;
-  return Math.round(base * currentLevel * (1 + (currentLevel - 1) * 0.12));
+  const maxAllowed = meta?.maxLv ?? MAX_TECH_LEVEL;
+  if (maxAllowed <= 10) return maxAllowed;
+  if (save.sandboxMode) return maxAllowed;
+  const eoc1Done = (save.clearedStages['eoc1-47'] ?? 0) > 0;
+  return eoc1Done ? maxAllowed : 10;
+}
+
+export function getTechUpgradeCost(key: keyof TechLevels, currentLevel: number, cap?: number): number | null {
+  const meta = TECH_META.find((t) => t.key === key);
+  const limit = Math.min(meta?.maxLv ?? MAX_TECH_LEVEL, cap ?? (meta?.maxLv ?? MAX_TECH_LEVEL));
+  if (currentLevel >= limit) return null;
+  const base = meta?.baseCost ?? 500;
+  const lv0 = Math.max(0, currentLevel - 1);
+  const stepIdx = lv0 % 10;
+  const tier = Math.floor(lv0 / 10);
+  const tierMult = tier === 0 ? 1 : 2;
+  const ladder = [1, 2, 3.5, 5.5, 8, 11, 14.5, 18.5, 23, 28];
+  return Math.round(base * (ladder[stepIdx] ?? 28) * tierMult);
 }
 
 export function upgradeCatInSave(save: SaveData, unit: Unit): { next: SaveData; ok: boolean } {
@@ -456,7 +533,7 @@ export function upgradeCatInSave(save: SaveData, unit: Unit): { next: SaveData; 
   const nextForm =
     effLv === 10 && unit.forms.length > 1
       ? Math.max(curForm, 1)
-      : effLv === 20 && !unit.trueFormEvolve && unit.forms.length > 2
+      : effLv === 30 && !unit.trueFormEvolve && unit.forms.length > 2
         ? Math.max(curForm, 2)
         : curForm;
 
@@ -670,7 +747,8 @@ export function resolveStorageItemInSave(
 
 export function upgradeTechInSave(save: SaveData, key: keyof TechLevels): { next: SaveData; ok: boolean } {
   const curLv = save.tech[key] ?? 1;
-  const cost = getTechUpgradeCost(key, curLv);
+  const cap = getTechLevelCap(save, key);
+  const cost = getTechUpgradeCost(key, curLv, cap);
   if (cost === null || (!save.sandboxMode && save.xp < cost)) {
     return { next: save, ok: false };
   }
@@ -702,11 +780,12 @@ export function getTreasureSummary(save: SaveData): {
     else if (grade === 1) bronzeCount++;
     totalPoints += grade;
   }
-  const maxPoints = 48 * 3 * 3;
+  // All 9 mainline chapters (EoC 1-3, ItF 1-3, CotC 1-3): 9 * 48 stages * 3 points = 1,296 max points
+  const maxPoints = 9 * 48 * 3;
   return {
     totalPoints,
     maxPoints,
-    pct: Math.round((totalPoints / maxPoints) * 100),
+    pct: Math.min(100, Math.round((totalPoints / maxPoints) * 100)),
     goldCount,
     silverCount,
     bronzeCount,
@@ -941,34 +1020,41 @@ export function getTotalOutbreakEnergyBonus(save: SaveData): number {
 }
 
 export function getMaxEnergy(save: SaveData, treasureEnergyBonus?: number): number {
-  const treasureCount = Object.values(save.treasures).filter((g) => g > 0).length;
-  const effLv = (save.tech.efficiency ?? 1) + (save.techPlus?.efficiency ?? 0);
-  const tBonus = typeof treasureEnergyBonus === 'number' ? treasureEnergyBonus : treasureCount * 3;
-  return 100 + (effLv - 1) * 15 + tBonus + save.claimedRankRewards.length * 5 + getTotalOutbreakEnergyBonus(save);
+  const energyLv = Math.max(1, (save.tech.energy ?? 1) + (save.techPlus?.energy ?? 0));
+  const tBonus = typeof treasureEnergyBonus === 'number' ? treasureEnergyBonus : 0;
+  return 100 + (energyLv - 1) * 10 + tBonus + getTotalOutbreakEnergyBonus(save);
 }
 
-export function syncEnergyInSave(save: SaveData, nowMs: number = Date.now()): SaveData {
-  const maxE = getMaxEnergy(save);
+export function syncEnergyInSave(
+  save: SaveData,
+  nowMs: number = Date.now(),
+  treasureEnergyBonus?: number,
+  recoveryMs: number = ENERGY_RECOVER_MS,
+): SaveData {
+  const maxE = getMaxEnergy(save, treasureEnergyBonus);
   if (save.energy >= maxE) {
     return nowMs > save.energyUpdatedAt ? { ...save, energyUpdatedAt: nowMs } : save;
   }
+  const stepMs = Math.max(10_000, recoveryMs);
   const elapsed = Math.max(0, nowMs - save.energyUpdatedAt);
-  const gained = Math.floor(elapsed / ENERGY_RECOVER_MS);
+  const gained = Math.floor(elapsed / stepMs);
   if (gained <= 0) return save;
   const nextEnergy = Math.min(maxE, save.energy + gained);
-  const nextTimestamp = nextEnergy >= maxE ? nowMs : save.energyUpdatedAt + gained * ENERGY_RECOVER_MS;
+  const nextTimestamp = nextEnergy >= maxE ? nowMs : save.energyUpdatedAt + gained * stepMs;
   return { ...save, energy: nextEnergy, energyUpdatedAt: nextTimestamp };
 }
 
 export function useLeadershipInSave(
   save: SaveData,
   nowMs: number = Date.now(),
+  treasureEnergyBonus?: number,
+  recoveryMs: number = ENERGY_RECOVER_MS,
 ): { next: SaveData; ok: boolean; error?: string } {
-  const synced = syncEnergyInSave(save, nowMs);
+  const synced = syncEnergyInSave(save, nowMs, treasureEnergyBonus, recoveryMs);
   if (!synced.sandboxMode && synced.leadership < 1) {
     return { next: synced, ok: false, error: '首領旗不足' };
   }
-  const maxE = getMaxEnergy(synced);
+  const maxE = getMaxEnergy(synced, treasureEnergyBonus);
   return {
     ok: true,
     next: {
@@ -996,8 +1082,10 @@ export function spendEnergyAndItemsForStage(
   save: SaveData,
   energyCost: number,
   nowMs: number = Date.now(),
+  treasureEnergyBonus?: number,
+  recoveryMs: number = ENERGY_RECOVER_MS,
 ): { next: SaveData; ok: boolean; error?: string; loadout: BattleItemsLoadout } {
-  const synced = syncEnergyInSave(save, nowMs);
+  const synced = syncEnergyInSave(save, nowMs, treasureEnergyBonus, recoveryMs);
   const cost = Math.max(0, Math.floor(energyCost));
   if (!synced.sandboxMode && synced.energy < cost) {
     return {
@@ -2094,7 +2182,7 @@ export function buyCatFromShopInSave(
   };
 }
 
-/** Use one Blue Orb from Storage to permanently raise that base tech by +1 (up to +10). */
+/** Use one Blue Orb from Storage to permanently raise that base tech by +1 (up to meta.maxPlus). */
 export function useBlueOrbInSave(
   save: SaveData,
   orbIdx: number,
@@ -2103,9 +2191,11 @@ export function useBlueOrbInSave(
     return { next: save, ok: false, error: '找不到此藍球' };
   }
   const key = save.blueOrbStorage[orbIdx];
+  const meta = TECH_META.find((t) => t.key === key);
+  const maxPlus = meta?.maxPlus ?? MAX_TECH_PLUS;
   const curPlus = save.techPlus[key] ?? 0;
-  if (curPlus >= MAX_TECH_PLUS) {
-    return { next: save, ok: false, error: `此科技藍球已達上限 +${MAX_TECH_PLUS}，可改用「5 顆藍球換 1 張稀有券」！` };
+  if (maxPlus <= 0 || curPlus >= maxPlus) {
+    return { next: save, ok: false, error: `此科技藍球已達上限 +${maxPlus}，可改用「5 顆藍球換 1 張稀有券」！` };
   }
   const nextOrbs = save.blueOrbStorage.filter((_, i) => i !== orbIdx);
   return {

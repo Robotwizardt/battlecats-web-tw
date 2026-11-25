@@ -13,6 +13,7 @@ import {
 } from '../engine/battle';
 import { aggregateBonuses, matchActiveCombos } from '../game/combos';
 import { computeTreasureSetBonuses } from '../game/progression';
+import { describeRestriction, validateLineupForRestriction } from '../game/restrictions';
 import {
   applyAkuVictoryToSave,
   applyArchiveVictoryToSave,
@@ -48,6 +49,7 @@ interface Props {
   updateSave: (updater: (prev: SaveData) => SaveData) => void;
   chapterIdx: number;
   stageIdx: number;
+  runToken: number;
   catfruitStage?: CatfruitStageDef | null;
   solRun?: { sub: SolSubChapterDef; stage: StageDef; crown: number } | null;
   eventStage?: EventStageDef | null;
@@ -56,7 +58,9 @@ interface Props {
   dojoStage?: DojoStageDef | null;
   archiveStage?: ArchiveStageDef | null;
   battleItems?: BattleItemsLoadout;
-  onChangeStage: (chapterIdx: number, stageIdx: number) => void;
+  battleError?: string | null;
+  onRetryBattle: () => void;
+  onChangeStage: (chapterIdx: number, stageIdx: number, energyCost: number, restrictionError?: string) => void;
   onExitToMap: () => void;
   onNavigate: (screen: 'title' | 'base' | 'map' | 'battle' | 'gacha' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim') => void;
 }
@@ -70,7 +74,7 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, dojoStage = null, archiveStage = null, battleItems, onChangeStage, onExitToMap, onNavigate }: Props) {
+export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, dojoStage = null, archiveStage = null, battleItems, battleError = null, onRetryBattle, onChangeStage, onExitToMap, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
@@ -85,7 +89,6 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
   const [godToast, setGodToast] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [speedMult, setSpeedMult] = useState<1 | 2 | 3>(battleItems?.speedUp ? 2 : 1);
-  const [runToken, setRunToken] = useState(0);
 
   const [snapshot, setSnapshot] = useState<BattleSnapshot | null>(null);
   const [slots, setSlots] = useState<LineupSlotState[]>([]);
@@ -282,6 +285,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     }
   }, []);
 
+  const isMainlineMode =
+    !archiveStage && !dojoStage && !towerFloor && !akuStage && !eventStage && !solRun && !catfruitStage;
+  const workerUnlocked = save.sandboxMode || (save.clearedStages['eoc1-00'] ?? 0) > 0;
+  const cannonUnlocked = save.sandboxMode || (save.clearedStages['eoc1-01'] ?? 0) > 0;
+
   const dataReady = Boolean(currentChapter && currentStage && activeLineup.length > 0 && enemiesMap.size > 0);
   const battleKey = [
     chapterIdx,
@@ -324,11 +332,14 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         : cur.archiveStage || cur.dojoStage || cur.towerFloor || cur.akuStage || cur.eventStage || cur.catfruitStage
           ? 1.0
           : cur.currentChapter.enemyMult,
-      catBaseHp: 1000 + ((cur.save.cannonLevels[0] ?? 1) - 1) * 400 + (cur.treasureBonuses?.baseHpBonus ?? 0),
+      // Ototo cannon castle bonus adds cleanly on top of aggregated.battle.baseHpFlat (Tech Base HP + Treasures)
+      catBaseHp: Math.max(0, ((cur.save.cannonLevels[0] ?? 1) - 1) * 400),
       bonuses: cur.aggregated.battle,
       battleItems: cur.battleItems,
       cannonType: cur.save.equippedCannon ?? 0,
       cannonLevel: cur.save.cannonLevels[cur.save.equippedCannon ?? 0] ?? 1,
+      workerUnlocked: cur.save.sandboxMode || (cur.save.clearedStages['eoc1-00'] ?? 0) > 0,
+      cannonUnlocked: cur.save.sandboxMode || (cur.save.clearedStages['eoc1-01'] ?? 0) > 0,
       timeLimitFrames: cur.dojoStage ? cur.dojoStage.timeLimitSeconds * 30 : 0,
       onEvent: (ev) => soundRef.current?.playEvent(ev),
     });
@@ -481,7 +492,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         e.preventDefault();
         if (engine.fireCannon()) syncHud(engine);
       } else if (e.key === 'r' || e.key === 'R') {
-        setRunToken((n) => n + 1);
+        onRetryBattle();
       } else if (e.key === 'm' || e.key === 'M') {
         setMuted((v) => !v);
       } else if (e.key === '=' || e.key === '+') {
@@ -492,7 +503,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [menuOpen, syncHud]);
+  }, [menuOpen, onRetryBattle, syncHud]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     soundRef.current?.unlockFromGesture();
@@ -506,7 +517,9 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!dragRef.current.active || !engineRef.current) return;
-    const dx = e.clientX - dragRef.current.startX;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const stageScale = rect.width > 0 ? rect.width / CANVAS_W : 1;
+    const dx = (e.clientX - dragRef.current.startX) / stageScale;
     const cam = cameraRef.current;
     const visibleWorld = CANVAS_W / cam.scale;
     const maxOffset = Math.max(0, engineRef.current.stageWidth - visibleWorld);
@@ -700,41 +713,45 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
 
       {/* BOTTOM HUD BAR: Left Worker Cat + Center 2x5 Deploy Slots + Right Cat Cannon */}
       <div className="bc-hud-bottom">
-        {/* BOTTOM-LEFT: Authentic img002_tw Worker Cat Wallet Button */}
-        <button
-          type="button"
-          className={`bc-worker-btn ${walletCanUpgrade ? 'can-press' : ''}`}
-          disabled={!walletCanUpgrade}
-          onClick={() => {
-            if (engine && engine.upgradeWallet()) syncHud(engine);
-          }}
-          title="工作狂貓升級 (Q)"
-        >
-          <SpriteCut
-            cut={walletBlink ? IMG002.workerBlink : walletCanUpgrade ? IMG002.workerOn : IMG002.workerOff}
-            scale={1.06}
-          />
-          <span className="bc-worker-lv">
-            <SpriteNumber
-              value={`L${snapshot.walletLevel}`}
-              font={walletCanUpgrade ? 'workerLevel' : 'workerLevelDim'}
-              scale={0.82}
-              gap={-1}
+        {/* BOTTOM-LEFT: Authentic img002_tw Worker Cat Wallet Button (hidden on Day-1 Stage 1 just like real APK 14_victory.png!) */}
+        {workerUnlocked ? (
+          <button
+            type="button"
+            className={`bc-worker-btn ${walletCanUpgrade ? 'can-press' : ''}`}
+            disabled={!walletCanUpgrade}
+            onClick={() => {
+              if (engine && engine.upgradeWallet()) syncHud(engine);
+            }}
+            title="工作狂貓升級 (Q)"
+          >
+            <SpriteCut
+              cut={walletBlink ? IMG002.workerBlink : walletCanUpgrade ? IMG002.workerOn : IMG002.workerOff}
+              scale={1.06}
             />
-          </span>
-          <span className="bc-worker-cost">
-            {snapshot.walletUpgradeCost === null ? (
-              <SpriteCut cut={IMG001.moneySmallMax} scale={0.92} />
-            ) : (
+            <span className="bc-worker-lv">
               <SpriteNumber
-                value={`${snapshot.walletUpgradeCost}円`}
-                font={walletCanUpgrade ? 'moneySmall' : 'moneySmallDim'}
-                scale={0.9}
-                gap={-2}
+                value={`L${snapshot.walletLevel}`}
+                font={walletCanUpgrade ? 'workerLevel' : 'workerLevelDim'}
+                scale={0.82}
+                gap={-1}
               />
-            )}
-          </span>
-        </button>
+            </span>
+            <span className="bc-worker-cost">
+              {snapshot.walletUpgradeCost === null ? (
+                <SpriteCut cut={IMG001.moneySmallMax} scale={0.92} />
+              ) : (
+                <SpriteNumber
+                  value={`${snapshot.walletUpgradeCost}円`}
+                  font={walletCanUpgrade ? 'moneySmall' : 'moneySmallDim'}
+                  scale={0.9}
+                  gap={-2}
+                />
+              )}
+            </span>
+          </button>
+        ) : (
+          <div className="bc-worker-btn locked-hidden" aria-hidden="true" />
+        )}
 
         {/* BOTTOM-CENTER: Authentic 1x5 or 2x5 Cat Deploy Cards snugly seated over zig-zag dirt dock */}
         <div className={`bc-slot-grid-ponos ${useTwoRows ? 'two-rows' : 'one-row'}`}>
@@ -792,44 +809,48 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
           })}
         </div>
 
-        {/* BOTTOM-RIGHT: Authentic img002_tw Cat Cannon Button + 10-step rising gauge */}
-        <button
-          type="button"
-          className={`bc-cannon-btn ${cannonReady ? 'can-press' : ''}`}
-          disabled={!cannonReady}
-          onClick={() => {
-            if (engine && engine.fireCannon()) syncHud(engine);
-          }}
-          title={`${cannonsReq.data?.[snapshot.cannonType]?.name ?? '貓咪砲'} Lv.${snapshot.cannonLevel} (Space)`}
-        >
-          <SpriteCut cut={cannonBlink ? IMG002.cannonBlink : IMG002.cannonOff} scale={1.04} />
-          {snapshot.cannonType > 0 ? (
-            <span className="bc-cannon-name-tag">
-              {cannonsReq.data?.[snapshot.cannonType]?.name ?? '貓咪砲'} Lv.{snapshot.cannonLevel}
-            </span>
-          ) : null}
-          {!cannonReady && cannonSteps > 0 ? (
-            <div className="bc-cannon-gauge-stack">
-              {IMG002.cannonGaugeSteps.slice(0, cannonSteps).map((stepCut, i) => (
-                <SpriteCut
-                  key={i}
-                  cut={stepCut}
-                  scale={1.04}
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    top: (stepCut.y - 124) * 1.04,
-                  }}
-                />
-              ))}
-            </div>
-          ) : null}
-          {cannonReady ? (
-            <span className="bc-cannon-label">
-              <SpriteCut cut={cannonBlink ? IMG002.cannonFontBlink : IMG002.cannonFont} scale={0.86} />
-            </span>
-          ) : null}
-        </button>
+        {/* BOTTOM-RIGHT: Authentic img002_tw Cat Cannon Button + 10-step rising gauge (hidden until unlocked in EoC1 Stage 2!) */}
+        {cannonUnlocked ? (
+          <button
+            type="button"
+            className={`bc-cannon-btn ${cannonReady ? 'can-press' : ''}`}
+            disabled={!cannonReady}
+            onClick={() => {
+              if (engine && engine.fireCannon()) syncHud(engine);
+            }}
+            title={`${cannonsReq.data?.[snapshot.cannonType]?.name ?? '貓咪砲'} Lv.${snapshot.cannonLevel} (Space)`}
+          >
+            <SpriteCut cut={cannonBlink ? IMG002.cannonBlink : IMG002.cannonOff} scale={1.04} />
+            {snapshot.cannonType > 0 ? (
+              <span className="bc-cannon-name-tag">
+                {cannonsReq.data?.[snapshot.cannonType]?.name ?? '貓咪砲'} Lv.{snapshot.cannonLevel}
+              </span>
+            ) : null}
+            {!cannonReady && cannonSteps > 0 ? (
+              <div className="bc-cannon-gauge-stack">
+                {IMG002.cannonGaugeSteps.slice(0, cannonSteps).map((stepCut, i) => (
+                  <SpriteCut
+                    key={i}
+                    cut={stepCut}
+                    scale={1.04}
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: (stepCut.y - 124) * 1.04,
+                    }}
+                  />
+                ))}
+              </div>
+            ) : null}
+            {cannonReady ? (
+              <span className="bc-cannon-label">
+                <SpriteCut cut={cannonBlink ? IMG002.cannonFontBlink : IMG002.cannonFont} scale={0.86} />
+              </span>
+            ) : null}
+          </button>
+        ) : (
+          <div className="bc-cannon-btn locked-hidden" aria-hidden="true" />
+        )}
       </div>
 
       {/* 1:1 Android 13 VICTORY / DEFEAT OVERLAY (No dark modal box! Battlefield stays visible with full-width navy XP ribbon!) */}
@@ -868,7 +889,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
               className="bc-gold-btn"
               onClick={() => {
                 soundRef.current?.playSfxId(UI_SFX.confirm);
-                setRunToken((n) => n + 1);
+                onRetryBattle();
               }}
             >
               再打一次
@@ -883,13 +904,20 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
             >
               OK
             </button>
-            {snapshot.outcome === 'victory' && stageIdx + 1 < currentChapter.stages.length ? (
+            {isMainlineMode && snapshot.outcome === 'victory' && stageIdx + 1 < currentChapter.stages.length ? (
               <button
                 type="button"
                 className="bc-gold-btn"
                 onClick={() => {
+                  const nextSt = currentChapter.stages[stageIdx + 1];
+                  const restCheck = save.sandboxMode
+                    ? { ok: true, errors: [] }
+                    : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, currentChapter.costMult, nextSt.restriction);
+                  const errMsg = !restCheck.ok
+                    ? `編隊不符出擊限制（${describeRestriction(nextSt.restriction).join(' / ')}）：${restCheck.errors[0] ?? ''}`
+                    : undefined;
                   soundRef.current?.playSfxId(UI_SFX.confirm);
-                  onChangeStage(chapterIdx, stageIdx + 1);
+                  onChangeStage(chapterIdx, stageIdx + 1, nextSt.energy || 0, errMsg);
                 }}
               >
                 下一關 →
@@ -900,7 +928,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
       ) : null}
 
       {/* PAUSE / OPTIONS MODAL (Stage select, Lineup, Upgrade, Audio, Dev Tools) */}
-      {godToast ? <div className="bc-toast">{godToast}</div> : null}
+      {godToast || battleError ? <div className="bc-toast">{godToast ?? battleError}</div> : null}
 
       {godOpen && snapshot.outcome === 'playing' ? (
         <div className="bc-battle-overlay" onClick={() => setGodOpen(false)}>
@@ -955,37 +983,61 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
         <div className="bc-modal-backdrop" onClick={() => setMenuOpen(false)}>
           <div className="ponos-native-dialog bc-pause-native" onClick={(e) => e.stopPropagation()}>
             <h2>戰鬥選單</h2>
-            <div className="bc-pause-row">
-              <label>章節</label>
-              <select
-                value={chapterIdx}
-                onChange={(e) => {
-                  onChangeStage(Number(e.target.value), 0);
-                }}
-              >
-                {chaptersReq.data.map((ch, idx) => (
-                  <option key={ch.chapter} value={idx} disabled={!isStageUnlocked(save, ch.chapter, 0)}>
-                    {ch.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="bc-pause-row">
-              <label>關卡</label>
-              <select value={stageIdx} onChange={(e) => onChangeStage(chapterIdx, Number(e.target.value))}>
-                {currentChapter.stages.map((st) => {
-                  const unlocked = isStageUnlocked(save, currentChapter.chapter, st.id);
-                  const cleared = (save.clearedStages[st.code] ?? 0) > 0;
-                  const tr = save.treasures[st.code] ?? 0;
-                  return (
-                    <option key={st.id} value={st.id} disabled={!unlocked}>
-                      {unlocked ? '' : '🔒 '}#{String(st.id + 1).padStart(2, '0')} {st.name}
-                      {cleared ? ' ✓' : ''} {TREASURE_ICONS[tr]}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+            {isMainlineMode ? (
+              <>
+                <div className="bc-pause-row">
+                  <label>章節</label>
+                  <select
+                    value={chapterIdx}
+                    onChange={(e) => {
+                      const nextChIdx = Number(e.target.value);
+                      const nextCh = chaptersReq.data?.[nextChIdx];
+                      const nextSt = nextCh?.stages[0];
+                      if (!nextCh || !nextSt) return;
+                      const restCheck = save.sandboxMode
+                        ? { ok: true, errors: [] }
+                        : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, nextCh.costMult, nextSt.restriction);
+                      const errMsg = !restCheck.ok ? `編隊不符出擊限制：${restCheck.errors[0] ?? ''}` : undefined;
+                      onChangeStage(nextChIdx, 0, nextSt.energy || 0, errMsg);
+                    }}
+                  >
+                    {chaptersReq.data.map((ch, idx) => (
+                      <option key={ch.chapter} value={idx} disabled={!isStageUnlocked(save, ch.chapter, 0)}>
+                        {ch.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="bc-pause-row">
+                  <label>關卡</label>
+                  <select
+                    value={stageIdx}
+                    onChange={(e) => {
+                      const nextStIdx = Number(e.target.value);
+                      const nextSt = currentChapter.stages[nextStIdx];
+                      if (!nextSt) return;
+                      const restCheck = save.sandboxMode
+                        ? { ok: true, errors: [] }
+                        : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, currentChapter.costMult, nextSt.restriction);
+                      const errMsg = !restCheck.ok ? `編隊不符出擊限制：${restCheck.errors[0] ?? ''}` : undefined;
+                      onChangeStage(chapterIdx, nextStIdx, nextSt.energy || 0, errMsg);
+                    }}
+                  >
+                    {currentChapter.stages.map((st) => {
+                      const unlocked = isStageUnlocked(save, currentChapter.chapter, st.id);
+                      const cleared = (save.clearedStages[st.code] ?? 0) > 0;
+                      const tr = save.treasures[st.code] ?? 0;
+                      return (
+                        <option key={st.id} value={st.id} disabled={!unlocked}>
+                          {unlocked ? '' : '🔒 '}#{String(st.id + 1).padStart(2, '0')} {st.name}
+                          {cleared ? ' ✓' : ''} {TREASURE_ICONS[tr]}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </>
+            ) : null}
 
             <div className="bc-pause-actions">
               <button type="button" className="bc-gold-btn primary" onClick={() => setMenuOpen(false)}>
@@ -995,8 +1047,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, catfruitSta
                 type="button"
                 className="bc-gold-btn"
                 onClick={() => {
-                  setRunToken((n) => n + 1);
                   setMenuOpen(false);
+                  onRetryBattle();
                 }}
               >
                 重新開始

@@ -16,6 +16,7 @@ import { IMG006, IMG008, IMG011_CHAPTER, IMG031 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
+  maxEnergy?: number;
   chapterIdx: number;
   selectedStageIdx: number;
   onSelectStage: (stageIdx: number) => void;
@@ -54,6 +55,7 @@ const TREASURE_CUTS = [null, IMG031.treasureBronze, IMG031.treasureSilver, IMG03
  */
 export function WorldMapScreen({
   save,
+  maxEnergy: maxEnergyProp,
   chapterIdx,
   selectedStageIdx,
   onSelectStage,
@@ -133,7 +135,7 @@ export function WorldMapScreen({
     return <div className="bc-screen-center loading">載入世界地圖中…</div>;
   }
 
-  const maxEnergy = getMaxEnergy(save);
+  const maxEnergy = maxEnergyProp ?? getMaxEnergy(save);
   const selUnlocked = isStageUnlocked(save, chapter.chapter, selectedStage.id);
   const outbreakClearedCount = getChapterOutbreakClearedCount(save, chapterIdx);
   const chapterOutbreakStages = outbreakPack?.[`outbreak-ch${chapterIdx}`]?.stages ?? [];

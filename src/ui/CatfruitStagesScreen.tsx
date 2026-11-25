@@ -7,6 +7,7 @@ import { IMG006 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
+  maxEnergy?: number;
   onSelectStage: (stage: CatfruitStageDef) => void;
   onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
   onUseLeadership: () => void;
@@ -14,7 +15,7 @@ interface Props {
   onBack: () => void;
 }
 
-export function CatfruitStagesScreen({ save, onSelectStage, onToggleBattleItem, onUseLeadership, battleError, onBack }: Props) {
+export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleBattleItem, onUseLeadership, battleError, onBack }: Props) {
   const stagesReq = useJson<CatfruitStageDef[]>('/data/stages_catfruit.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
 
@@ -47,7 +48,7 @@ export function CatfruitStagesScreen({ save, onSelectStage, onToggleBattleItem, 
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{getMaxEnergy(save)}</span>
+          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"

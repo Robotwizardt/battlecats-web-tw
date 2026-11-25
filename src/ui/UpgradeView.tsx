@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { computeCatStats } from '../engine/battle';
 import { getEoc1ClearedCount, getNextLevelCapHint } from '../game/progression';
 import {
-  MAX_TECH_LEVEL,
   MAX_TECH_PLUS,
   RARITY_CATSEYE_ID,
   RARITY_NP_VALUE,
@@ -19,6 +18,7 @@ import {
   getCatLevelCap,
   getCatUpgradeCost,
   getEffectiveCatLevel,
+  getTechLevelCap,
   getTechUpgradeCost,
   getTreasureSummary,
   getUnlockedMaxForm,
@@ -247,9 +247,12 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     if (selectedItem.kind === 'tech') {
       const t = selectedItem.tech;
       const lv = save.tech[t.key] ?? 1;
-      const plus = save.techPlus?.[t.key] ?? 0;
-      const cost = getTechUpgradeCost(t.key, lv);
+      const plus = t.maxPlus > 0 ? (save.techPlus?.[t.key] ?? 0) : 0;
+      const cap = getTechLevelCap(save, t.key);
+      const cost = getTechUpgradeCost(t.key, lv, cap);
       const canBuy = cost !== null && (save.sandboxMode || save.xp >= cost);
+      const techCapHint =
+        !save.sandboxMode && t.maxLv > 10 && cap < t.maxLv ? '通關世界篇第1章月球開放 Lv.20' : null;
 
       return (
         <div className="ponos-upg-shelf tech-theme">
@@ -276,9 +279,10 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
             <div className="ponos-upg-notch-right-meta">
               <span>
                 Lv.{lv}
-                {plus > 0 ? `+${plus}` : ''} / {MAX_TECH_LEVEL}
+                {plus > 0 ? `+${plus}` : ''} / {cap}
               </span>
-              <span>藍球 +{plus}/{MAX_TECH_PLUS}</span>
+              {t.maxPlus > 0 ? <span>藍球 +{plus}/{t.maxPlus}</span> : <span>上限 Lv.{t.maxLv}（無藍球）</span>}
+              {techCapHint ? <span className="cap-hint">🔓 {techCapHint}</span> : null}
             </div>
           </div>
 
@@ -550,8 +554,9 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                   if (item.kind === 'tech') {
                     const t = item.tech;
                     const lv = save.tech[t.key] ?? 1;
-                    const plus = save.techPlus?.[t.key] ?? 0;
-                    const cost = getTechUpgradeCost(t.key, lv);
+                    const plus = t.maxPlus > 0 ? (save.techPlus?.[t.key] ?? 0) : 0;
+                    const cap = getTechLevelCap(save, t.key);
+                    const cost = getTechUpgradeCost(t.key, lv, cap);
 
                     return (
                       <button
@@ -569,7 +574,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                           <div className="n23-tech-art">
                             <span className="n23-tech-badge">{t.label.replace('貓咪砲', '').replace('工作狂貓的', '')}</span>
                           </div>
-                          <div className="n23-lv-num">
+                          <div className={`n23-lv-num ${plus > 0 ? 'has-plus' : ''}`}>
                             {lv}
                             {plus > 0 ? `+${plus}` : ''}
                           </div>
@@ -647,7 +652,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                             <SpriteCut cut={IMG023.newCharLabel} scale={0.58} />
                           </span>
                         ) : (
-                          <div className="n23-lv-num">
+                          <div className={`n23-lv-num ${plus > 0 ? 'has-plus' : ''}`}>
                             {lv}
                             {plus > 0 ? `+${plus}` : ''}
                           </div>

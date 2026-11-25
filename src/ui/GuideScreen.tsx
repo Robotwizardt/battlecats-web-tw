@@ -8,8 +8,11 @@ import { IMG006 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
+  initialTab?: 'cats' | 'enemies';
   onBack: () => void;
 }
+
+const GUIDE_PAGE_SIZE = 60;
 
 const RARITY_LABELS: Record<string, string> = {
   all: '全部',
@@ -23,19 +26,25 @@ const RARITY_LABELS: Record<string, string> = {
 
 const FORM_LETTERS = ['f', 'c', 's', 'u'];
 
-export function GuideScreen({ save, onBack }: Props) {
+export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
 
-  const [tab, setTab] = useState<'cats' | 'enemies'>('cats');
+  const [tab, setTab] = useState<'cats' | 'enemies'>(initialTab);
   const [rarity, setRarity] = useState<string>('all');
   const [ownedOnly, setOwnedOnly] = useState(false);
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
   const [selectedCatId, setSelectedCatId] = useState<number>(0);
   const [selectedFormIdx, setSelectedFormIdx] = useState<number>(0);
   const [selectedEnemyId, setSelectedEnemyId] = useState<number>(0);
   const [animId, setAnimId] = useState<'00' | '01' | '02' | '03'>('00');
+
+  useEffect(() => {
+    setTab(initialTab);
+    setPage(0);
+  }, [initialTab]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedRef = useRef<LoadedAnimBundle | null>(null);
@@ -167,6 +176,12 @@ export function GuideScreen({ save, onBack }: Props) {
   }
 
   const catForm = selectedCat ? selectedCat.forms[Math.min(selectedFormIdx, selectedCat.forms.length - 1)] : null;
+  const totalListCount = tab === 'cats' ? filteredCats.length : filteredEnemies.length;
+  const pageCount = Math.max(1, Math.ceil(totalListCount / GUIDE_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageStart = safePage * GUIDE_PAGE_SIZE;
+  const pageCats = filteredCats.slice(pageStart, pageStart + GUIDE_PAGE_SIZE);
+  const pageEnemies = filteredEnemies.slice(pageStart, pageStart + GUIDE_PAGE_SIZE);
 
   return (
     <div className="bc-ponos-page bc-guide-page">
@@ -179,10 +194,24 @@ export function GuideScreen({ save, onBack }: Props) {
         </button>
 
         <div className="bc-upgrade-tabs">
-          <button type="button" className={tab === 'cats' ? 'active' : ''} onClick={() => setTab('cats')}>
+          <button
+            type="button"
+            className={tab === 'cats' ? 'active' : ''}
+            onClick={() => {
+              setTab('cats');
+              setPage(0);
+            }}
+          >
             🐱 貓咪圖鑑 ({unitsReq.data.length})
           </button>
-          <button type="button" className={tab === 'enemies' ? 'active' : ''} onClick={() => setTab('enemies')}>
+          <button
+            type="button"
+            className={tab === 'enemies' ? 'active' : ''}
+            onClick={() => {
+              setTab('enemies');
+              setPage(0);
+            }}
+          >
             👾 敵人圖鑑 ({enemiesReq.data.length})
           </button>
         </div>
@@ -192,7 +221,10 @@ export function GuideScreen({ save, onBack }: Props) {
           className="bc-guide-search"
           placeholder={tab === 'cats' ? '搜尋貓咪名稱/說明/編號…' : '搜尋敵人名稱/屬性/說明…'}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPage(0);
+          }}
         />
       </div>
 
@@ -203,59 +235,92 @@ export function GuideScreen({ save, onBack }: Props) {
               key={k}
               type="button"
               className={`bc-crown-btn ${rarity === k ? 'active' : ''}`}
-              onClick={() => setRarity(k)}
+              onClick={() => {
+                setRarity(k);
+                setPage(0);
+              }}
             >
               {label}
             </button>
           ))}
           <label className="bc-guide-owned-chk">
-            <input type="checkbox" checked={ownedOnly} onChange={(e) => setOwnedOnly(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={ownedOnly}
+              onChange={(e) => {
+                setOwnedOnly(e.target.checked);
+                setPage(0);
+              }}
+            />
             僅顯示已持有 ({ownedSet.size})
           </label>
         </div>
       ) : null}
 
       <div className="bc-guide-split">
-        {/* Left: Scrollable Catalog Grid */}
-        <div className="bc-guide-list">
-          {tab === 'cats'
-            ? filteredCats.slice(0, 200).map((u) => {
-                const owned = ownedSet.has(u.assetId);
-                const f0 = u.forms[0];
-                return (
+        {/* Left: Paginated Full Catalog Grid (all 882 cats / 792 enemies accessible!) */}
+        <div className="bc-guide-list-col">
+          <div className="bc-guide-pager">
+            <span>
+              共 {totalListCount} 筆 · 第 {safePage + 1}/{pageCount} 頁
+            </span>
+            <div className="bc-guide-pager-btns">
+              <button
+                type="button"
+                disabled={safePage <= 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                ◀ 上一頁
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= pageCount - 1}
+                onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+              >
+                下一頁 ▶
+              </button>
+            </div>
+          </div>
+          <div className="bc-guide-list">
+            {tab === 'cats'
+              ? pageCats.map((u) => {
+                  const owned = ownedSet.has(u.assetId);
+                  const f0 = u.forms[0];
+                  return (
+                    <button
+                      key={u.assetId}
+                      type="button"
+                      className={`bc-guide-item ${selectedCat?.assetId === u.assetId ? 'active' : ''} ${owned ? 'owned' : ''}`}
+                      onClick={() => {
+                        setSelectedCatId(u.assetId);
+                        setSelectedFormIdx(0);
+                      }}
+                    >
+                      {f0?.icon || u.icon ? <img src={(f0?.icon || u.icon)!} alt="" /> : <span>#{u.assetId}</span>}
+                      <div className="bc-guide-item-meta">
+                        <b>{f0?.name ?? `#${u.assetId}`}</b>
+                        <span>
+                          #{String(u.assetId).padStart(3, '0')} · {RARITY_LABELS[u.rarity] ?? u.rarity}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })
+              : pageEnemies.map((e) => (
                   <button
-                    key={u.assetId}
+                    key={e.id}
                     type="button"
-                    className={`bc-guide-item ${selectedCat?.assetId === u.assetId ? 'active' : ''} ${owned ? 'owned' : ''}`}
-                    onClick={() => {
-                      setSelectedCatId(u.assetId);
-                      setSelectedFormIdx(0);
-                    }}
+                    className={`bc-guide-item ${selectedEnemy?.id === e.id ? 'active' : ''}`}
+                    onClick={() => setSelectedEnemyId(e.id)}
                   >
-                    {f0?.icon || u.icon ? <img src={(f0?.icon || u.icon)!} alt="" /> : <span>#{u.assetId}</span>}
+                    <div className="bc-guide-enemy-badge">#{String(e.id).padStart(3, '0')}</div>
                     <div className="bc-guide-item-meta">
-                      <b>{f0?.name ?? `#${u.assetId}`}</b>
-                      <span>
-                        #{String(u.assetId).padStart(3, '0')} · {RARITY_LABELS[u.rarity] ?? u.rarity}
-                      </span>
+                      <b>{e.name}</b>
+                      <span>{e.traits.length > 0 ? e.traits.join(' / ') : '無屬性'}</span>
                     </div>
                   </button>
-                );
-              })
-            : filteredEnemies.slice(0, 200).map((e) => (
-                <button
-                  key={e.id}
-                  type="button"
-                  className={`bc-guide-item ${selectedEnemy?.id === e.id ? 'active' : ''}`}
-                  onClick={() => setSelectedEnemyId(e.id)}
-                >
-                  <div className="bc-guide-enemy-badge">#{String(e.id).padStart(3, '0')}</div>
-                  <div className="bc-guide-item-meta">
-                    <b>{e.name}</b>
-                    <span>{e.traits.length > 0 ? e.traits.join(' / ') : '無屬性'}</span>
-                  </div>
-                </button>
-              ))}
+                ))}
+          </div>
         </div>
 
         {/* Right: Live 2D Skeletal Animation + Full Stats & TW Description */}

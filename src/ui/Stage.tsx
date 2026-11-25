@@ -21,6 +21,7 @@ export function Stage({ children }: { children: ReactNode }) {
     <div className="stage-viewport">
       <div
         className="stage"
+        data-stage-scale={scale}
         style={{
           width: LOGICAL_WIDTH,
           height: LOGICAL_HEIGHT,

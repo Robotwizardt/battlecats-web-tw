@@ -88,16 +88,44 @@ export function computeEnemyStats(
   return { hp, attacks, moneyDrop };
 }
 
-/** Worker Cat Wallet table (EoC Chapter 1 baseline, Lv1..8). */
+/** Worker Cat Wallet upgrade table (EoC Chapter 1 Lv.1 Wallet baseline, Battle Lv 1..7 -> 2..8). */
 export const WALLET_UPGRADE_COSTS = [40, 80, 120, 160, 200, 240, 280] as const;
 
-export function getWalletMax(level: number): number {
-  const lv = Math.max(1, Math.min(8, level));
-  return 1500 + (lv - 1) * 750;
+/**
+ * Authentic PONOS Wallet Max formula:
+ * - Tech Lv.1, Battle Lv.1, 0 Giant Safe = 100元 (matches real Android 13 Stage 1 Taiwan)
+ * - Tech Lv.1..10: +50元 per Battle Lv (+400 at Battle Lv.8)
+ * - Tech Lv.11..30 (20+10): scales smoothly up to 13,500元 at Battle Lv.8
+ * - EoC Ch1-3 Giant Safe treasures add up to +3,000元 at Battle Lv.8 -> exact 16,500元 cap!
+ */
+export function getWalletMax(battleLevel: number, walletTechLevel = 1, giantSafeFlat = 0): number {
+  const bLv = Math.max(1, Math.min(8, battleLevel));
+  const tLv = Math.max(1, Math.min(30, walletTechLevel));
+  const perBattleLv = tLv <= 10 ? 50 + tLv * 50 : 550 + (tLv - 10) * 56.875;
+  const treasurePortion = (Math.max(0, giantSafeFlat) * bLv) / 8;
+  return Math.round(perBattleLv * bLv + treasurePortion);
 }
 
-export function getWalletIncomePerFrame(level: number): number {
-  const lv = Math.max(1, Math.min(8, level));
-  // ~28.5/s at Lv1, scaling up to ~123/s at Lv8 (30Hz frames)
-  return 0.95 + (lv - 1) * 0.45;
+/**
+ * Authentic PONOS in-battle Worker Cat upgrade cost (scales from 40*bLv at Wallet Tech Lv.1 up to 560*bLv at Lv.30).
+ */
+export function getWalletUpgradeCost(battleLevel: number, walletTechLevel = 1): number | null {
+  if (battleLevel >= 8) return null;
+  const bLv = Math.max(1, Math.min(7, battleLevel));
+  const tLv = Math.max(1, Math.min(30, walletTechLevel));
+  const step = 40 + ((tLv - 1) * 520) / 29;
+  return Math.round(step * bLv);
+}
+
+/**
+ * Authentic PONOS Worker Cat income per 30Hz frame:
+ * - Tech Lv.1, Battle Lv.1, 0% Energy Drink = 15元/s (0.5/frame)
+ * - Tech Lv.20+10, Battle Lv.1, 300% Energy Drink ≈ 190元/s; Battle Lv.8 ≈ 575元/s (with treasure multiplier)
+ */
+export function getWalletIncomePerFrame(battleLevel: number, efficiencyTechLevel = 1): number {
+  const bLv = Math.max(1, Math.min(8, battleLevel));
+  const tLv = Math.max(1, Math.min(30, efficiencyTechLevel));
+  const basePerSec = 15 + (tLv <= 10 ? (tLv - 1) * 5 : 45 + (tLv - 10) * 2.5);
+  const battleMult = 1 + (bLv - 1) * 0.29;
+  return (basePerSec * battleMult) / 30;
 }

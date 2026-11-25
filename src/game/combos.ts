@@ -8,13 +8,16 @@ export interface LineupRef {
 }
 
 export interface TechLevels {
-  efficiency: number; // 1..20 (Worker Cat income)
-  wallet: number; // 1..20 (Wallet capacity)
-  baseHp: number; // 1..20 (Cat Base HP)
-  cannonPower: number; // 1..20 (Cannon damage)
-  cannonCharge: number; // 1..20 (Cannon recharge)
-  study: number; // 1..20 (XP bonus)
-  accounting: number; // 1..20 (Enemy money drop bonus)
+  cannonPower: number;  // 1..20 (+10) 貓咪砲攻擊力
+  cannonRange: number;  // 1..10 (+0)  貓咪砲射程
+  cannonCharge: number; // 1..20 (+10) 貓咪砲充電
+  efficiency: number;   // 1..20 (+10) 工作狂貓工作效率
+  wallet: number;       // 1..20 (+10) 工作狂貓錢包
+  baseHp: number;       // 1..20 (+10) 貓咪城體力
+  research: number;     // 1..20 (+10) 研究力
+  accounting: number;   // 1..20 (+10) 會計能力
+  study: number;        // 1..20 (+10) 學習力
+  energy: number;       // 1..20 (+10) 統率力
 }
 
 /**
@@ -52,35 +55,52 @@ export interface AggregatedBonuses {
 }
 
 /**
- * Combine active Cat Combos, player Tech levels, and EoC treasure power into BattleEngine bonuses.
+ * Combine active Cat Combos, all 10 official PONOS Base Techs, and 99 Treasure Sets into BattleEngine bonuses.
  */
 export function aggregateBonuses(
   activeCombos: CatCombo[],
   tech: TechLevels,
-  treasurePct = 0, // 0..100 fallback overall EoC treasure completion
+  treasurePct = 0, // 0..100 fallback overall treasure completion
   treasureSets?: TreasureBonuses | null,
   techPlus?: Partial<TechLevels> | null,
 ): AggregatedBonuses {
-  // Effective tech level = XP level (1..20) + Normal Gacha Blue Orb +level (0..+10)
-  const effLv = (k: keyof TechLevels) => Math.max(1, (tech[k] ?? 1) + (techPlus?.[k] ?? 0));
-  const tEff = 1 + (effLv('efficiency') - 1) * 0.08;
-  const tWallet = 1 + (effLv('wallet') - 1) * 0.1;
-  const tBaseHp = 1 + (effLv('baseHp') - 1) * 0.2;
-  const tCannonDmg = 1 + (effLv('cannonPower') - 1) * 0.15;
-  const tCannonCharge = 1 + (effLv('cannonCharge') - 1) * 0.06;
-  const tStudy = 1 + (effLv('study') - 1) * 0.05;
-  const tAccounting = 1 + (effLv('accounting') - 1) * 0.05;
+  // Effective tech level = XP level (1..20, or 1..10 for cannonRange) + Normal Gacha Blue Orb +level (0..+10)
+  const effLv = (k: keyof TechLevels) => {
+    const base = Math.max(1, tech[k] ?? 1);
+    if (k === 'cannonRange') return Math.min(10, base);
+    return Math.min(30, base + Math.max(0, techPlus?.[k] ?? 0));
+  };
+
+  const cpLv = effLv('cannonPower');
+  const crLv = effLv('cannonRange');
+  const ccLv = effLv('cannonCharge');
+  const efLv = effLv('efficiency');
+  const wlLv = effLv('wallet');
+  const bhLv = effLv('baseHp');
+  const rsLv = effLv('research');
+  const acLv = effLv('accounting');
+  const stLv = effLv('study');
+
+  // Authentic PONOS Base Tech curves (verified against AbilityData.csv & real Android 13 capture)
+  const techBaseHp = bhLv <= 10 ? 1000 * bhLv : 10000 + (bhLv - 10) * 2000;
+  const techCannonDmg = 100 + (cpLv - 1) * 50;
+  const techCannonRange = 700 + (crLv - 1) * 120;
+  const techCannonChargeRed = ccLv <= 10 ? (ccLv - 1) * 50 : 450 + (ccLv - 10) * 25;
+  const techResearchFrames = (rsLv - 1) * 6;
+  const tStudy = 1 + (stLv - 1) * 0.05;
+  const tAccounting = 1 + (acLv - 1) * 0.05;
 
   // Prefer authentic 99 Treasure Set bonuses when loaded; fallback to smooth global treasurePct
   const treasAtkMult = treasureSets ? treasureSets.attackMult : 1 + (Math.max(0, Math.min(100, treasurePct)) / 100) * 0.5;
   const treasHpMult = treasureSets ? treasureSets.hpMult : 1 + (Math.max(0, Math.min(100, treasurePct)) / 100) * 0.5;
   const treasIncomeMult = treasureSets ? treasureSets.walletIncomeMult : 1;
-  const treasWalletMult = treasureSets ? treasureSets.walletMaxMult : 1;
-  const treasRechargeMult = treasureSets ? treasureSets.rechargeMult : 1;
+  const treasWalletFlat = treasureSets ? treasureSets.walletMaxFlat : 0;
+  const treasRechargeSub = treasureSets ? treasureSets.rechargeSubtractFrames : 0;
   const treasXpMult = treasureSets ? treasureSets.xpMult : 1;
   const treasKillMoneyMult = treasureSets ? treasureSets.killMoneyMult : 1;
-  const treasCannonDmgMult = treasureSets ? treasureSets.cannonDamageMult : 1;
-  const treasCannonChargeMult = treasureSets ? treasureSets.cannonChargeMult : 1;
+  const treasBaseHp = treasureSets ? treasureSets.baseHpBonus : 0;
+  const treasCannonDmgFlat = treasureSets ? treasureSets.cannonDamageFlat : 0;
+  const treasCannonChargeRed = treasureSets ? treasureSets.cannonChargeFramesReduce : 0;
 
   let attackPct = 0;
   let hpPct = 0;
@@ -150,6 +170,9 @@ export function aggregateBonuses(
     }
   }
 
+  const cannonChargeFrames = Math.max(950, Math.round(1500 - techCannonChargeRed - treasCannonChargeRed));
+  const rechargeSubtractFrames = techResearchFrames + treasRechargeSub + Math.round(rechargePct * 2.6);
+
   return {
     battle: {
       attackMult: treasAtkMult * (1 + attackPct / 100),
@@ -157,15 +180,27 @@ export function aggregateBonuses(
       speedMult: 1 + speedPct / 100,
       startMoney,
       startWalletLevel,
-      walletMaxMult: tWallet * treasWalletMult * (1 + walletMaxPct / 100),
-      walletIncomeMult: tEff * treasIncomeMult * (1 + walletIncomePct / 100),
-      baseHpMult: tBaseHp * (1 + baseHpPct / 100),
-      cannonDamageMult: tCannonDmg * treasCannonDmgMult * (1 + cannonDmgPct / 100),
+      walletMaxMult: 1 + walletMaxPct / 100,
+      walletMaxFlat: treasWalletFlat,
+      walletTechLevel: wlLv,
+      efficiencyTechLevel: efLv,
+      walletIncomeMult: treasIncomeMult * (1 + walletIncomePct / 100),
+      baseHpMult: 1 + baseHpPct / 100,
+      baseHpFlat: techBaseHp + treasBaseHp,
+      cannonDamageMult: 1 + cannonDmgPct / 100,
+      cannonDamageFlat: techCannonDmg + treasCannonDmgFlat,
+      cannonRange: techCannonRange,
       cannonStartPct: Math.min(100, cannonStartPct),
-      cannonChargeMult: tCannonCharge * treasCannonChargeMult * (1 + cannonChargePct / 100),
-      rechargeMult: Math.max(0.35, treasRechargeMult * (1 - rechargePct / 150)),
+      cannonChargeMult: 1 + cannonChargePct / 100,
+      cannonChargeFrames,
+      rechargeMult: 1,
+      rechargeSubtractFrames,
       killMoneyMult: tAccounting * treasKillMoneyMult * (1 + killMoneyPct / 100),
       costMult: Math.max(0.5, 1 - costDiscountPct / 100),
+      itfAlienMult: treasureSets?.itfAlienMult ?? 7,
+      cotcStarAlienMult: treasureSets?.cotcStarAlienMult ?? 16,
+      mysteryMaskMults: treasureSets?.mysteryMaskMults ?? [11, 11, 11],
+      traitFruits: treasureSets?.traitFruits,
     },
     xpMult: tStudy * treasXpMult * (1 + xpPct / 100),
   };

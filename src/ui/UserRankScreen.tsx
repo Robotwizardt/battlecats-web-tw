@@ -15,10 +15,13 @@ interface Props {
   onBack: () => void;
 }
 
+const UR_PAGE_SIZE = 60;
+
 export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
   const rankReq = useJson<UserRankRewardDef[]>('/data/user_rank.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const [filter, setFilter] = useState<'claimable' | 'all' | 'claimed'>('claimable');
+  const [page, setPage] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
   const curRank = useMemo(() => computeUserRank(save), [save]);
@@ -44,12 +47,15 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
   );
   const nextMilestone = allMilestones.find((m) => m.rank > curRank) ?? null;
 
-  const visibleList =
+  const filteredList =
     filter === 'claimable'
-      ? allMilestones.filter((m) => !claimedSet.has(m.rank)).slice(0, 60)
+      ? allMilestones.filter((m) => !claimedSet.has(m.rank))
       : filter === 'claimed'
         ? allMilestones.filter((m) => claimedSet.has(m.rank))
-        : allMilestones.slice(0, 120);
+        : allMilestones;
+  const pageCount = Math.max(1, Math.ceil(filteredList.length / UR_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const visibleList = filteredList.slice(safePage * UR_PAGE_SIZE, (safePage + 1) * UR_PAGE_SIZE);
 
   const claimOne = (m: UserRankRewardDef) => {
     const res = claimUserRankRewardInSave(save, m);
@@ -102,34 +108,64 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
           <button
             type="button"
             className={filter === 'claimable' ? 'active' : ''}
-            onClick={() => setFilter('claimable')}
+            onClick={() => {
+              setFilter('claimable');
+              setPage(0);
+            }}
           >
             待領取 ({claimableList.length} 可領)
           </button>
           <button
             type="button"
             className={filter === 'claimed' ? 'active' : ''}
-            onClick={() => setFilter('claimed')}
+            onClick={() => {
+              setFilter('claimed');
+              setPage(0);
+            }}
           >
             已領取 ({claimedSet.size})
           </button>
           <button
             type="button"
             className={filter === 'all' ? 'active' : ''}
-            onClick={() => setFilter('all')}
+            onClick={() => {
+              setFilter('all');
+              setPage(0);
+            }}
           >
-            前 120 階一覽
+            全部 ({allMilestones.length} 階)
           </button>
         </div>
 
-        <button
-          type="button"
-          className="bc-gold-btn primary"
-          disabled={claimableList.length === 0}
-          onClick={claimAll}
-        >
-          一鍵全領 ({claimableList.length})
-        </button>
+        <div className="ponos-sub-pager">
+          <button
+            type="button"
+            className="bc-gold-btn"
+            disabled={safePage <= 0}
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+          >
+            ◀
+          </button>
+          <span>
+            {safePage + 1}/{pageCount}
+          </span>
+          <button
+            type="button"
+            className="bc-gold-btn"
+            disabled={safePage >= pageCount - 1}
+            onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+          >
+            ▶
+          </button>
+          <button
+            type="button"
+            className="bc-gold-btn primary"
+            disabled={claimableList.length === 0}
+            onClick={claimAll}
+          >
+            一鍵全領 ({claimableList.length})
+          </button>
+        </div>
       </div>
 
       <div className="ponos-sub-scroll">
@@ -150,7 +186,7 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
                   ) : null}
                   <div className="sub-card-desc">
                     <b>{m.message}</b>
-                    <span>領取加贈首領旗 ×1 · 統率力上限 +5</span>
+                    <span>領取加贈首領旗 ×1</span>
                   </div>
                 </div>
                 <button

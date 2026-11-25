@@ -9842,6 +9842,12 @@ button {
   line-height: 1;
   z-index: 5;
 }
+.n23-lv-num.has-plus {
+  right: 12px;
+  top: 122px;
+  font-size: 22px;
+  letter-spacing: -0.5px;
+}
 
 /* Mask img023_tw bottom 生產成本 strip and draw official 需要 XP [GOLD DIGITS] */
 .n23-cost-bar {
@@ -11069,4 +11075,67 @@ button {
   grid-template-rows: repeat(2, 84px);
   gap: 6px 18px;
   margin-bottom: 2px;
+}
+
+/* Early-game locked Worker Cat / Cat Cannon placeholders (exact 1:1 Android 13 Day-1 Stage 1 spacing!) */
+.bc-worker-btn.locked-hidden,
+.bc-cannon-btn.locked-hidden {
+  width: 176px;
+  height: 112px;
+  visibility: hidden;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+/* Paginated Guide & User Rank controls */
+.bc-guide-list-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.72);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+}
+.bc-guide-list-col .bc-guide-list {
+  flex: 1;
+  min-height: 0;
+  border-right: none;
+  background: transparent;
+}
+.bc-guide-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(15, 23, 42, 0.92);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.bc-guide-pager-btns {
+  display: inline-flex;
+  gap: 6px;
+}
+.bc-guide-pager-btns button {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(30, 41, 59, 0.9);
+  color: #fef08a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bc-guide-pager-btns button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ponos-sub-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  color: #3f2814;
 }

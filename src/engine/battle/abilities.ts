@@ -1,6 +1,6 @@
 import type { CombatAbilities } from '../../game/types';
 import type { SeededRng } from './rng.ts';
-import type { BattleEntity } from './types';
+import type { BattleEntity, TraitFruitBonuses } from './types';
 
 /** True if cat targets overlap enemy traits (or false if cursed). */
 export function matchesTrait(targets: string[], traits: string[], cursed: boolean): boolean {
@@ -9,6 +9,32 @@ export function matchesTrait(targets: string[], traits: string[], cursed: boolea
     if (traits.includes(t)) return true;
   }
   return false;
+}
+
+/**
+ * Returns the highest Fruit Treasure completion (0..1 across 3 chapters) matching overlapping cat targets & enemy traits.
+ * Official PONOS Fruit effects: Red(12), Black(13), Floating(14), Angel(15), Metal(19), Zombie(20), Alien(21).
+ */
+export function getFruitFactor(
+  targets: string[],
+  traits: string[],
+  fruits?: TraitFruitBonuses | null,
+): number {
+  if (!fruits || targets.length === 0 || traits.length === 0) return 0;
+  let best = 0;
+  for (const t of targets) {
+    if (!traits.includes(t)) continue;
+    let val = 0;
+    if (t === '红') val = fruits.red;
+    else if (t === '黑') val = fruits.black;
+    else if (t === '浮') val = fruits.floating;
+    else if (t === '天') val = fruits.angel;
+    else if (t === '钢') val = fruits.metal;
+    else if (t === '僵尸') val = fruits.zombie;
+    else if (t === '异星' || t === '异星(星)') val = fruits.alien;
+    if (val > best) best = val;
+  }
+  return Math.max(0, Math.min(1, best));
 }
 
 export function canEntityTargetOpponent(attacker: BattleEntity, target: BattleEntity): boolean {
@@ -25,7 +51,7 @@ export interface DamageCalcResult {
 }
 
 /**
- * BCU/Official damage formula with trait multipliers, weaken, strengthen, crit, savage blow, and metal.
+ * BCU/Official damage formula with trait multipliers (including Fruit Treasures), weaken, strengthen, crit, savage blow, and metal.
  */
 export function calculateHitDamage(
   rawDamage: number,
@@ -38,6 +64,7 @@ export function calculateHitDamage(
   target: BattleEntity,
   rng: SeededRng,
   useAbility: boolean,
+  traitFruits?: TraitFruitBonuses | null,
 ): DamageCalcResult {
   let dmg = rawDamage;
 
@@ -51,14 +78,15 @@ export function calculateHitDamage(
     dmg *= attackerWeakenMult / 100;
   }
 
-  // 3. Offensive trait multipliers (cat -> enemy)
+  // 3. Offensive trait multipliers (cat -> enemy), boosted by ItF/CotC Fruit Treasures!
   if (attackerSide === 'cat' && matchesTrait(attackerTargets, target.traits, attackerCursed)) {
+    const f = getFruitFactor(attackerTargets, target.traits, traitFruits);
     if (attackerAbilities.insaneDamage) {
-      dmg *= 5.0;
+      dmg *= 5.0 + 1.0 * f; // 5.0x -> 6.0x
     } else if (attackerAbilities.massiveDamage) {
-      dmg *= 3.0;
+      dmg *= 3.0 + 1.0 * f; // 3.0x -> 4.0x
     } else if (attackerAbilities.strong) {
-      dmg *= 1.5;
+      dmg *= 1.5 + 0.3 * f; // 1.5x -> 1.8x
     }
   }
 
@@ -75,16 +103,7 @@ export function calculateHitDamage(
     }
   }
 
-  // 4. Defensive trait resistance (enemy -> cat)
-  if (target.side === 'cat' && attackerSide === 'enemy') {
-    const defCursed = target.curseTimer > 0;
-    if (!defCursed) {
-      // Check if cat targets any trait of the attacking enemy? Note: passed via attackerTargets when enemy->cat isn't used;
-      // defensive resistance uses defender's targets against attacker's traits (handled in overload below).
-    }
-  }
-
-  // 5. Critical hit & Savage blow (only when attack triggers abilities)
+  // 4. Critical hit & Savage blow (only when attack triggers abilities)
   let isCrit = false;
   let isSavage = false;
   if (useAbility) {
@@ -98,7 +117,7 @@ export function calculateHitDamage(
     }
   }
 
-  // 6. Metal trait reduces all non-crit damage to 1
+  // 5. Metal trait reduces all non-crit damage to 1
   const isMetal = Boolean(target.abilities.metal || target.traits.includes('钢'));
   let isMetalReduced = false;
   if (isMetal && !isCrit) {
@@ -114,17 +133,23 @@ export function calculateHitDamage(
   };
 }
 
-/** Apply defender's trait-based damage reduction (strong / resistant / insanelyTough) for cat defenders. */
-export function applyDefenderResistance(dmg: number, attackerTraits: string[], defender: BattleEntity): number {
+/** Apply defender's trait-based damage reduction (strong / resistant / insanelyTough + Fruit Treasures) for cat defenders. */
+export function applyDefenderResistance(
+  dmg: number,
+  attackerTraits: string[],
+  defender: BattleEntity,
+  traitFruits?: TraitFruitBonuses | null,
+): number {
   if (defender.side !== 'cat') return dmg;
   let out = dmg;
   if (matchesTrait(defender.targets, attackerTraits, defender.curseTimer > 0)) {
+    const f = getFruitFactor(defender.targets, attackerTraits, traitFruits);
     if (defender.abilities.insanelyTough) {
-      out /= 6;
+      out /= 6.0 + 1.0 * f; // 1/6 -> 1/7
     } else if (defender.abilities.resistant) {
-      out *= 0.25;
+      out /= 4.0 + 1.0 * f; // 1/4 -> 1/5
     } else if (defender.abilities.strong) {
-      out *= 0.5;
+      out *= 0.5 - 0.1 * f; // 0.5x -> 0.4x
     }
   }
   if (defender.abilities.behemothSlayer && attackerTraits.includes('超兽')) {
@@ -144,7 +169,7 @@ export interface ProcResult {
 }
 
 /**
- * Apply status procs (knockback, freeze, slow, weaken, curse) respecting target trait match and immunities.
+ * Apply status procs (knockback, freeze, slow, weaken, curse) respecting target trait match, immunities, and Fruit Treasures (+20% CC duration).
  */
 export function applyOnHitProcs(
   attackerSide: 'cat' | 'enemy',
@@ -153,6 +178,7 @@ export function applyOnHitProcs(
   attackerCursed: boolean,
   target: BattleEntity,
   rng: SeededRng,
+  traitFruits?: TraitFruitBonuses | null,
 ): ProcResult {
   const res: ProcResult = { triggeredKb: false };
 
@@ -160,6 +186,9 @@ export function applyOnHitProcs(
   if (attackerSide === 'cat' && !matchesTrait(attackerTargets, target.traits, attackerCursed)) {
     return res;
   }
+
+  const fruitDurMult =
+    attackerSide === 'cat' ? 1 + 0.2 * getFruitFactor(attackerTargets, target.traits, traitFruits) : 1;
 
   if (
     attackerAbilities.knockback &&
@@ -174,7 +203,8 @@ export function applyOnHitProcs(
     !target.abilities.freezeImmunity &&
     rng.chance(attackerAbilities.freeze.prob)
   ) {
-    target.freezeTimer = Math.max(target.freezeTimer, attackerAbilities.freeze.duration);
+    const dur = Math.round(attackerAbilities.freeze.duration * fruitDurMult);
+    target.freezeTimer = Math.max(target.freezeTimer, dur);
   }
 
   if (
@@ -182,7 +212,8 @@ export function applyOnHitProcs(
     !target.abilities.slowImmunity &&
     rng.chance(attackerAbilities.slow.prob)
   ) {
-    target.slowTimer = Math.max(target.slowTimer, attackerAbilities.slow.duration);
+    const dur = Math.round(attackerAbilities.slow.duration * fruitDurMult);
+    target.slowTimer = Math.max(target.slowTimer, dur);
   }
 
   if (
@@ -190,7 +221,8 @@ export function applyOnHitProcs(
     !target.abilities.weakenImmunity &&
     rng.chance(attackerAbilities.weaken.prob)
   ) {
-    target.weakenTimer = Math.max(target.weakenTimer, attackerAbilities.weaken.duration);
+    const dur = Math.round(attackerAbilities.weaken.duration * fruitDurMult);
+    target.weakenTimer = Math.max(target.weakenTimer, dur);
     target.weakenMultiplier = attackerAbilities.weaken.multiplier;
   }
 
@@ -199,7 +231,8 @@ export function applyOnHitProcs(
     !target.abilities.curseImmunity &&
     rng.chance(attackerAbilities.curse.prob)
   ) {
-    target.curseTimer = Math.max(target.curseTimer, attackerAbilities.curse.duration);
+    const dur = Math.round(attackerAbilities.curse.duration * fruitDurMult);
+    target.curseTimer = Math.max(target.curseTimer, dur);
   }
 
   return res;

@@ -77,9 +77,10 @@ export function executeGachaRoll(
   const items: GachaPullItem[] = [];
 
   for (let i = 0; i < count; i++) {
-    // Authentic Normal Gacha: 50% Basic Cat (0..8) / 50% Blue Orb Base Tech Upgrade!
+    // Authentic Normal Gacha: 50% Basic Cat (0..8) / 50% Blue Orb Base Tech Upgrade (9 eligible techs; Cannon Range has no Blue Orb!)
     if (pool.id === 'normal' && rng() < 0.5) {
-      const techItem = TECH_META[Math.floor(rng() * TECH_META.length) % TECH_META.length];
+      const orbPool = TECH_META.filter((t) => t.maxPlus > 0);
+      const techItem = orbPool[Math.floor(rng() * orbPool.length) % orbPool.length];
       nextBlueOrbs.push(techItem.key);
       items.push({
         assetId: -1,

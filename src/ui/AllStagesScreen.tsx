@@ -17,6 +17,7 @@ import { IMG006 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
+  maxEnergy?: number;
   onLaunchStage: (stage: ArchiveStageDef) => void;
   onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
   onUseLeadership: () => void;
@@ -41,6 +42,7 @@ const PAGE_SIZE = 40;
 
 export function AllStagesScreen({
   save,
+  maxEnergy,
   onLaunchStage,
   onToggleBattleItem,
   onUseLeadership,
@@ -166,7 +168,7 @@ export function AllStagesScreen({
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{getMaxEnergy(save)}</span>
+          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"
