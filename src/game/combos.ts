@@ -117,6 +117,20 @@ export function aggregateBonuses(
   let killMoneyPct = 0;
   let xpPct = 0;
   let costDiscountPct = 0;
+  let strongUpPct = 0;
+  let massiveUpPct = 0;
+  let resistantUpPct = 0;
+  let kbUpPct = 0;
+  let slowUpPct = 0;
+  let freezeUpPct = 0;
+  let weakenUpPct = 0;
+  let strengthenUpPct = 0;
+  let witchKillerUpPct = 0;
+  let evaKillerUpPct = 0;
+  let critUpPct = 0;
+  let villainSlayerUpPct = 0;
+  let grantWaveImmunity = false;
+  let grantSurgeImmunity = false;
 
   for (const c of activeCombos) {
     switch (c.effectId) {
@@ -162,8 +176,50 @@ export function aggregateBonuses(
       case 13:
         xpPct += c.value;
         break;
+      case 14:
+        strongUpPct += c.value;
+        break;
+      case 15:
+        massiveUpPct += c.value;
+        break;
+      case 16:
+        resistantUpPct += c.value;
+        break;
+      case 17:
+        kbUpPct += c.value;
+        break;
+      case 18:
+        slowUpPct += c.value;
+        break;
+      case 19:
+        freezeUpPct += c.value;
+        break;
+      case 20:
+        weakenUpPct += c.value;
+        break;
+      case 21:
+        strengthenUpPct += c.value;
+        break;
+      case 22:
+        witchKillerUpPct += c.value;
+        break;
+      case 23:
+        evaKillerUpPct += c.value;
+        break;
+      case 24:
+        critUpPct += c.value;
+        break;
+      case 25:
+        villainSlayerUpPct += c.value;
+        break;
+      case 26:
+        if (c.value > 0) grantWaveImmunity = true;
+        break;
       case 27:
         costDiscountPct += c.value;
+        break;
+      case 28:
+        if (c.value > 0) grantSurgeImmunity = true;
         break;
       default:
         break;
@@ -201,6 +257,20 @@ export function aggregateBonuses(
       cotcStarAlienMult: treasureSets?.cotcStarAlienMult ?? 16,
       mysteryMaskMults: treasureSets?.mysteryMaskMults ?? [11, 11, 11],
       traitFruits: treasureSets?.traitFruits,
+      strongUpPct,
+      massiveUpPct,
+      resistantUpPct,
+      kbUpPct,
+      slowUpPct,
+      freezeUpPct,
+      weakenUpPct,
+      strengthenUpPct,
+      witchKillerUpPct,
+      evaKillerUpPct,
+      critUpPct,
+      villainSlayerUpPct,
+      grantWaveImmunity,
+      grantSurgeImmunity,
     },
     xpMult: tStudy * treasXpMult * (1 + xpPct / 100),
   };

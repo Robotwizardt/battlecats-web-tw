@@ -46,6 +46,8 @@ export function applyTalentsToUnit(
   let speedAdd = 0;
   let costSub = 0;
   let rechargeSub = 0;
+  let rechargePctRed = 0;
+  let tbaSub = 0;
   const targets = new Set(baseForm.targets);
   const ab: CombatAbilities = { ...baseForm.combatAbilities };
 
@@ -53,6 +55,7 @@ export function applyTalentsToUnit(
     const p1 = getTalentParam(def.min1, def.max1, lv, def.maxLv);
     const p2 = getTalentParam(def.min2, def.max2, lv, def.maxLv);
     const p3 = getTalentParam(def.min3, def.max3, lv, def.maxLv);
+    const p4 = getTalentParam(def.min4, def.max4, lv, def.maxLv);
 
     switch (def.abilityId) {
       case 1: // Weaken
@@ -87,7 +90,7 @@ export function applyTalentsToUnit(
         ab.massiveDamage = true;
         break;
       case 8: // Knockback
-        ab.knockback = { prob: (ab.knockback?.prob ?? 0) + p1 };
+        ab.knockback = { prob: Math.min(100, (ab.knockback?.prob ?? 0) + p1) };
         break;
       case 10: // Strengthen
         ab.strengthen = {
@@ -120,13 +123,28 @@ export function applyTalentsToUnit(
           isMini: false,
         };
         break;
+      case 18: // Weaken Resist %
+        ab.weakenResist = Math.min(90, (ab.weakenResist ?? 0) + p1);
+        break;
+      case 19: // Freeze Resist %
+        ab.freezeResist = Math.min(90, (ab.freezeResist ?? 0) + p1);
+        break;
+      case 20: // Slow Resist %
+        ab.slowResist = Math.min(90, (ab.slowResist ?? 0) + p1);
+        break;
+      case 21: // Knockback Resist %
+        ab.kbResist = Math.min(90, (ab.kbResist ?? 0) + p1);
+        break;
+      case 22: // Wave Damage Resist %
+        ab.waveResist = Math.min(90, (ab.waveResist ?? 0) + p1);
+        break;
       case 23:
         ab.waveBlocker = true;
         break;
       case 25: // Cost down
         costSub += p1;
         break;
-      case 26: // Recharge down
+      case 26: // Recharge down (frames)
         rechargeSub += p1;
         break;
       case 27: // Speed up
@@ -135,10 +153,14 @@ export function applyTalentsToUnit(
       case 29:
         ab.curseImmunity = true;
         break;
+      case 30: // Curse Resist %
+        ab.curseResist = Math.min(90, (ab.curseResist ?? 0) + p1);
+        break;
       case 31: // Attack Up %
         atkPctBonus += p1;
         break;
       case 32: // Defense / HP Up %
+      case 71: // Large HP Up %
         hpPctBonus += p1;
         break;
       case 44:
@@ -165,6 +187,15 @@ export function applyTalentsToUnit(
       case 51: // Dodge
         ab.dodge = { prob: Math.min(100, (ab.dodge?.prob ?? 0) + p1), duration: p2 || 30 };
         break;
+      case 52: // Toxic Damage Resist %
+        ab.toxicResist = Math.min(90, (ab.toxicResist ?? 0) + p1);
+        break;
+      case 53: // Toxic Immunity
+        ab.toxicImmunity = true;
+        break;
+      case 54: // Surge Damage Resist %
+        ab.surgeResist = Math.min(90, (ab.surgeResist ?? 0) + p1);
+        break;
       case 55:
         ab.surgeImmunity = true;
         break;
@@ -173,11 +204,27 @@ export function applyTalentsToUnit(
           prob: Math.min(100, (ab.surge?.prob ?? 0) + p1),
           level: Math.max(1, p2 || 1),
           start: Math.round((p3 || 600) / 4),
-          range: 200,
+          range: Math.round((p4 || 800) / 4),
+          isMini: false,
         };
+        break;
+      case 57: // Target Aku
+        targets.add('魔');
         break;
       case 58: // Shield Pierce
         ab.shieldPierce = { prob: Math.min(100, (ab.shieldPierce?.prob ?? 0) + p1) };
+        break;
+      case 59: // Soulstrike
+        ab.soulstrike = true;
+        break;
+      case 60: // Curse
+        ab.curse = {
+          prob: Math.max(ab.curse?.prob ?? 0, p1 || 50),
+          duration: (ab.curse?.duration ?? 0) + p2,
+        };
+        break;
+      case 61: // Attack Interval Reduction (frames)
+        tbaSub += p1;
         break;
       case 62: // Mini-Wave
         ab.wave = {
@@ -185,6 +232,43 @@ export function applyTalentsToUnit(
           level: Math.max(ab.wave?.level ?? 1, p2 || 1),
           isMini: true,
         };
+        break;
+      case 63: // Colossus Slayer
+        ab.colossusSlayer = true;
+        break;
+      case 64: // Behemoth Slayer (+ Behemoth Dodge)
+        ab.behemothSlayer = true;
+        if (p1 > 0) {
+          ab.behemothDodge = { prob: p1, duration: p2 || 30 };
+        }
+        break;
+      case 65: // Mini-Surge
+        ab.surge = {
+          prob: Math.min(100, (ab.surge?.prob ?? 0) + p1),
+          level: Math.max(1, p2 || 1),
+          start: Math.round((p3 || 600) / 4),
+          range: Math.round((p4 || 800) / 4),
+          isMini: true,
+        };
+        break;
+      case 66: // Sage Slayer
+        ab.sageSlayer = true;
+        break;
+      case 67: // Explosion (p1=prob, p2=offset*4, p3=range*4)
+        ab.explosion = {
+          prob: Math.min(100, (ab.explosion?.prob ?? 0) + p1),
+          offset: Math.round((p2 || 800) / 4),
+          range: Math.round((p3 || 0) / 4),
+        };
+        break;
+      case 68: // Counter-Surge
+        ab.counterSurge = true;
+        break;
+      case 69: // Explosion Immunity
+        ab.explosionImmunity = true;
+        break;
+      case 72: // Cooldown Reduction %
+        rechargePctRed += p1;
         break;
       default: {
         const addedTrait = TARGET_BY_ABILITY[def.abilityId];
@@ -196,6 +280,13 @@ export function applyTalentsToUnit(
 
   const hpMult = 1 + hpPctBonus / 100;
   const atkMult = 1 + atkPctBonus / 100;
+  const nextCooldown =
+    baseForm.cooldownFrames !== null
+      ? Math.max(
+          60,
+          Math.round((baseForm.cooldownFrames - rechargeSub) * (1 - Math.min(80, rechargePctRed) / 100)),
+        )
+      : null;
 
   const enhancedForm: UnitForm = {
     ...baseForm,
@@ -203,8 +294,9 @@ export function applyTalentsToUnit(
     damage: baseForm.damage !== null ? Math.max(1, Math.round(baseForm.damage * atkMult)) : null,
     speed: baseForm.speed !== null ? Math.max(1, baseForm.speed + speedAdd) : null,
     cost: baseForm.cost !== null ? Math.max(15, baseForm.cost - costSub) : null,
-    cooldownFrames:
-      baseForm.cooldownFrames !== null ? Math.max(60, baseForm.cooldownFrames - rechargeSub) : null,
+    cooldownFrames: nextCooldown,
+    attackInterval:
+      baseForm.attackInterval !== null ? Math.max(0, baseForm.attackInterval - tbaSub) : null,
     attacks: baseForm.attacks.map((a) => ({
       ...a,
       damage: Math.max(0, Math.round(a.damage * atkMult)),

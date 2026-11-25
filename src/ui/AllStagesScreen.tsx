@@ -4,6 +4,7 @@ import { BATTLE_ITEM_LIST, getMaxEnergy, type SaveData } from '../game/saveStore
 import type {
   ArchiveStageDef,
   BattleItemsLoadout,
+  CharaGroupDef,
   GameItemDef,
   StageCatalogData,
   StageCatalogMap,
@@ -53,6 +54,7 @@ export function AllStagesScreen({
   const catalogReq = useJson<StageCatalogData>('/data/stages_catalog.json');
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
+  const charaGroupsReq = useJson<Record<string, CharaGroupDef>>('/data/charagroups.json');
 
   const [category, setCategory] = useState<string>('events');
   const [search, setSearch] = useState('');
@@ -121,9 +123,9 @@ export function AllStagesScreen({
         return;
       }
       if (!save.sandboxMode && fullStage.restriction) {
-        const check = validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, 1.5, fullStage.restriction);
+        const check = validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, 1.5, fullStage.restriction, charaGroupsReq.data);
         if (!check.ok) {
-          setLocalError(`編隊不符出擊限制（${describeRestriction(fullStage.restriction).join(' / ')}）：${check.errors[0]}`);
+          setLocalError(`編隊不符出擊限制（${describeRestriction(fullStage.restriction, charaGroupsReq.data).join(' / ')}）：${check.errors[0]}`);
           return;
         }
       }

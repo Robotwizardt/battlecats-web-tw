@@ -54,6 +54,8 @@ export interface LineupSlotState {
   cost: number;
   cooldownMax: number;
   cooldownLeft: number;
+  conjureSpiritId?: number;
+  conjureReady?: boolean;
 }
 
 export interface BattleEntity {
@@ -84,7 +86,7 @@ export interface BattleEntity {
   abilities: CombatAbilities;
 
   state: EntityState;
-  animId: '00' | '01' | '02' | '03';
+  animId: '00' | '01' | '02' | '03' | '04' | '05';
   animFrame: number;
   attackElapsed: number;
   attackHitsDone: boolean[];
@@ -107,7 +109,7 @@ export interface BattleEntity {
   strengthenActive: boolean;
   survivedUsed: boolean;
 
-  // Advanced BCU mechanics: Zombie, Barrier, Aku Shield, Warp, Dodge
+  // Advanced BCU mechanics: Zombie, Barrier, Aku Shield, Warp, Dodge, Boss Base Guard, Conjure
   burrowsLeft: number;
   burrowTimer: number;
   burrowTargetX: number;
@@ -120,6 +122,10 @@ export interface BattleEntity {
   warpTimer: number;
   warpTargetX: number;
   dodgeTimer: number;
+  bossBaseGuard?: boolean;
+  slotIndex?: number;
+  conjureUsed?: boolean;
+  isSpirit?: boolean;
 }
 
 export interface WaveProjectile {
@@ -146,10 +152,24 @@ export interface SurgeField {
   remainingFrames: number;
   tickTimer: number;
   damage: number;
+  isMini?: boolean;
   attackerAbilities: CombatAbilities;
   attackerTargets: string[];
   attackerCursed: boolean;
   counteredUids: Set<number>;
+}
+
+export interface ExplosionField {
+  id: number;
+  side: Side;
+  centerX: number;
+  stage: number; // 0 = center (100%), 1 = inner ring (70%), 2 = outer ring (40%)
+  stageTimer: number;
+  damage: number;
+  attackerAbilities: CombatAbilities;
+  attackerTargets: string[];
+  attackerCursed: boolean;
+  hitUids: Set<number>;
 }
 
 export interface HitEffect {
@@ -176,7 +196,10 @@ export interface HitEffect {
     | 'sniper'
     | 'ironWall'
     | 'god'
-    | 'toxic';
+    | 'toxic'
+    | 'explosion'
+    | 'conjure'
+    | 'metalKiller';
   damage?: number;
 }
 
@@ -234,12 +257,28 @@ export interface BattleBonuses {
   cotcStarAlienMult?: number;
   mysteryMaskMults?: [number, number, number];
   traitFruits?: TraitFruitBonuses;
+  // Cat Combo effects 14..26, 28
+  strongUpPct?: number;
+  massiveUpPct?: number;
+  resistantUpPct?: number;
+  kbUpPct?: number;
+  slowUpPct?: number;
+  freezeUpPct?: number;
+  weakenUpPct?: number;
+  strengthenUpPct?: number;
+  witchKillerUpPct?: number;
+  evaKillerUpPct?: number;
+  critUpPct?: number;
+  villainSlayerUpPct?: number;
+  grantWaveImmunity?: boolean;
+  grantSurgeImmunity?: boolean;
 }
 
 export interface BattleConfig {
   stage: StageDef;
   lineup: LineupSlotConfig[];
   enemies: Map<number, Enemy>;
+  units?: Map<number, Unit>;
   animDurations?: Map<string, number>;
   seed?: number;
   chapterCostMult?: number;
@@ -292,4 +331,7 @@ export interface BattleSnapshot {
   dojoScore: number;
   totalDamageDealt: number;
   catsDeployed: number;
+  canRefundRetreat: boolean;
+  noContinues: boolean;
+  continuesUsed: number;
 }

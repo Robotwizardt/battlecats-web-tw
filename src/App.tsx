@@ -4,6 +4,7 @@ import { computeTreasureSetBonuses } from './game/progression';
 import {
   EMPTY_BATTLE_LOADOUT,
   getMaxEnergy,
+  refundRetreatEnergyAndItemsInSave,
   spendEnergyAndItemsForStage,
   syncEnergyInSave,
   toggleBattleItemInSave,
@@ -249,6 +250,33 @@ export default function App() {
     setChapterIdx(nextCh);
     setStageIdx(nextSt);
     setBattleRunToken((n) => n + 1);
+  };
+
+  const exitBattleTarget = () =>
+    activeArchiveStage
+      ? archiveReturnScreen
+      : activeDojoStage
+        ? 'dojo'
+        : activeTowerFloor
+          ? 'tower'
+          : activeAkuStage
+            ? 'aku'
+            : activeEventStage
+              ? 'events'
+              : activeSolRun
+                ? 'sol'
+                : activeCatfruitStage
+                  ? 'catfruit'
+                  : 'map';
+
+  const handleRetreatBattle = (canRefund: boolean) => {
+    if (canRefund) {
+      updateSave((prev) =>
+        refundRetreatEnergyAndItemsInSave(prev, activeBattleEnergyCost, activeBattleLoadout, treasureEnergyBonus),
+      );
+      setActiveBattleEnergyCost(0);
+    }
+    go(exitBattleTarget(), UI_SFX.cancel);
   };
 
   // Authentic PONOS per-screen BGM switching (000 Title/Chapters, 001 Base/Menus, 002 EoC/Events, 047 ItF, 075 CotC, 058 Gamatoto/Ototo, 062 Dojo)
@@ -678,29 +706,12 @@ export default function App() {
           dojoStage={activeDojoStage}
           archiveStage={activeArchiveStage}
           battleItems={activeBattleLoadout}
+          activeEnergyCost={activeBattleEnergyCost}
           battleError={battleError}
           onRetryBattle={handleRetryBattle}
           onChangeStage={handleAdvanceMainlineStage}
-          onExitToMap={() =>
-            go(
-              activeArchiveStage
-                ? archiveReturnScreen
-                : activeDojoStage
-                  ? 'dojo'
-                  : activeTowerFloor
-                    ? 'tower'
-                    : activeAkuStage
-                      ? 'aku'
-                      : activeEventStage
-                        ? 'events'
-                        : activeSolRun
-                          ? 'sol'
-                          : activeCatfruitStage
-                            ? 'catfruit'
-                            : 'map',
-              UI_SFX.cancel,
-            )
-          }
+          onRetreatBattle={handleRetreatBattle}
+          onExitToMap={() => go(exitBattleTarget(), UI_SFX.cancel)}
           onNavigate={(next) => go(next, UI_SFX.tap)}
         />
       </Stage>

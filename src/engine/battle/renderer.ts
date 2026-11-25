@@ -1,5 +1,5 @@
 import { drawAnimFrame, type LoadedAnimBundle } from '../anim';
-import { IMG001, IMG002 } from '../../ui/ponos/cuts';
+import { IMG001, IMG002, IMG015_STATUS } from '../../ui/ponos/cuts';
 import type { BattleEngine } from './battleEngine';
 import type { BgGradient } from './types';
 
@@ -10,6 +10,7 @@ export interface BattleRenderAssets {
   catCastle: HTMLImageElement | null;
   img001: HTMLImageElement | null;
   img002: HTMLImageElement | null;
+  img015: HTMLImageElement | null;
   soulAnim: LoadedAnimBundle | null;
   cannonCastleAnim: LoadedAnimBundle | null;
   anims: Map<string, LoadedAnimBundle>;
@@ -225,15 +226,44 @@ export function renderBattleCanvas(
   drawBase(engine.enemyBaseX, assets.enemyCastle, engine.enemyBaseHp, engine.enemyBaseMaxHp, 'enemy');
   drawBase(engine.catBaseX, assets.catCastle, engine.catBaseHp, engine.catBaseMaxHp, 'cat');
 
-  // 5. Surge fields
+  // 5. Surge fields & Multi-stage Explosion blasts
   for (const surge of engine.surges) {
     const sx = worldToScreenX(surge.x);
-    const halfW = 110 * scale;
+    const halfW = (surge.isMini ? 76 : 110) * scale;
+    const colH = surge.isMini ? 120 : 170;
     const pulse = 0.65 + 0.35 * Math.sin(engine.frame * 0.6);
     ctx.save();
     ctx.fillStyle =
       surge.side === 'cat' ? `rgba(56, 189, 248, ${0.42 * pulse})` : `rgba(244, 63, 94, ${0.42 * pulse})`;
-    ctx.fillRect(sx - halfW, groundY - 170, halfW * 2, 180);
+    ctx.fillRect(sx - halfW, groundY - colH, halfW * 2, colH + 10);
+    ctx.restore();
+  }
+
+  for (const exp of engine.explosions) {
+    const sx = worldToScreenX(exp.centerX);
+    const outerR = (75 + exp.stage * 100 + exp.stageTimer * 8) * scale;
+    const innerR = Math.max(0, (exp.stage * 90) * scale);
+    const alpha = Math.max(0.12, 0.72 - exp.stage * 0.2);
+    ctx.save();
+    const grad = ctx.createRadialGradient(sx, groundY - 36, innerR * 0.3, sx, groundY - 36, outerR);
+    if (exp.side === 'cat') {
+      grad.addColorStop(0, `rgba(254, 249, 195, ${alpha})`);
+      grad.addColorStop(0.6, `rgba(56, 189, 248, ${alpha * 0.75})`);
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    } else {
+      grad.addColorStop(0, `rgba(254, 226, 226, ${alpha})`);
+      grad.addColorStop(0.6, `rgba(249, 115, 22, ${alpha * 0.75})`);
+      grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(sx, groundY - 36, outerR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = exp.side === 'cat' ? `rgba(186, 230, 253, ${alpha})` : `rgba(253, 186, 116, ${alpha})`;
+    ctx.lineWidth = Math.max(2, 5 - exp.stage);
+    ctx.beginPath();
+    ctx.arc(sx, groundY - 36, outerR * 0.92, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -250,25 +280,60 @@ export function renderBattleCanvas(
 
     if (ent.state === 'warped') continue;
 
+    const loaded = assets.anims.get(ent.animKey);
+
     if (ent.state === 'burrow') {
-      ctx.save();
-      ctx.fillStyle = 'rgba(120, 90, 60, 0.78)';
-      ctx.beginPath();
-      ctx.ellipse(sx, groundY + laneOffset + 4, 24, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      const anim04 = loaded?.bundle.anims['04'] ?? null;
+      if (loaded && anim04) {
+        const dur = Math.max(1, anim04.duration);
+        drawAnimFrame(ctx, loaded, anim04, Math.min(ent.animFrame, dur), {
+          x: sx,
+          y: sy - 24,
+          scale: scale * 1.12,
+          flipX: false,
+          alpha: 0.92,
+        });
+      } else {
+        // Subtle ground dirt ripple while burrowing underground
+        ctx.save();
+        ctx.fillStyle = 'rgba(110, 82, 54, 0.72)';
+        ctx.beginPath();
+        ctx.ellipse(sx, groundY + laneOffset + 4, 24, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(196, 154, 108, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
       continue;
     }
 
     if (ent.state === 'reviving') {
-      ctx.save();
-      ctx.fillStyle = 'rgba(126, 34, 206, 0.85)';
-      ctx.fillRect(sx - 12, groundY + laneOffset - 18, 24, 20);
-      ctx.fillStyle = '#e9d5ff';
-      ctx.font = 'bold 10px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('Z', sx, groundY + laneOffset - 5);
-      ctx.restore();
+      const anim05 = loaded?.bundle.anims['05'] ?? null;
+      if (loaded && anim05) {
+        const dur = Math.max(1, anim05.duration);
+        drawAnimFrame(ctx, loaded, anim05, Math.min(ent.animFrame, dur), {
+          x: sx,
+          y: sy - 24,
+          scale: scale * 1.12,
+          flipX: false,
+          alpha: 0.85,
+        });
+      } else {
+        // Authentic dark-violet burial mound glow (no invented 'Z' text)
+        const pulse = 0.65 + 0.35 * Math.sin(engine.frame * 0.35);
+        ctx.save();
+        ctx.fillStyle = `rgba(88, 28, 135, ${0.58 * pulse})`;
+        ctx.beginPath();
+        ctx.ellipse(sx, groundY + laneOffset + 2, 22, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(192, 132, 252, ${0.85 * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(sx, groundY + laneOffset + 2, 14 + pulse * 6, 5 + pulse * 2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       continue;
     }
 
@@ -291,15 +356,15 @@ export function renderBattleCanvas(
     if (ent.animKey === 'fx_iron_wall') {
       const pct = Math.max(0, Math.min(1, ent.hp / Math.max(1, ent.maxHp)));
       ctx.save();
-      ctx.fillStyle = '#475569';
+      const grad = ctx.createLinearGradient(sx - 20, sy - 92, sx + 20, sy);
+      grad.addColorStop(0, '#94a3b8');
+      grad.addColorStop(0.5, '#475569');
+      grad.addColorStop(1, '#334155');
+      ctx.fillStyle = grad;
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 3;
       ctx.fillRect(sx - 20, sy - 92, 40, 92);
       ctx.strokeRect(sx - 20, sy - 92, 40, 92);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 12px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('盾', sx, sy - 46);
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
       ctx.fillRect(sx - 24, sy - 104, 48, 6);
       ctx.fillStyle = '#38bdf8';
@@ -308,7 +373,6 @@ export function renderBattleCanvas(
       continue;
     }
 
-    const loaded = assets.anims.get(ent.animKey);
     if (loaded) {
       const anim = loaded.bundle.anims[ent.animId] ?? loaded.bundle.anims['00'] ?? null;
       const dur = anim ? Math.max(1, anim.duration) : 1;
@@ -321,8 +385,19 @@ export function renderBattleCanvas(
         y: sy - 24,
         scale: scale * 1.12,
         flipX: false,
-        alpha: ent.hitFlashTimer > 0 ? 0.62 : 1,
+        alpha: ent.isSpirit ? 0.88 : ent.hitFlashTimer > 0 ? 0.62 : 1,
       });
+    } else if (ent.isSpirit) {
+      // Luminous spirit silhouette when anim bundle isn't pre-exported
+      ctx.save();
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy - 46, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Alien Barrier aura & Aku Shield bar
@@ -348,28 +423,40 @@ export function renderBattleCanvas(
       ctx.restore();
     }
 
-    // Compact status icons above unit when afflicted
-    const badges: { color: string; label: string }[] = [];
-    if (ent.freezeTimer > 0) badges.push({ color: '#38bdf8', label: '凍' });
-    if (ent.slowTimer > 0) badges.push({ color: '#a855f7', label: '緩' });
-    if (ent.weakenTimer > 0) badges.push({ color: '#f97316', label: '弱' });
-    if (ent.curseTimer > 0) badges.push({ color: '#10b981', label: '咒' });
-    if (ent.strengthenActive) badges.push({ color: '#ef4444', label: '怒' });
-    if (badges.length > 0) {
+    // Authentic PONOS img015.png status icons above unit when afflicted (zero hand-drawn Chinese circles!)
+    const statusCuts: { cut: typeof IMG015_STATUS.freeze; fallbackColor: string }[] = [];
+    if (ent.freezeTimer > 0) statusCuts.push({ cut: IMG015_STATUS.freeze, fallbackColor: '#38bdf8' });
+    if (ent.slowTimer > 0) statusCuts.push({ cut: IMG015_STATUS.slow, fallbackColor: '#a855f7' });
+    if (ent.weakenTimer > 0) statusCuts.push({ cut: IMG015_STATUS.weaken, fallbackColor: '#f97316' });
+    if (ent.curseTimer > 0) statusCuts.push({ cut: IMG015_STATUS.curse, fallbackColor: '#10b981' });
+    if (ent.strengthenActive) statusCuts.push({ cut: IMG015_STATUS.strengthen, fallbackColor: '#ef4444' });
+    if (statusCuts.length > 0) {
+      const iconSize = 20;
+      const step = 22;
+      const startX = sx - ((statusCuts.length - 1) * step) / 2;
+      const hasImg15 = Boolean(assets.img015 && assets.img015.complete && assets.img015.naturalWidth > 1);
       ctx.save();
-      const startX = sx - ((badges.length - 1) * 16) / 2;
-      badges.forEach((b, idx) => {
-        const bx = startX + idx * 16;
-        const by = sy - 74;
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.arc(bx, by, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 9px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(b.label, bx, by + 0.5);
+      statusCuts.forEach((item, idx) => {
+        const bx = startX + idx * step;
+        const by = sy - 82;
+        if (hasImg15 && assets.img015) {
+          ctx.drawImage(
+            assets.img015,
+            item.cut.x,
+            item.cut.y,
+            item.cut.w,
+            item.cut.h,
+            bx - iconSize / 2,
+            by - iconSize / 2,
+            iconSize,
+            iconSize,
+          );
+        } else {
+          ctx.fillStyle = item.fallbackColor;
+          ctx.beginPath();
+          ctx.arc(bx, by, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
       });
       ctx.restore();
     }
@@ -480,38 +567,55 @@ export function renderBattleCanvas(
       ctx.beginPath();
       ctx.arc(sx, groundY - 40, 18 + t * 32, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (
-      fx.kind === 'zombieKill' ||
-      fx.kind === 'barrierBreak' ||
-      fx.kind === 'barrierBlock' ||
-      fx.kind === 'shieldBreak' ||
-      fx.kind === 'warp' ||
-      fx.kind === 'dodge' ||
-      fx.kind === 'sniper' ||
-      fx.kind === 'ironWall' ||
-      fx.kind === 'god' ||
-      fx.kind === 'toxic'
-    ) {
-      const labelMap: Record<string, [string, string]> = {
-        zombieKill: ['Z-KILL!', '#c084fc'],
-        barrierBreak: ['BREAK!', '#38bdf8'],
-        barrierBlock: ['BLOCK', '#bae6fd'],
-        shieldBreak: ['SHIELD BREAK!', '#e879f9'],
-        warp: ['WARP', '#a855f7'],
-        dodge: ['DODGE!', '#fef08a'],
-        sniper: ['SNIPE!', '#ef4444'],
-        ironWall: ['WALL!', '#cbd5e1'],
-        god: ['⚡ GOD MIRACLE!', '#fde047'],
-        toxic: ['☠ TOXIC!', '#c084fc'],
-      };
-      const [txt, col] = labelMap[fx.kind];
-      ctx.font = '900 14px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = '#000';
+    } else if (fx.kind === 'zombieKill' || fx.kind === 'warp' || fx.kind === 'toxic') {
+      // Violet soul / portal / toxic ring flash (zero invented English text!)
+      ctx.strokeStyle = fx.kind === 'zombieKill' ? '#e879f9' : fx.kind === 'warp' ? '#a855f7' : '#c084fc';
+      ctx.lineWidth = 4 * (1 - t * 0.5);
+      ctx.beginPath();
+      ctx.arc(sx, groundY + fx.yOffset, 16 + t * 44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sx, groundY + fx.yOffset, 8 + t * 24, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fx.kind === 'barrierBreak' || fx.kind === 'shieldBreak') {
+      // Expanding shatter shards (cyan for Alien Barrier, magenta for Aku Shield)
+      ctx.strokeStyle = fx.kind === 'barrierBreak' ? '#38bdf8' : '#e879f9';
+      ctx.lineWidth = 3.5;
+      for (let ray = 0; ray < 6; ray++) {
+        const ang = (ray / 6) * Math.PI * 2 + 0.25;
+        const r1 = 12 + t * 28;
+        const r2 = 24 + t * 48;
+        ctx.beginPath();
+        ctx.moveTo(sx + Math.cos(ang) * r1, groundY + fx.yOffset + Math.sin(ang) * r1);
+        ctx.lineTo(sx + Math.cos(ang) * r2, groundY + fx.yOffset + Math.sin(ang) * r2);
+        ctx.stroke();
+      }
+    } else if (fx.kind === 'barrierBlock' || fx.kind === 'dodge' || fx.kind === 'ironWall') {
+      // Clean defensive ripple ring
+      ctx.strokeStyle = fx.kind === 'dodge' ? '#fef08a' : fx.kind === 'ironWall' ? '#cbd5e1' : '#7dd3fc';
       ctx.lineWidth = 3;
-      ctx.strokeText(txt, sx, groundY + fx.yOffset - t * 24);
-      ctx.fillStyle = col;
-      ctx.fillText(txt, sx, groundY + fx.yOffset - t * 24);
+      ctx.beginPath();
+      ctx.arc(sx, groundY + fx.yOffset, 18 + t * 24, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fx.kind === 'sniper' || fx.kind === 'metalKiller') {
+      // Sharp target impact flare
+      ctx.strokeStyle = fx.kind === 'sniper' ? '#ef4444' : '#38bdf8';
+      ctx.lineWidth = 3.5;
+      const r = 20 + t * 22;
+      ctx.beginPath();
+      ctx.arc(sx, groundY + fx.yOffset, r * 0.6, 0, Math.PI * 2);
+      ctx.moveTo(sx - r, groundY + fx.yOffset);
+      ctx.lineTo(sx + r, groundY + fx.yOffset);
+      ctx.moveTo(sx, groundY + fx.yOffset - r);
+      ctx.lineTo(sx, groundY + fx.yOffset + r);
+      ctx.stroke();
+    } else if (fx.kind === 'god' || fx.kind === 'conjure' || fx.kind === 'explosion') {
+      // Radiant golden/burst halo ring
+      ctx.strokeStyle = fx.kind === 'explosion' ? '#fb923c' : '#fde047';
+      ctx.lineWidth = 5 * (1 - t * 0.5);
+      ctx.beginPath();
+      ctx.arc(sx, groundY + fx.yOffset, 22 + t * 56, 0, Math.PI * 2);
+      ctx.stroke();
     } else {
       // Starburst impact flash
       ctx.fillStyle = fx.kind === 'base' ? '#fb923c' : '#fffbeb';

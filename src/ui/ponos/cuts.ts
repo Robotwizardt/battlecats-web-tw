@@ -420,3 +420,12 @@ export const IMG060_TRAITS: { key: string; label: string; cut: CutRect }[] = [
   { key: '恶魔', label: '惡', cut: r(A15, 760, 955, 51, 51) },
   { key: '无', label: '無', cut: r(A15, 813, 955, 51, 51) },
 ];
+
+// Authentic battle status icons directly from img015.png (verified visually via img015.imgcut cuts 195..198, 289)
+export const IMG015_STATUS = {
+  weaken: r(A15, 646, 172, 40, 40),
+  strengthen: r(A15, 688, 172, 40, 40),
+  freeze: r(A15, 740, 214, 40, 40),
+  slow: r(A15, 782, 214, 40, 40),
+  curse: r(A15, 919, 748, 40, 40),
+};

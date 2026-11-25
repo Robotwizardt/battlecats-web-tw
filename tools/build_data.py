@@ -195,7 +195,7 @@ def ability_on(attr: str, value: Any) -> bool:
     return False
 
 
-def extract_attacks(stats: Any) -> list[dict]:
+def extract_attacks(stats: Any, raw_data: list[Optional[int]] | None = None, is_enemy: bool = False) -> list[dict]:
     out: list[dict] = []
     for idx, attr in enumerate(("attack_1", "attack_2", "attack_3")):
         atk = getattr(stats, attr, None)
@@ -207,6 +207,16 @@ def extract_attacks(stats: Any) -> list[dict]:
         lds_flag = bool(getattr(atk, "long_distance_flag", False))
         lds = int(getattr(atk, "long_distance_start", 0) or 0)
         ldr = int(getattr(atk, "long_distance_range", 0) or 0)
+        # Supplement multi-hit LD for 2nd & 3rd hits directly from raw TW 15.7.0 CSV columns
+        if raw_data is not None and idx > 0:
+            base_col = (95 if is_enemy else 99) + (idx - 1) * 3
+            if len(raw_data) > base_col + 2 and (raw_data[base_col] or 0) > 0:
+                r_lds = int(raw_data[base_col + 1] or 0)
+                r_ldr = int(raw_data[base_col + 2] or 0)
+                if r_ldr != 0:
+                    lds_flag = True
+                    lds = r_lds
+                    ldr = r_ldr
         if ldr == 0:
             lds_flag = False
         raw_use_ab = getattr(atk, "use_ability", None)
@@ -226,7 +236,7 @@ def extract_attacks(stats: Any) -> list[dict]:
     return out
 
 
-def extract_cat_combat_abilities(cs: CatStats) -> dict[str, Any]:
+def extract_cat_combat_abilities(cs: CatStats, raw_data: list[Optional[int]] | None = None) -> dict[str, Any]:
     ab: dict[str, Any] = {}
     for key, attr in (
         ("strong", "strong"),
@@ -306,10 +316,43 @@ def extract_cat_combat_abilities(cs: CatStats) -> dict[str, Any]:
     bd = getattr(cs, "behemoth_dodge", None)
     if bd is not None and prob_percent(bd) > 0:
         ab["behemothDodge"] = {"prob": prob_percent(bd), "duration": frames_val(getattr(bd, "time", None)) or 30}
+
+    # TW 15.7.0 extended cat CSV columns (cols 53, 77, 94, 98, 108..116)
+    if raw_data is not None:
+        def gi(col: int) -> int:
+            return int(raw_data[col] or 0) if col < len(raw_data) and raw_data[col] is not None else 0
+
+        if gi(53) > 0:
+            ab["witchKiller"] = True
+        if gi(77) > 0:
+            ab["evaKiller"] = True
+        if gi(94) > 0 and "wave" in ab:
+            ab["wave"]["isMini"] = True
+        if gi(98) > 0:
+            ab["soulstrike"] = True
+        if gi(108) > 0 and "surge" in ab:
+            ab["surge"]["isMini"] = True
+        if gi(109) > 0:
+            ab["counterSurge"] = True
+        if gi(110) > 0:
+            ab["conjure"] = gi(110)
+        if gi(111) > 0:
+            ab["sageSlayer"] = True
+        if gi(112) > 0:
+            ab["metalKiller"] = gi(112)
+        if gi(113) > 0:
+            ab["explosion"] = {
+                "prob": gi(113),
+                "offset": round(gi(114) / 4),
+                "range": round(gi(115) / 4),
+            }
+        if gi(116) > 0:
+            ab["explosionImmunity"] = True
+
     return ab
 
 
-def extract_enemy_combat_abilities(es: EnemyStats) -> dict[str, Any]:
+def extract_enemy_combat_abilities(es: EnemyStats, raw_data: list[Optional[int]] | None = None) -> dict[str, Any]:
     ab: dict[str, Any] = {}
     for key, attr in (
         ("baseDestroyer", "base_destroyer"),
@@ -388,6 +431,34 @@ def extract_enemy_combat_abilities(es: EnemyStats) -> dict[str, Any]:
     tx = getattr(es, "toxic", None)
     if tx is not None and prob_percent(tx) > 0:
         ab["toxic"] = {"prob": prob_percent(tx), "hpPercent": int(getattr(tx, "hp_percent", 0) or 0)}
+
+    # TW 15.7.0 extended enemy CSV columns (cols 86, 89..92, 102..108)
+    if raw_data is not None:
+        def gi(col: int) -> int:
+            return int(raw_data[col] or 0) if col < len(raw_data) and raw_data[col] is not None else 0
+
+        if gi(86) > 0 and "wave" in ab:
+            ab["wave"]["isMini"] = True
+        if gi(89) > 0:
+            ab["deathSurge"] = {
+                "prob": gi(89),
+                "start": round(gi(90) / 4),
+                "range": round(gi(91) / 4),
+                "level": max(1, gi(92) or 1),
+            }
+        if gi(102) > 0 and "surge" in ab:
+            ab["surge"]["isMini"] = True
+        if gi(103) > 0:
+            ab["counterSurge"] = True
+        if gi(105) > 0:
+            ab["explosionImmunity"] = True
+        if gi(106) > 0:
+            ab["explosion"] = {
+                "prob": gi(106),
+                "offset": round(gi(107) / 4),
+                "range": round(gi(108) / 4),
+            }
+
     return ab
 
 
@@ -430,9 +501,9 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                 form_type = CatFormType.from_index(form_index)
             except Exception:
                 break
-            data = row_ints(row, 110)
+            data = row_ints(row, 120)
             try:
-                cs = CatStats(cat_id, form_type, data)
+                cs = CatStats(cat_id, form_type, data[:110])
             except Exception as exc:
                 print(f"warn: cat {cat_id} form {form_index}: {exc}")
                 continue
@@ -444,8 +515,22 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
 
             targets = [label for attr, label in TARGETS if getattr(cs, attr, False)]
             abilities = [label for attr, label in ABILITIES if ability_on(attr, getattr(cs, attr, None))]
-            attacks = extract_attacks(cs)
-            combat_abilities = extract_cat_combat_abilities(cs)
+            attacks = extract_attacks(cs, data, is_enemy=False)
+            combat_abilities = extract_cat_combat_abilities(cs, data)
+            if combat_abilities.get("soulstrike") and "灵魂攻击" not in abilities:
+                abilities.append("灵魂攻击")
+            if combat_abilities.get("conjure") and "召唤" not in abilities:
+                abilities.append("召唤")
+            if combat_abilities.get("sageSlayer") and "超贤者特效" not in abilities:
+                abilities.append("超贤者特效")
+            if combat_abilities.get("metalKiller") and "钢铁杀手" not in abilities:
+                abilities.append("钢铁杀手")
+            if combat_abilities.get("explosion") and "爆波" not in abilities:
+                abilities.append("爆波")
+            if combat_abilities.get("explosionImmunity") and "爆波无效" not in abilities:
+                abilities.append("爆波无效")
+            if combat_abilities.get("counterSurge") and "烈波反击" not in abilities:
+                abilities.append("烈波反击")
 
             forms.append(
                 {
@@ -576,8 +661,9 @@ def build_enemies(raw: Path) -> list[dict]:
 
     for row_idx in range(2, len(rows)):
         enemy_id = row_idx - 2
+        raw_row = row_ints(rows[row_idx], 115)
         try:
-            es = EnemyStats(enemy_id, row_ints(rows[row_idx], 104))
+            es = EnemyStats(enemy_id, raw_row[:104])
         except Exception as exc:
             print(f"warn: enemy {enemy_id}: {exc}")
             continue
@@ -587,8 +673,14 @@ def build_enemies(raw: Path) -> list[dict]:
             traits.append("超生命体")
         if getattr(es, "behemoth", False) and "超兽" not in traits:
             traits.append("超兽")
-        if len(rows[row_idx]) > 104 and (cell_int(rows[row_idx][104]) or 0) > 0 and "超贤者" not in traits:
+        if (raw_row[49] or 0) > 0 and "魔女" not in traits:
+            traits.append("魔女")
+        if (raw_row[71] or 0) > 0 and "使徒" not in traits:
+            traits.append("使徒")
+        if (raw_row[104] or 0) > 0 and "超贤者" not in traits:
             traits.append("超贤者")
+        if (raw_row[110] or 0) > 0 and "怪人" not in traits:
+            traits.append("怪人")
         enemies.append(
             {
                 "id": enemy_id,
@@ -607,10 +699,10 @@ def build_enemies(raw: Path) -> list[dict]:
                 if es.attack_1 and es.attack_1.foreswing
                 else None,
                 "attackInterval": es.attack_interval.frames if es.attack_interval else None,
-                "attacks": extract_attacks(es),
+                "attacks": extract_attacks(es, raw_row, is_enemy=True),
                 "description": enemy_descs[row_idx - 2] if 0 <= (row_idx - 2) < len(enemy_descs) else "",
                 "traits": traits,
-                "combatAbilities": extract_enemy_combat_abilities(es),
+                "combatAbilities": extract_enemy_combat_abilities(es, raw_row),
             }
         )
     return enemies
@@ -967,55 +1059,36 @@ def build_catfruit_stages(raw: Path) -> list[dict]:
                 hdr.append(0)
             waves: list[dict] = []
             for row in rows[2:]:
-                if not row:
-                    continue
-                t_unit_row = cell_int(row[0]) or 0
-                if t_unit_row < 2:
-                    continue
-                vals = [cell_int(c) or 0 for c in row]
-                while len(vals) < 10:
-                    vals.append(0)
-                waves.append(
-                    {
-                        "enemyId": t_unit_row - 2,
-                        "tUnitRow": t_unit_row,
-                        "count": vals[1],
-                        "startFrame": vals[2] * 2,
-                        "minRespawn": vals[3] * 2,
-                        "maxRespawn": vals[4] * 2,
-                        "baseHpPercent": vals[5],
-                        "zMin": vals[6],
-                        "zMax": vals[7],
-                        "bossType": vals[8],
-                        "magnification": vals[9] if vals[9] > 0 else 100,
-                    }
-                )
-            out.append(
-                {
-                    "id": idx,
-                    "code": f"cf-{rs_num}-{sub_idx}",
-                    "name": f"{title}（{diff_label}）",
-                    "difficulty": diff_label,
-                    "color": color,
-                    "seedItemId": seed_id,
-                    "fruitItemId": fruit_id,
-                    "epicItemId": epic_id,
-                    "fruitChance": 0.35 if sub_idx == 0 else (0.58 if sub_idx == 1 else 0.78),
-                    "epicChance": 0.08 if sub_idx == 0 else (0.16 if sub_idx == 1 else 0.25),
-                    "energy": energy,
-                    "width": hdr[0] or 4000,
-                    "baseHp": hdr[1] or 10000,
-                    "minSpawnInterval": hdr[2],
-                    "maxSpawnInterval": hdr[3],
-                    "bgId": hdr[4],
-                    "maxEnemies": hdr[5] or 10,
-                    "castleId": meta[0] if meta else hdr[6],
-                    "bgmId": 3,
-                    "bossBgmHpPercent": 0,
-                    "bossBgmId": 4,
-                    "waves": waves,
-                }
-            )
+                w = parse_stage_wave_row(row)
+                if w is not None:
+                    waves.append(w)
+            st_cf: dict[str, Any] = {
+                "id": idx,
+                "code": f"cf-{rs_num}-{sub_idx}",
+                "name": f"{title}（{diff_label}）",
+                "difficulty": diff_label,
+                "color": color,
+                "seedItemId": seed_id,
+                "fruitItemId": fruit_id,
+                "epicItemId": epic_id,
+                "fruitChance": 0.35 if sub_idx == 0 else (0.58 if sub_idx == 1 else 0.78),
+                "epicChance": 0.08 if sub_idx == 0 else (0.16 if sub_idx == 1 else 0.25),
+                "energy": energy,
+                "width": hdr[0] or 4000,
+                "baseHp": hdr[1] or 10000,
+                "minSpawnInterval": hdr[2],
+                "maxSpawnInterval": hdr[3],
+                "bgId": hdr[4],
+                "maxEnemies": hdr[5] or 10,
+                "castleId": meta[0] if meta else hdr[6],
+                "bgmId": 3,
+                "bossBgmHpPercent": 0,
+                "bossBgmId": 4,
+                "waves": waves,
+            }
+            if len(meta) > 1 and meta[1] == 1:
+                st_cf["noContinues"] = True
+            out.append(st_cf)
             idx += 1
     return out
 
@@ -1207,6 +1280,79 @@ def build_bgs(raw: Path) -> list[dict]:
     return out
 
 
+def build_charagroups(raw: Path) -> dict[str, dict]:
+    """Parse DataLocal/Charagroup.csv + resLocal/localizable.tsv for Stage_option group restrictions."""
+    cg_path = raw / "DataLocal" / "Charagroup.csv"
+    loc_path = raw / "resLocal" / "localizable.tsv"
+    loc_map: dict[str, str] = {}
+    if loc_path.exists():
+        for line in loc_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            parts = line.split("\t", 1)
+            if len(parts) == 2 and parts[0].strip():
+                loc_map[parts[0].strip()] = parts[1].strip()
+    out: dict[str, dict] = {}
+    if not cg_path.exists():
+        return out
+    for row in read_csv_rows(cg_path):
+        if not row or str(row[0]).strip().startswith("//"):
+            continue
+        gid = cell_int(row[0])
+        if gid is None or gid <= 0 or len(row) < 4:
+            continue
+        text_id = row[1].strip()
+        group_type = cell_int(row[2])
+        if group_type is None:
+            group_type = 0
+        asset_ids = [int(v) for v in (cell_int(c) for c in row[3:]) if v is not None and v >= 0]
+        label = loc_map.get(text_id, "") or f"角色群組 #{gid}"
+        out[str(gid)] = {
+            "id": gid,
+            "textId": text_id,
+            "name": label,
+            "groupType": group_type,  # 0=allow-only (whitelist), 2=deny (blacklist), 3=combo group
+            "assetIds": asset_ids,
+        }
+    return out
+
+
+def parse_stage_wave_row(row: list[str], allow_col10_atk: bool = True) -> dict | None:
+    """Parse one PONOS stage CSV enemy wave row (cols 0..13), including separate ATK mag & killCount."""
+    if not row:
+        return None
+    t_unit_row = cell_int(row[0]) or 0
+    if t_unit_row < 2:
+        return None
+    raw_nums = [cell_int(c) for c in row]
+    non_empty_len = max((i + 1 for i, v in enumerate(raw_nums) if v is not None), default=0)
+    vals = [v or 0 for v in raw_nums]
+    while len(vals) < 14:
+        vals.append(0)
+    hp_mag = vals[9] if vals[9] > 0 else 100
+    atk_mag = hp_mag
+    if vals[11] > 0:
+        atk_mag = vals[11]
+    elif allow_col10_atk and non_empty_len == 11 and vals[10] > 0:
+        atk_mag = vals[10]
+    wave: dict[str, Any] = {
+        "enemyId": t_unit_row - 2,
+        "tUnitRow": t_unit_row,
+        "count": vals[1],
+        "startFrame": vals[2] * 2,
+        "minRespawn": vals[3] * 2,
+        "maxRespawn": vals[4] * 2,
+        "baseHpPercent": vals[5],
+        "zMin": vals[6],
+        "zMax": vals[7],
+        "bossType": vals[8],
+        "magnification": hp_mag,
+    }
+    if atk_mag != hp_mag:
+        wave["atkMagnification"] = atk_mag
+    if vals[13] > 0:
+        wave["killCount"] = vals[13]
+    return wave
+
+
 def load_stage_options(raw: Path) -> dict[tuple[int, int, int], dict]:
     """Parse DataLocal/Stage_option.csv -> {(mapId, star0based, stageId): restrictionDict}."""
     opt_path = raw / "DataLocal" / "Stage_option.csv"
@@ -1226,7 +1372,7 @@ def load_stage_options(raw: Path) -> dict[tuple[int, int, int], dict]:
         min_cost = vals[6] or 0
         max_cost = vals[7] or 0
         group_id = vals[8] if len(vals) > 8 and vals[8] is not None else 0
-        if any([rarity_mask, max_deploy, only_row1, min_cost, max_cost]):
+        if any([rarity_mask, max_deploy, only_row1, min_cost, max_cost, group_id]):
             out[(mid, star, sid)] = {
                 "rarityMask": rarity_mask,
                 "maxDeploy": max_deploy,
@@ -1320,29 +1466,9 @@ def build_event_stages(raw: Path) -> list[dict]:
 
         waves: list[dict] = []
         for row in rows[2:]:
-            if not row:
-                continue
-            t_unit_row = cell_int(row[0]) or 0
-            if t_unit_row < 2:
-                continue
-            vals = [cell_int(c) or 0 for c in row]
-            while len(vals) < 10:
-                vals.append(0)
-            waves.append(
-                {
-                    "enemyId": t_unit_row - 2,
-                    "tUnitRow": t_unit_row,
-                    "count": vals[1],
-                    "startFrame": vals[2] * 2,
-                    "minRespawn": vals[3] * 2,
-                    "maxRespawn": vals[4] * 2,
-                    "baseHpPercent": vals[5],
-                    "zMin": vals[6],
-                    "zMax": vals[7],
-                    "bossType": vals[8],
-                    "magnification": vals[9] if vals[9] > 0 else 100,
-                }
-            )
+            w = parse_stage_wave_row(row)
+            if w is not None:
+                waves.append(w)
         sub_name = sn_rs[rs][sub] if rs < len(sn_rs) and sub < len(sn_rs[rs]) else ""
         ev_obj: dict[str, Any] = {
             "id": idx,
@@ -1366,6 +1492,8 @@ def build_event_stages(raw: Path) -> list[dict]:
             "bossBgmId": boss_bgm,
             "waves": waves,
         }
+        if len(meta) > 1 and meta[1] == 1:
+            ev_obj["noContinues"] = True
         if "unlockUnitAssetId" in sp:
             ev_obj["unlockUnitAssetId"] = sp["unlockUnitAssetId"]
         if "unlockTrueFormAssetId" in sp:
@@ -1411,29 +1539,9 @@ def build_event_stages(raw: Path) -> list[dict]:
                 energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
         waves: list[dict] = []
         for row in rows[2:]:
-            if not row:
-                continue
-            t_unit_row = cell_int(row[0]) or 0
-            if t_unit_row < 2:
-                continue
-            vals = [cell_int(c) or 0 for c in row]
-            while len(vals) < 10:
-                vals.append(0)
-            waves.append(
-                {
-                    "enemyId": t_unit_row - 2,
-                    "tUnitRow": t_unit_row,
-                    "count": vals[1],
-                    "startFrame": vals[2] * 2,
-                    "minRespawn": vals[3] * 2,
-                    "maxRespawn": vals[4] * 2,
-                    "baseHpPercent": vals[5],
-                    "zMin": vals[6],
-                    "zMax": vals[7],
-                    "bossType": vals[8],
-                    "magnification": vals[9] if vals[9] > 0 else 100,
-                }
-            )
+            w = parse_stage_wave_row(row)
+            if w is not None:
+                waves.append(w)
         sub_name = (
             sn_rq[map_num][sub]
             if kind == "RQ" and map_num < len(sn_rq) and sub < len(sn_rq[map_num])
@@ -1441,32 +1549,33 @@ def build_event_stages(raw: Path) -> list[dict]:
             if kind == "RS" and map_num < len(sn_rs) and sub < len(sn_rs[map_num])
             else ""
         )
-        out.append(
-            {
-                "id": len(out),
-                "code": f"ev-behemoth-{kind.lower()}{map_num}-{sub}",
-                "category": "behemoth",
-                "name": title,
-                "stageSubtitle": sub_name,
-                "difficulty": diff,
-                "color": color,
-                "bonusXp": bonus_xp,
-                "dropItemPool": pool,
-                "rareDropItemPool": rare_pool,
-                "energy": energy or 150,
-                "width": hdr[0] or 4800,
-                "baseHp": hdr[1] or 300000,
-                "minSpawnInterval": hdr[2],
-                "maxSpawnInterval": hdr[3],
-                "bgId": hdr[4],
-                "maxEnemies": hdr[5] or 10,
-                "castleId": meta[0] if meta else hdr[6],
-                "bgmId": bgm_id,
-                "bossBgmHpPercent": boss_hp,
-                "bossBgmId": boss_bgm,
-                "waves": waves,
-            }
-        )
+        bh_obj: dict[str, Any] = {
+            "id": len(out),
+            "code": f"ev-behemoth-{kind.lower()}{map_num}-{sub}",
+            "category": "behemoth",
+            "name": title,
+            "stageSubtitle": sub_name,
+            "difficulty": diff,
+            "color": color,
+            "bonusXp": bonus_xp,
+            "dropItemPool": pool,
+            "rareDropItemPool": rare_pool,
+            "energy": energy or 150,
+            "width": hdr[0] or 4800,
+            "baseHp": hdr[1] or 300000,
+            "minSpawnInterval": hdr[2],
+            "maxSpawnInterval": hdr[3],
+            "bgId": hdr[4],
+            "maxEnemies": hdr[5] or 10,
+            "castleId": meta[0] if meta else hdr[6],
+            "bgmId": bgm_id,
+            "bossBgmHpPercent": boss_hp,
+            "bossBgmId": boss_bgm,
+            "waves": waves,
+        }
+        if len(meta) > 1 and meta[1] == 1:
+            bh_obj["noContinues"] = True
+        out.append(bh_obj)
     return out
 
 
@@ -1526,32 +1635,13 @@ def parse_two_header_stage_csv(csv_path: Path, default_width: int = 4400, defaul
     hdr = [cell_int(c) or 0 for c in rows[1]]
     while len(hdr) < 9:
         hdr.append(0)
+    is_score_stage = csv_path.name.startswith(("stageRR", "stageRT", "stageRPR"))
     waves: list[dict] = []
     for row in rows[2:]:
-        if not row:
-            continue
-        t_unit_row = cell_int(row[0]) or 0
-        if t_unit_row < 2:
-            continue
-        vals = [cell_int(c) or 0 for c in row]
-        while len(vals) < 10:
-            vals.append(0)
-        waves.append(
-            {
-                "enemyId": t_unit_row - 2,
-                "tUnitRow": t_unit_row,
-                "count": vals[1],
-                "startFrame": vals[2] * 2,
-                "minRespawn": vals[3] * 2,
-                "maxRespawn": vals[4] * 2,
-                "baseHpPercent": vals[5],
-                "zMin": vals[6],
-                "zMax": vals[7],
-                "bossType": vals[8],
-                "magnification": vals[9] if vals[9] > 0 else 100,
-            }
-        )
-    return {
+        w = parse_stage_wave_row(row, allow_col10_atk=not is_score_stage)
+        if w is not None:
+            waves.append(w)
+    out: dict[str, Any] = {
         "width": hdr[0] or default_width,
         "baseHp": hdr[1] or default_base_hp,
         "minSpawnInterval": hdr[2],
@@ -1561,6 +1651,9 @@ def parse_two_header_stage_csv(csv_path: Path, default_width: int = 4400, defaul
         "castleId": meta[0] if meta else hdr[6],
         "waves": waves,
     }
+    if len(meta) > 1 and meta[1] == 1:
+        out["noContinues"] = True
+    return out
 
 
 def build_stages_tower(raw: Path) -> dict[str, Any]:
@@ -1664,28 +1757,29 @@ def build_stages_tower(raw: Path) -> dict[str, Any]:
                 reward = {"label": f"XP +{xp_amt:,}", "xp": xp_amt}
 
             st_label = names_row[f_idx] if f_idx < len(names_row) else f"{floor_num}樓"
-            floors.append(
-                {
-                    "id": f_idx,
-                    "floor": floor_num,
-                    "tower": key,
-                    "code": f"tower-{key}-{floor_num:02d}",
-                    "name": f"{tower_label} {st_label}",
-                    "reward": reward,
-                    "energy": energy or 60,
-                    "width": parsed["width"],
-                    "baseHp": parsed["baseHp"],
-                    "minSpawnInterval": parsed["minSpawnInterval"],
-                    "maxSpawnInterval": parsed["maxSpawnInterval"],
-                    "bgId": parsed["bgId"],
-                    "maxEnemies": parsed["maxEnemies"],
-                    "castleId": parsed["castleId"],
-                    "bgmId": bgm_id,
-                    "bossBgmHpPercent": boss_hp,
-                    "bossBgmId": boss_bgm,
-                    "waves": parsed["waves"],
-                }
-            )
+            fl_obj: dict[str, Any] = {
+                "id": f_idx,
+                "floor": floor_num,
+                "tower": key,
+                "code": f"tower-{key}-{floor_num:02d}",
+                "name": f"{tower_label} {st_label}",
+                "reward": reward,
+                "energy": energy or 60,
+                "width": parsed["width"],
+                "baseHp": parsed["baseHp"],
+                "minSpawnInterval": parsed["minSpawnInterval"],
+                "maxSpawnInterval": parsed["maxSpawnInterval"],
+                "bgId": parsed["bgId"],
+                "maxEnemies": parsed["maxEnemies"],
+                "castleId": parsed["castleId"],
+                "bgmId": bgm_id,
+                "bossBgmHpPercent": boss_hp,
+                "bossBgmId": boss_bgm,
+                "waves": parsed["waves"],
+            }
+            if parsed.get("noContinues"):
+                fl_obj["noContinues"] = True
+            floors.append(fl_obj)
         by_key[key] = floors
         all_towers.append(
             {
@@ -1871,29 +1965,9 @@ def build_stages_sol(raw: Path) -> list[dict]:
 
             waves: list[dict] = []
             for row in rows[2:]:
-                if not row:
-                    continue
-                t_unit_row = cell_int(row[0]) or 0
-                if t_unit_row < 2:
-                    continue
-                vals = [cell_int(c) or 0 for c in row]
-                while len(vals) < 10:
-                    vals.append(0)
-                waves.append(
-                    {
-                        "enemyId": t_unit_row - 2,
-                        "tUnitRow": t_unit_row,
-                        "count": vals[1],
-                        "startFrame": vals[2] * 2,
-                        "minRespawn": vals[3] * 2,
-                        "maxRespawn": vals[4] * 2,
-                        "baseHpPercent": vals[5],
-                        "zMin": vals[6],
-                        "zMax": vals[7],
-                        "bossType": vals[8],
-                        "magnification": vals[9] if vals[9] > 0 else 100,
-                    }
-                )
+                w = parse_stage_wave_row(row)
+                if w is not None:
+                    waves.append(w)
             st_name = names_row[st_idx] if st_idx < len(names_row) else f"第 {st_idx + 1} 關"
             st_obj: dict[str, Any] = {
                 "id": st_idx,
@@ -1912,6 +1986,8 @@ def build_stages_sol(raw: Path) -> list[dict]:
                 "bossBgmId": boss_bgm,
                 "waves": waves,
             }
+            if len(meta) > 1 and meta[1] == 1:
+                st_obj["noContinues"] = True
             st_obj.update(drop_info)
             stages.append(st_obj)
         if stages:
@@ -2010,29 +2086,9 @@ def build_stages_ul(raw: Path) -> list[dict]:
 
             waves: list[dict] = []
             for row in rows[2:]:
-                if not row:
-                    continue
-                t_unit_row = cell_int(row[0]) or 0
-                if t_unit_row < 2:
-                    continue
-                vals = [cell_int(c) or 0 for c in row]
-                while len(vals) < 10:
-                    vals.append(0)
-                waves.append(
-                    {
-                        "enemyId": t_unit_row - 2,
-                        "tUnitRow": t_unit_row,
-                        "count": vals[1],
-                        "startFrame": vals[2] * 2,
-                        "minRespawn": vals[3] * 2,
-                        "maxRespawn": vals[4] * 2,
-                        "baseHpPercent": vals[5],
-                        "zMin": vals[6],
-                        "zMax": vals[7],
-                        "bossType": vals[8],
-                        "magnification": vals[9] if vals[9] > 0 else 100,
-                    }
-                )
+                w = parse_stage_wave_row(row)
+                if w is not None:
+                    waves.append(w)
             st_name = names_row[st_idx] if st_idx < len(names_row) else f"真傳奇 第 {st_idx + 1} 關"
             st_obj: dict[str, Any] = {
                 "id": st_idx,
@@ -2051,6 +2107,8 @@ def build_stages_ul(raw: Path) -> list[dict]:
                 "bossBgmId": boss_bgm,
                 "waves": waves,
             }
+            if len(meta) > 1 and meta[1] == 1:
+                st_obj["noContinues"] = True
             st_obj.update(drop_info)
             stages.append(st_obj)
         if stages:
@@ -2103,48 +2161,29 @@ def build_stages_aku(raw: Path) -> list[dict]:
 
         waves: list[dict] = []
         for row in rows[2:]:
-            if not row:
-                continue
-            t_unit_row = cell_int(row[0]) or 0
-            if t_unit_row < 2:
-                continue
-            vals = [cell_int(c) or 0 for c in row]
-            while len(vals) < 10:
-                vals.append(0)
-            waves.append(
-                {
-                    "enemyId": t_unit_row - 2,
-                    "tUnitRow": t_unit_row,
-                    "count": vals[1],
-                    "startFrame": vals[2] * 2,
-                    "minRespawn": vals[3] * 2,
-                    "maxRespawn": vals[4] * 2,
-                    "baseHpPercent": vals[5],
-                    "zMin": vals[6],
-                    "zMax": vals[7],
-                    "bossType": vals[8],
-                    "magnification": vals[9] if vals[9] > 0 else 100,
-                }
-            )
-        out.append(
-            {
-                "id": s_idx,
-                "code": f"aku-{s_idx:02d}",
-                "name": names[s_idx] if s_idx < len(names) else f"魔界篇 第{s_idx + 1}關",
-                "energy": energy or 60,
-                "width": hdr[0] or 4200,
-                "baseHp": hdr[1] or 100000,
-                "minSpawnInterval": hdr[2],
-                "maxSpawnInterval": hdr[3],
-                "bgId": hdr[4],
-                "maxEnemies": hdr[5] or 8,
-                "castleId": meta[0] if meta else hdr[6],
-                "bgmId": bgm_id,
-                "bossBgmHpPercent": boss_hp,
-                "bossBgmId": boss_bgm,
-                "waves": waves,
-            }
-        )
+            w = parse_stage_wave_row(row)
+            if w is not None:
+                waves.append(w)
+        aku_obj: dict[str, Any] = {
+            "id": s_idx,
+            "code": f"aku-{s_idx:02d}",
+            "name": names[s_idx] if s_idx < len(names) else f"魔界篇 第{s_idx + 1}關",
+            "energy": energy or 60,
+            "width": hdr[0] or 4200,
+            "baseHp": hdr[1] or 100000,
+            "minSpawnInterval": hdr[2],
+            "maxSpawnInterval": hdr[3],
+            "bgId": hdr[4],
+            "maxEnemies": hdr[5] or 8,
+            "castleId": meta[0] if meta else hdr[6],
+            "bgmId": bgm_id,
+            "bossBgmHpPercent": boss_hp,
+            "bossBgmId": boss_bgm,
+            "waves": waves,
+        }
+        if len(meta) > 1 and meta[1] == 1:
+            aku_obj["noContinues"] = True
+        out.append(aku_obj)
     return out
 
 
@@ -2232,29 +2271,9 @@ def build_stages_zl(raw: Path) -> list[dict]:
 
             waves: list[dict] = []
             for row in rows[2:]:
-                if not row:
-                    continue
-                t_unit_row = cell_int(row[0]) or 0
-                if t_unit_row < 2:
-                    continue
-                vals = [cell_int(c) or 0 for c in row]
-                while len(vals) < 10:
-                    vals.append(0)
-                waves.append(
-                    {
-                        "enemyId": t_unit_row - 2,
-                        "tUnitRow": t_unit_row,
-                        "count": vals[1],
-                        "startFrame": vals[2] * 2,
-                        "minRespawn": vals[3] * 2,
-                        "maxRespawn": vals[4] * 2,
-                        "baseHpPercent": vals[5],
-                        "zMin": vals[6],
-                        "zMax": vals[7],
-                        "bossType": vals[8],
-                        "magnification": vals[9] if vals[9] > 0 else 100,
-                    }
-                )
+                w = parse_stage_wave_row(row)
+                if w is not None:
+                    waves.append(w)
             st_name = names_row[st_idx] if st_idx < len(names_row) else f"零傳奇 第 {st_idx + 1} 關"
             st_obj: dict[str, Any] = {
                 "id": st_idx,
@@ -2273,6 +2292,8 @@ def build_stages_zl(raw: Path) -> list[dict]:
                 "bossBgmId": boss_bgm,
                 "waves": waves,
             }
+            if len(meta) > 1 and meta[1] == 1:
+                st_obj["noContinues"] = True
             st_obj.update(drop_info)
             stages.append(st_obj)
         if stages:
@@ -2341,30 +2362,9 @@ def build_stages_eoc1(raw: Path) -> list[dict]:
 
         waves: list[dict] = []
         for row in rows[1:]:
-            if not row:
-                continue
-            t_unit_row = cell_int(row[0]) or 0
-            if t_unit_row < 2:
-                continue
-            vals = [cell_int(c) or 0 for c in row]
-            while len(vals) < 10:
-                vals.append(0)
-            # In PONOS/BCU stageXX.csv, start/minRespawn/maxRespawn are stored in pair-frames (* 2 for 30Hz frames).
-            waves.append(
-                {
-                    "enemyId": t_unit_row - 2,
-                    "tUnitRow": t_unit_row,
-                    "count": vals[1],  # 0 = infinite
-                    "startFrame": vals[2] * 2,
-                    "minRespawn": vals[3] * 2,
-                    "maxRespawn": vals[4] * 2,
-                    "baseHpPercent": vals[5],
-                    "zMin": vals[6],
-                    "zMax": vals[7],
-                    "bossType": vals[8],  # 0 = normal, 1 = boss w/ shockwave, 2 = boss w/o shockwave
-                    "magnification": vals[9] if vals[9] > 0 else 100,
-                }
-            )
+            w = parse_stage_wave_row(row)
+            if w is not None:
+                waves.append(w)
 
         tw_idx = (45 - stage_idx) if stage_idx <= 45 else stage_idx
         map_pos = {"x": 500, "y": 320, "w": 40, "h": 40}
@@ -2425,29 +2425,9 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
                 energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
         waves: list[dict] = []
         for row in rows[1:]:
-            if not row:
-                continue
-            t_unit_row = cell_int(row[0]) or 0
-            if t_unit_row < 2:
-                continue
-            vals = [cell_int(c) or 0 for c in row]
-            while len(vals) < 10:
-                vals.append(0)
-            waves.append(
-                {
-                    "enemyId": t_unit_row - 2,
-                    "tUnitRow": t_unit_row,
-                    "count": vals[1],
-                    "startFrame": vals[2] * 2,
-                    "minRespawn": vals[3] * 2,
-                    "maxRespawn": vals[4] * 2,
-                    "baseHpPercent": vals[5],
-                    "zMin": vals[6],
-                    "zMax": vals[7],
-                    "bossType": vals[8],
-                    "magnification": vals[9] if vals[9] > 0 else 100,
-                }
-            )
+            w = parse_stage_wave_row(row)
+            if w is not None:
+                waves.append(w)
         moon_pos = stages_eoc1[47]["mapPos"] if len(stages_eoc1) > 47 else {"x": 176, "y": 580, "w": 11, "h": 9}
         return {
             "id": 47,
@@ -2520,29 +2500,9 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
                     energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
             waves: list[dict] = []
             for row in rows[1:]:
-                if not row:
-                    continue
-                t_unit_row = cell_int(row[0]) or 0
-                if t_unit_row < 2:
-                    continue
-                vals = [cell_int(c) or 0 for c in row]
-                while len(vals) < 10:
-                    vals.append(0)
-                waves.append(
-                    {
-                        "enemyId": t_unit_row - 2,
-                        "tUnitRow": t_unit_row,
-                        "count": vals[1],
-                        "startFrame": vals[2] * 2,
-                        "minRespawn": vals[3] * 2,
-                        "maxRespawn": vals[4] * 2,
-                        "baseHpPercent": vals[5],
-                        "zMin": vals[6],
-                        "zMax": vals[7],
-                        "bossType": vals[8],
-                        "magnification": vals[9] if vals[9] > 0 else 100,
-                    }
-                )
+                w = parse_stage_wave_row(row)
+                if w is not None:
+                    waves.append(w)
             st_list.append(
                 {
                     "id": s_idx,
@@ -2621,29 +2581,9 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
                     energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
             waves: list[dict] = []
             for row in rows[1:]:
-                if not row:
-                    continue
-                t_unit_row = cell_int(row[0]) or 0
-                if t_unit_row < 2:
-                    continue
-                vals = [cell_int(c) or 0 for c in row]
-                while len(vals) < 10:
-                    vals.append(0)
-                waves.append(
-                    {
-                        "enemyId": t_unit_row - 2,
-                        "tUnitRow": t_unit_row,
-                        "count": vals[1],
-                        "startFrame": vals[2] * 2,
-                        "minRespawn": vals[3] * 2,
-                        "maxRespawn": vals[4] * 2,
-                        "baseHpPercent": vals[5],
-                        "zMin": vals[6],
-                        "zMax": vals[7],
-                        "bossType": vals[8],
-                        "magnification": vals[9] if vals[9] > 0 else 100,
-                    }
-                )
+                w = parse_stage_wave_row(row)
+                if w is not None:
+                    waves.append(w)
             restriction = stage_opts.get((opt_map_id, 0, s_idx))
             st_obj: dict[str, Any] = {
                 "id": s_idx,
@@ -3502,6 +3442,7 @@ def main() -> None:
     }
     stages_catalog = build_all_stage_packs(raw, out, items_data, other_stage_counts)
     treasures_data = build_treasures(raw, eoc_chapters)
+    charagroups_data = build_charagroups(raw)
     ui_dir = assets / "ui"
     ui_dir.mkdir(parents=True, exist_ok=True)
     for src_img in (
@@ -3570,6 +3511,7 @@ def main() -> None:
     dump("stages_dojo.json", dojo_stages)
     dump("stages_catalog.json", stages_catalog)
     dump("treasures.json", treasures_data)
+    dump("charagroups.json", charagroups_data)
     dump("atlases.json", atlases)
     dump("anims.json", anim_catalog)
     dump("summary.json", summary)

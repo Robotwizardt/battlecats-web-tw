@@ -32,7 +32,7 @@ import {
   type StageRewardResult,
 } from '../game/saveStore';
 import { applyTalentsToUnit } from '../game/talents';
-import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, DojoStageDef, Enemy, EventStageDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, TreasureChapterDef, Unit } from '../game/types';
+import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, CharaGroupDef, DojoStageDef, Enemy, EventStageDef, SolSubChapterDef, StageDef, TalentDef, TowerFloorDef, TreasureChapterDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -58,9 +58,11 @@ interface Props {
   dojoStage?: DojoStageDef | null;
   archiveStage?: ArchiveStageDef | null;
   battleItems?: BattleItemsLoadout;
+  activeEnergyCost?: number;
   battleError?: string | null;
   onRetryBattle: () => void;
   onChangeStage: (chapterIdx: number, stageIdx: number, energyCost: number, restrictionError?: string) => void;
+  onRetreatBattle?: (canRefund: boolean) => void;
   onExitToMap: () => void;
   onNavigate: (screen: 'title' | 'base' | 'map' | 'battle' | 'gacha' | 'lineup' | 'upgrade' | 'data' | 'atlas' | 'anim') => void;
 }
@@ -74,7 +76,7 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, dojoStage = null, archiveStage = null, battleItems, battleError = null, onRetryBattle, onChangeStage, onExitToMap, onNavigate }: Props) {
+export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, dojoStage = null, archiveStage = null, battleItems, activeEnergyCost = 0, battleError = null, onRetryBattle, onChangeStage, onRetreatBattle, onExitToMap, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
@@ -83,6 +85,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
   const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
   const cannonsReq = useJson<CannonDef[]>('/data/cannons.json');
   const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
+  const charaGroupsReq = useJson<Record<string, CharaGroupDef>>('/data/charagroups.json');
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [godOpen, setGodOpen] = useState(false);
@@ -112,6 +115,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     catCastle: null,
     img001: null,
     img002: null,
+    img015: null,
     soulAnim: null,
     cannonCastleAnim: null,
     anims: new Map(),
@@ -129,12 +133,14 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     void Promise.all([
       loadImageOptional('/assets/ui/img001_tw.png'),
       loadImageOptional('/assets/ui/img002_tw.png'),
+      loadImageOptional('/assets/ui/img015.png'),
       loadAnimByKey('fx_soul').catch(() => null),
       loadAnimByKey('fx_cannon_castle').catch(() => null),
-    ]).then(([i1, i2, soul, cannonCastle]) => {
+    ]).then(([i1, i2, i15, soul, cannonCastle]) => {
       if (!alive) return;
       assetsRef.current.img001 = i1;
       assetsRef.current.img002 = i2;
+      assetsRef.current.img015 = i15;
       assetsRef.current.soulAnim = soul;
       assetsRef.current.cannonCastleAnim = cannonCastle;
     });
@@ -214,6 +220,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     activeLineup,
     activeCombos,
     enemiesMap,
+    unitByAsset,
     bgs: bgsReq.data,
     aggregated,
     treasureBonuses,
@@ -234,6 +241,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     activeLineup,
     activeCombos,
     enemiesMap,
+    unitByAsset,
     bgs: bgsReq.data,
     aggregated,
     treasureBonuses,
@@ -320,6 +328,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       stage: cur.currentStage,
       lineup: cur.activeLineup,
       enemies: cur.enemiesMap,
+      units: cur.unitByAsset,
       animDurations,
       seed: 157000 + cur.currentChapter.chapter * 1000 + cur.currentStage.id * 31 + runToken,
       chapterCostMult: cur.archiveStage
@@ -391,7 +400,12 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     });
 
     const keys = new Set<string>();
-    for (const s of engine.slots) keys.add(s.animKey);
+    for (const s of engine.slots) {
+      keys.add(s.animKey);
+      if (s.conjureSpiritId) {
+        keys.add(`cat_${String(s.conjureSpiritId).padStart(3, '0')}_f`);
+      }
+    }
     for (const w of cur.currentStage.waves) {
       keys.add(`enemy_${String(w.enemyId).padStart(3, '0')}_e`);
     }
@@ -763,16 +777,22 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                 </div>
               );
             }
+            const conjureReady = Boolean(slot.conjureReady && snapshot.outcome === 'playing');
             const affordable = snapshot.money >= slot.cost && snapshot.outcome === 'playing';
             const onCd = slot.cooldownLeft > 0;
-            const ready = affordable && !onCd && snapshot.catCount < snapshot.maxCats;
+            const ready =
+              conjureReady ||
+              (affordable &&
+                !onCd &&
+                snapshot.catCount < snapshot.maxCats &&
+                (engine ? engine.canSpawnSlot(slot.slotIndex) : true));
             const cdRatio = onCd ? 1 - slot.cooldownLeft / Math.max(1, slot.cooldownMax) : 1;
 
             return (
               <button
                 key={slot.slotIndex}
                 type="button"
-                className={`bc-deploy-slot ${ready ? 'ready' : 'locked'}`}
+                className={`bc-deploy-slot ${ready ? 'ready' : 'locked'} ${conjureReady ? 'conjure-ready' : ''}`}
                 onClick={() => {
                   if (engine && engine.spawnSlot(slot.slotIndex)) {
                     syncHud(engine);
@@ -780,7 +800,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                     soundRef.current?.playSfxId(UI_SFX.error, 0.5);
                   }
                 }}
-                title={`${slot.name} Lv.${slot.level} (${slot.cost}円)`}
+                title={conjureReady ? `發動召喚：${slot.name}` : `${slot.name} Lv.${slot.level} (${slot.cost}円)`}
               >
                 <div className="bc-slot-frame">
                   {slot.icon ? (
@@ -789,7 +809,9 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                     <span className="bc-slot-fallback">{slot.name}</span>
                   )}
                   {!ready ? <div className="bc-slot-dim" /> : null}
-                  {onCd ? (
+                  {conjureReady ? (
+                    <div className="bc-slot-conjure-badge">召喚!</div>
+                  ) : onCd ? (
                     <div className="bc-slot-cd-track real-1to1">
                       <div className="bc-slot-cd-fill real-1to1" style={{ width: `${Math.round(cdRatio * 100)}%` }} />
                     </div>
@@ -884,6 +906,29 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
             </div>
           ) : null}
           <div className="bc-real-result-actions">
+            {snapshot.outcome === 'defeat' && !snapshot.noContinues ? (
+              <button
+                type="button"
+                className="bc-gold-btn continue-btn"
+                onClick={() => {
+                  if (!engine) return;
+                  const spend = spendCatfoodForMiracleInSave(save, 30);
+                  if (!spend.ok) {
+                    soundRef.current?.playSfxId(UI_SFX.error, 0.7);
+                    setGodToast(spend.error ?? '貓罐頭不足（續關需 30 罐頭）');
+                    window.setTimeout(() => setGodToast(null), 2200);
+                    return;
+                  }
+                  updateSave(() => spend.next);
+                  if (engine.continueBattle()) {
+                    soundRef.current?.playSfxId(UI_SFX.confirm);
+                    syncHud(engine);
+                  }
+                }}
+              >
+                復活續關（{save.sandboxMode ? '免費' : '30 罐頭'}）
+              </button>
+            ) : null}
             <button
               type="button"
               className="bc-gold-btn"
@@ -912,9 +957,9 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   const nextSt = currentChapter.stages[stageIdx + 1];
                   const restCheck = save.sandboxMode
                     ? { ok: true, errors: [] }
-                    : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, currentChapter.costMult, nextSt.restriction);
+                    : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, currentChapter.costMult, nextSt.restriction, charaGroupsReq.data);
                   const errMsg = !restCheck.ok
-                    ? `編隊不符出擊限制（${describeRestriction(nextSt.restriction).join(' / ')}）：${restCheck.errors[0] ?? ''}`
+                    ? `編隊不符出擊限制（${describeRestriction(nextSt.restriction, charaGroupsReq.data).join(' / ')}）：${restCheck.errors[0] ?? ''}`
                     : undefined;
                   soundRef.current?.playSfxId(UI_SFX.confirm);
                   onChangeStage(chapterIdx, stageIdx + 1, nextSt.energy || 0, errMsg);
@@ -996,7 +1041,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                       if (!nextCh || !nextSt) return;
                       const restCheck = save.sandboxMode
                         ? { ok: true, errors: [] }
-                        : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, nextCh.costMult, nextSt.restriction);
+                        : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, nextCh.costMult, nextSt.restriction, charaGroupsReq.data);
                       const errMsg = !restCheck.ok ? `編隊不符出擊限制：${restCheck.errors[0] ?? ''}` : undefined;
                       onChangeStage(nextChIdx, 0, nextSt.energy || 0, errMsg);
                     }}
@@ -1018,7 +1063,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                       if (!nextSt) return;
                       const restCheck = save.sandboxMode
                         ? { ok: true, errors: [] }
-                        : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, currentChapter.costMult, nextSt.restriction);
+                        : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, currentChapter.costMult, nextSt.restriction, charaGroupsReq.data);
                       const errMsg = !restCheck.ok ? `編隊不符出擊限制：${restCheck.errors[0] ?? ''}` : undefined;
                       onChangeStage(chapterIdx, nextStIdx, nextSt.energy || 0, errMsg);
                     }}
@@ -1056,8 +1101,17 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               <button type="button" className="bc-gold-btn" onClick={() => setMuted((v) => !v)}>
                 聲音：{muted ? '已靜音' : '開啟'}
               </button>
-              <button type="button" className="bc-gold-btn" onClick={onExitToMap}>
-                返回世界地圖
+              <button
+                type="button"
+                className={`bc-gold-btn ${snapshot.canRefundRetreat && activeEnergyCost > 0 ? 'refund-btn' : ''}`}
+                onClick={() => {
+                  if (onRetreatBattle) onRetreatBattle(snapshot.canRefundRetreat);
+                  else onExitToMap();
+                }}
+              >
+                {snapshot.canRefundRetreat && activeEnergyCost > 0
+                  ? `撤退（10秒內返還統率力 +${activeEnergyCost}）`
+                  : '撤退返回地圖'}
               </button>
               <button type="button" className="bc-gold-btn" onClick={() => onNavigate('lineup')}>
                 編隊 / 貓聯組

@@ -61,13 +61,16 @@ export function computeEnemyStats(
   enemy: Enemy,
   waveMagnification: number,
   chapterEnemyMult = 1.0,
+  waveAtkMagnification?: number,
 ): {
   hp: number;
   attacks: AttackSpec[];
   moneyDrop: number;
 } {
-  const mult = (Math.max(1, waveMagnification) / 100) * chapterEnemyMult;
-  const hp = Math.max(1, Math.round((enemy.hp ?? 90) * mult));
+  const hpMult = (Math.max(1, waveMagnification) / 100) * chapterEnemyMult;
+  const atkMag = waveAtkMagnification && waveAtkMagnification > 0 ? waveAtkMagnification : waveMagnification;
+  const atkMult = (Math.max(1, atkMag) / 100) * chapterEnemyMult;
+  const hp = Math.max(1, Math.round((enemy.hp ?? 90) * hpMult));
   const rawAttacks = enemy.attacks.length
     ? enemy.attacks
     : [
@@ -82,7 +85,7 @@ export function computeEnemyStats(
       ];
   const attacks = rawAttacks.map((a) => ({
     ...a,
-    damage: Math.max(0, Math.round(a.damage * mult)),
+    damage: Math.max(0, Math.round(a.damage * atkMult)),
   }));
   const moneyDrop = Math.max(0, Math.round(enemy.money ?? 0));
   return { hp, attacks, moneyDrop };

@@ -1,6 +1,6 @@
 import type { CombatAbilities } from '../../game/types';
 import type { SeededRng } from './rng.ts';
-import type { BattleEntity, TraitFruitBonuses } from './types';
+import type { BattleBonuses, BattleEntity, TraitFruitBonuses } from './types';
 
 /** True if cat targets overlap enemy traits (or false if cursed). */
 export function matchesTrait(targets: string[], traits: string[], cursed: boolean): boolean {
@@ -48,10 +48,12 @@ export interface DamageCalcResult {
   isCrit: boolean;
   isSavage: boolean;
   isMetalReduced: boolean;
+  isMetalKiller: boolean;
 }
 
 /**
- * BCU/Official damage formula with trait multipliers (including Fruit Treasures), weaken, strengthen, crit, savage blow, and metal.
+ * BCU/Official 15.7.0 damage formula with trait multipliers (Fruit Treasures + Cat Combos 14..25),
+ * sub-trait slayers (Behemoth/Colossus/Sage/Witch/EVA/Villain), weaken, strengthen, crit, savage blow, metal & Metal Killer.
  */
 export function calculateHitDamage(
   rawDamage: number,
@@ -65,12 +67,14 @@ export function calculateHitDamage(
   rng: SeededRng,
   useAbility: boolean,
   traitFruits?: TraitFruitBonuses | null,
+  bonuses?: BattleBonuses | null,
 ): DamageCalcResult {
   let dmg = rawDamage;
 
-  // 1. Strengthen (additive % boost, e.g. multiplier=100 -> 2.0x)
+  // 1. Strengthen (additive % boost + Cat Combo 21)
   if (attackerStrengthened && attackerAbilities.strengthen) {
-    dmg *= (100 + attackerAbilities.strengthen.multiplier) / 100;
+    const comboStr = attackerSide === 'cat' ? (bonuses?.strengthenUpPct ?? 0) : 0;
+    dmg *= (100 + attackerAbilities.strengthen.multiplier + comboStr) / 100;
   }
 
   // 2. Weaken debuff on attacker
@@ -78,19 +82,19 @@ export function calculateHitDamage(
     dmg *= attackerWeakenMult / 100;
   }
 
-  // 3. Offensive trait multipliers (cat -> enemy), boosted by ItF/CotC Fruit Treasures!
+  // 3. Offensive trait multipliers (cat -> enemy), boosted by ItF/CotC Fruit Treasures & Cat Combos 14/15!
   if (attackerSide === 'cat' && matchesTrait(attackerTargets, target.traits, attackerCursed)) {
     const f = getFruitFactor(attackerTargets, target.traits, traitFruits);
     if (attackerAbilities.insaneDamage) {
       dmg *= 5.0 + 1.0 * f; // 5.0x -> 6.0x
     } else if (attackerAbilities.massiveDamage) {
-      dmg *= 3.0 + 1.0 * f; // 3.0x -> 4.0x
+      dmg *= (3.0 + 1.0 * f) * (1 + (bonuses?.massiveUpPct ?? 0) / 100);
     } else if (attackerAbilities.strong) {
-      dmg *= 1.5 + 0.3 * f; // 1.5x -> 1.8x
+      dmg *= (1.5 + 0.3 * f) * (1 + (bonuses?.strongUpPct ?? 0) / 100);
     }
   }
 
-  // 3b. Modern BCU Sub-Trait Slayers (Behemoth 2.5x, Colossus 1.6x, Sage 1.2x)
+  // 3b. Sub-Trait Slayers & Collab Killers (Behemoth 2.5x, Colossus 1.6x, Sage 1.2x, Witch 5x, EVA 5x, Villain combo)
   if (attackerSide === 'cat') {
     if (attackerAbilities.behemothSlayer && target.traits.includes('超兽')) {
       dmg *= 2.5;
@@ -101,15 +105,27 @@ export function calculateHitDamage(
     if (attackerAbilities.sageSlayer && target.traits.includes('超贤者')) {
       dmg *= 1.2;
     }
+    if (attackerAbilities.witchKiller && target.traits.includes('魔女')) {
+      dmg *= 5.0 * (1 + (bonuses?.witchKillerUpPct ?? 0) / 100);
+    }
+    if (attackerAbilities.evaKiller && target.traits.includes('使徒')) {
+      dmg *= 5.0 * (1 + (bonuses?.evaKillerUpPct ?? 0) / 100);
+    }
+    if ((bonuses?.villainSlayerUpPct ?? 0) > 0 && target.traits.includes('怪人')) {
+      dmg *= Math.max(1, (bonuses!.villainSlayerUpPct ?? 0) / 1000);
+    }
   }
 
-  // 4. Critical hit & Savage blow (only when attack triggers abilities)
+  // 4. Critical hit (+ Cat Combo 24 crit chance) & Savage blow
   let isCrit = false;
   let isSavage = false;
   if (useAbility) {
-    if (attackerAbilities.crit && rng.chance(attackerAbilities.crit.prob)) {
-      isCrit = true;
-      dmg *= 2.0;
+    if (attackerAbilities.crit) {
+      const critProb = Math.min(100, attackerAbilities.crit.prob + (attackerSide === 'cat' ? (bonuses?.critUpPct ?? 0) : 0));
+      if (rng.chance(critProb)) {
+        isCrit = true;
+        dmg *= 2.0;
+      }
     }
     if (attackerAbilities.savageBlow && rng.chance(attackerAbilities.savageBlow.prob)) {
       isSavage = true;
@@ -117,12 +133,18 @@ export function calculateHitDamage(
     }
   }
 
-  // 5. Metal trait reduces all non-crit damage to 1
+  // 5. Metal trait (1 damage unless Crit; 15.7.0 Metal Killer deals % of target's current HP!)
   const isMetal = Boolean(target.abilities.metal || target.traits.includes('钢'));
   let isMetalReduced = false;
+  let isMetalKiller = false;
   if (isMetal && !isCrit) {
-    dmg = 1;
-    isMetalReduced = true;
+    if (attackerSide === 'cat' && useAbility && attackerAbilities.metalKiller && attackerAbilities.metalKiller > 0) {
+      dmg = Math.max(1, Math.round(target.hp * (attackerAbilities.metalKiller / 100)));
+      isMetalKiller = true;
+    } else {
+      dmg = 1;
+      isMetalReduced = true;
+    }
   }
 
   return {
@@ -130,15 +152,17 @@ export function calculateHitDamage(
     isCrit,
     isSavage,
     isMetalReduced,
+    isMetalKiller,
   };
 }
 
-/** Apply defender's trait-based damage reduction (strong / resistant / insanelyTough + Fruit Treasures) for cat defenders. */
+/** Apply defender's trait-based damage reduction (strong/resistant/insanelyTough + Fruit Treasures + Combos 14/16/22/23/25) for cat defenders. */
 export function applyDefenderResistance(
   dmg: number,
   attackerTraits: string[],
   defender: BattleEntity,
   traitFruits?: TraitFruitBonuses | null,
+  bonuses?: BattleBonuses | null,
 ): number {
   if (defender.side !== 'cat') return dmg;
   let out = dmg;
@@ -147,9 +171,9 @@ export function applyDefenderResistance(
     if (defender.abilities.insanelyTough) {
       out /= 6.0 + 1.0 * f; // 1/6 -> 1/7
     } else if (defender.abilities.resistant) {
-      out /= 4.0 + 1.0 * f; // 1/4 -> 1/5
+      out /= (4.0 + 1.0 * f) * (1 + (bonuses?.resistantUpPct ?? 0) / 100);
     } else if (defender.abilities.strong) {
-      out *= 0.5 - 0.1 * f; // 0.5x -> 0.4x
+      out *= (0.5 - 0.1 * f) / (1 + (bonuses?.strongUpPct ?? 0) / 100);
     }
   }
   if (defender.abilities.behemothSlayer && attackerTraits.includes('超兽')) {
@@ -161,15 +185,27 @@ export function applyDefenderResistance(
   if (defender.abilities.sageSlayer && attackerTraits.includes('超贤者')) {
     out *= 0.5;
   }
+  if (defender.abilities.witchKiller && attackerTraits.includes('魔女')) {
+    out *= 0.1 / (1 + (bonuses?.witchKillerUpPct ?? 0) / 100);
+  }
+  if (defender.abilities.evaKiller && attackerTraits.includes('使徒')) {
+    out *= 0.2 / (1 + (bonuses?.evaKillerUpPct ?? 0) / 100);
+  }
+  if ((bonuses?.villainSlayerUpPct ?? 0) > 0 && attackerTraits.includes('怪人')) {
+    out /= Math.max(1, (bonuses!.villainSlayerUpPct ?? 0) / 1000);
+  }
   return Math.max(1, Math.round(out));
 }
 
 export interface ProcResult {
   triggeredKb: boolean;
+  kbDistMult: number;
 }
 
 /**
- * Apply status procs (knockback, freeze, slow, weaken, curse) respecting target trait match, immunities, and Fruit Treasures (+20% CC duration).
+ * Apply status procs (knockback, freeze, slow, weaken, curse) respecting target trait match,
+ * immunities, Sage 70% CC resistance (against non-Sage-Slayer cats), Talent CC resistances,
+ * Fruit Treasures (+20% CC duration), and Cat Combos 17..20.
  */
 export function applyOnHitProcs(
   attackerSide: 'cat' | 'enemy',
@@ -179,8 +215,9 @@ export function applyOnHitProcs(
   target: BattleEntity,
   rng: SeededRng,
   traitFruits?: TraitFruitBonuses | null,
+  bonuses?: BattleBonuses | null,
 ): ProcResult {
-  const res: ProcResult = { triggeredKb: false };
+  const res: ProcResult = { triggeredKb: false, kbDistMult: 1 };
 
   // Cats only proc trait-based CC against matching traits (unless enemy attacking cat, which always applies)
   if (attackerSide === 'cat' && !matchesTrait(attackerTargets, target.traits, attackerCursed)) {
@@ -189,6 +226,9 @@ export function applyOnHitProcs(
 
   const fruitDurMult =
     attackerSide === 'cat' ? 1 + 0.2 * getFruitFactor(attackerTargets, target.traits, traitFruits) : 1;
+  // Authentic PONOS 15.7.0 Sage enemy trait: 70% CC duration & KB resistance vs cats without Sage Slayer!
+  const sageResistMult =
+    attackerSide === 'cat' && target.traits.includes('超贤者') && !attackerAbilities.sageSlayer ? 0.3 : 1;
 
   if (
     attackerAbilities.knockback &&
@@ -196,6 +236,9 @@ export function applyOnHitProcs(
     rng.chance(attackerAbilities.knockback.prob)
   ) {
     res.triggeredKb = true;
+    const comboKb = attackerSide === 'cat' ? 1 + (bonuses?.kbUpPct ?? 0) / 100 : 1;
+    const talentKbRes = Math.max(0.1, 1 - (target.abilities.kbResist ?? 0) / 100);
+    res.kbDistMult = comboKb * sageResistMult * talentKbRes;
   }
 
   if (
@@ -203,7 +246,9 @@ export function applyOnHitProcs(
     !target.abilities.freezeImmunity &&
     rng.chance(attackerAbilities.freeze.prob)
   ) {
-    const dur = Math.round(attackerAbilities.freeze.duration * fruitDurMult);
+    const comboFrz = attackerSide === 'cat' ? 1 + (bonuses?.freezeUpPct ?? 0) / 100 : 1;
+    const talentFrzRes = Math.max(0.1, 1 - (target.abilities.freezeResist ?? 0) / 100);
+    const dur = Math.max(1, Math.round(attackerAbilities.freeze.duration * fruitDurMult * comboFrz * sageResistMult * talentFrzRes));
     target.freezeTimer = Math.max(target.freezeTimer, dur);
   }
 
@@ -212,7 +257,9 @@ export function applyOnHitProcs(
     !target.abilities.slowImmunity &&
     rng.chance(attackerAbilities.slow.prob)
   ) {
-    const dur = Math.round(attackerAbilities.slow.duration * fruitDurMult);
+    const comboSlw = attackerSide === 'cat' ? 1 + (bonuses?.slowUpPct ?? 0) / 100 : 1;
+    const talentSlwRes = Math.max(0.1, 1 - (target.abilities.slowResist ?? 0) / 100);
+    const dur = Math.max(1, Math.round(attackerAbilities.slow.duration * fruitDurMult * comboSlw * sageResistMult * talentSlwRes));
     target.slowTimer = Math.max(target.slowTimer, dur);
   }
 
@@ -221,7 +268,9 @@ export function applyOnHitProcs(
     !target.abilities.weakenImmunity &&
     rng.chance(attackerAbilities.weaken.prob)
   ) {
-    const dur = Math.round(attackerAbilities.weaken.duration * fruitDurMult);
+    const comboWkn = attackerSide === 'cat' ? 1 + (bonuses?.weakenUpPct ?? 0) / 100 : 1;
+    const talentWknRes = Math.max(0.1, 1 - (target.abilities.weakenResist ?? 0) / 100);
+    const dur = Math.max(1, Math.round(attackerAbilities.weaken.duration * fruitDurMult * comboWkn * sageResistMult * talentWknRes));
     target.weakenTimer = Math.max(target.weakenTimer, dur);
     target.weakenMultiplier = attackerAbilities.weaken.multiplier;
   }
@@ -231,7 +280,8 @@ export function applyOnHitProcs(
     !target.abilities.curseImmunity &&
     rng.chance(attackerAbilities.curse.prob)
   ) {
-    const dur = Math.round(attackerAbilities.curse.duration * fruitDurMult);
+    const talentCurseRes = Math.max(0.1, 1 - (target.abilities.curseResist ?? 0) / 100);
+    const dur = Math.max(1, Math.round(attackerAbilities.curse.duration * fruitDurMult * sageResistMult * talentCurseRes));
     target.curseTimer = Math.max(target.curseTimer, dur);
   }
 

@@ -8,7 +8,7 @@ import {
   type SaveData,
 } from '../game/saveStore';
 import { describeRestriction, validateLineupForRestriction } from '../game/restrictions';
-import type { ArchiveStageDef, BattleItemsLoadout, StagePackMap, Unit } from '../game/types';
+import type { ArchiveStageDef, BattleItemsLoadout, CharaGroupDef, StagePackMap, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
@@ -70,6 +70,7 @@ export function WorldMapScreen({
 }: Props) {
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
   const unitsReq = useJson<Unit[]>('/data/units.json');
+  const charaGroupsReq = useJson<Record<string, CharaGroupDef>>('/data/charagroups.json');
   const [outbreakMode, setOutbreakMode] = useState(false);
   const [outbreakPack, setOutbreakPack] = useState<Record<string, StagePackMap> | null>(null);
   const [walkFrame, setWalkFrame] = useState(0);
@@ -141,11 +142,11 @@ export function WorldMapScreen({
   const chapterOutbreakStages = outbreakPack?.[`outbreak-ch${chapterIdx}`]?.stages ?? [];
   const selectedOutbreakStage = chapterOutbreakStages.find((s) => s.cityStageId === selectedStage.id) ?? null;
   const unitByAsset = new Map((unitsReq.data ?? []).map((u) => [u.assetId, u]));
-  const restTags = outbreakMode ? [] : describeRestriction(selectedStage.restriction);
+  const restTags = outbreakMode ? [] : describeRestriction(selectedStage.restriction, charaGroupsReq.data);
   const restCheck =
     save.sandboxMode || outbreakMode
       ? { ok: true, errors: [] }
-      : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, chapter.costMult, selectedStage.restriction);
+      : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, chapter.costMult, selectedStage.restriction, charaGroupsReq.data);
 
   // 1:1 Android 13 World Map top strip: ONLY unlocked prev / active / next (max 3 plates, never locked ??? spam!)
   const prevStage = selectedStageIdx > 0 ? stages[selectedStageIdx - 1] : null;

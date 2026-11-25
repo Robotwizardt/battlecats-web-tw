@@ -32,6 +32,14 @@ export interface CombatAbilities {
   colossusSlayer?: boolean;
   behemothSlayer?: boolean;
   sageSlayer?: boolean;
+  witchKiller?: boolean;
+  evaKiller?: boolean;
+  soulstrike?: boolean;
+  conjure?: number;
+  metalKiller?: number;
+  explosion?: { prob: number; offset: number; range: number };
+  explosionImmunity?: boolean;
+  deathSurge?: { prob: number; start: number; range: number; level: number };
   behemothDodge?: { prob: number; duration: number };
   toxic?: { prob: number; hpPercent: number };
   knockback?: { prob: number };
@@ -40,7 +48,7 @@ export interface CombatAbilities {
   weaken?: { prob: number; duration: number; multiplier: number };
   crit?: { prob: number };
   wave?: { prob: number; level: number; isMini: boolean };
-  surge?: { prob: number; level: number; start: number; range: number };
+  surge?: { prob: number; level: number; start: number; range: number; isMini?: boolean };
   strengthen?: { hpPercent: number; multiplier: number };
   survive?: { prob: number };
   barrierBreaker?: { prob: number };
@@ -53,6 +61,15 @@ export interface CombatAbilities {
   revive?: { count: number; time: number; hpPercent: number };
   barrier?: { hp: number };
   shield?: { hp: number; regenPercent: number };
+  weakenResist?: number;
+  freezeResist?: number;
+  slowResist?: number;
+  kbResist?: number;
+  waveResist?: number;
+  curseResist?: number;
+  toxicResist?: number;
+  surgeResist?: number;
+  explosionResist?: number;
 }
 
 export interface UnitForm {
@@ -128,6 +145,16 @@ export interface StageWave {
   zMax: number;
   bossType: number;
   magnification: number;
+  atkMagnification?: number;
+  killCount?: number;
+}
+
+export interface CharaGroupDef {
+  id: number;
+  textId: string;
+  name: string;
+  groupType: number;
+  assetIds: number[];
 }
 
 export interface StageRestriction {
@@ -156,6 +183,7 @@ export interface StageDef {
   bgmId: number;
   bossBgmHpPercent: number;
   bossBgmId: number;
+  noContinues?: boolean;
   waves: StageWave[];
   restriction?: StageRestriction;
   dropUnitAssetId?: number;

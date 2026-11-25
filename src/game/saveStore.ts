@@ -1129,6 +1129,28 @@ export function spendEnergyAndItemsForStage(
   };
 }
 
+/** Authentic Battle Cats 10-second battle retreat refund: restores spent Energy & battle items when retreating within 10s (<=300F). */
+export function refundRetreatEnergyAndItemsInSave(
+  save: SaveData,
+  energyCost: number,
+  loadout: BattleItemsLoadout,
+  treasureEnergyBonus?: number,
+): SaveData {
+  if (save.sandboxMode) return save;
+  const maxE = getMaxEnergy(save, treasureEnergyBonus);
+  const nextItems = { ...save.items };
+  for (const b of BATTLE_ITEM_LIST) {
+    if (loadout[b.key]) {
+      nextItems[b.itemId] = (nextItems[b.itemId] ?? 0) + 1;
+    }
+  }
+  return {
+    ...save,
+    energy: Math.min(maxE, save.energy + Math.max(0, Math.floor(energyCost))),
+    items: nextItems,
+  };
+}
+
 export function computeUserRank(save: SaveData): number {
   let total = 0;
   for (const aid of save.unlockedAssetIds) {

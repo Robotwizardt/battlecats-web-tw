@@ -11139,3 +11139,34 @@ button {
   font-weight: 800;
   color: #3f2814;
 }
+
+/* Conjure Ready slot glow + Defeat 30-Catfood Continue & 10s Retreat Refund buttons */
+.bc-deploy-slot.conjure-ready .bc-slot-frame {
+  box-shadow: 0 0 0 3px #fde047, 0 0 16px rgba(250, 204, 21, 0.9);
+}
+.bc-slot-conjure-badge {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%);
+  border: 2px solid #451a03;
+  color: #451a03;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.bc-gold-btn.continue-btn {
+  background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%);
+  color: #451a03;
+  border-color: #78350f;
+}
+.bc-gold-btn.refund-btn {
+  background: linear-gradient(180deg, #dcfce7 0%, #86efac 100%);
+  color: #14532d;
+  border-color: #166534;
+}
