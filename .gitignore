@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist_stage/
 .DS_Store
 *.xapk
 *.apk
