@@ -18,6 +18,8 @@ export interface MissionReward {
   leadership?: number;
   itemId?: number;
   itemCount?: number;
+  unlockUnitAssetId?: number;
+  unlockTrueFormAssetId?: number;
 }
 
 export interface MissionDef {
@@ -416,12 +418,27 @@ const OFFICIAL_REWARD_ITEM_NAMES: Record<number, string> = {
   90: '宇宙石',
   91: '神秘骨頭',
   140: '菊石',
+  29: '白金券',
+  145: '傳說券',
+  157: '白金券碎片',
+  167: '紫獸石',
+  168: '紅獸石',
 };
 
 /** Convert an official mission's single-item reward into the shared MissionReward shape. */
 export function buildOfficialMissionReward(m: OfficialMissionDef): MissionReward {
   const n = Math.max(0, Math.floor(m.rewardCount ?? 0));
   const id = m.rewardItemId;
+  // rewardCategory 1 = 解鎖角色, 2 = 解鎖三階, 4 = 活動入場券 (handled before the plain item table)
+  if (m.rewardCategory === 1) {
+    return { label: m.rewardLabel || '解鎖角色 #' + id, unlockUnitAssetId: id };
+  }
+  if (m.rewardCategory === 2) {
+    return { label: m.rewardLabel || '解鎖三階 #' + id, unlockTrueFormAssetId: id };
+  }
+  if (m.rewardCategory === 4) {
+    return { label: m.rewardLabel || '活動入場券 ×1', itemId: id, itemCount: Math.max(1, n || 1) };
+  }
   if (n <= 0) return { label: '特殊獎勵' };
   if (id === 6) return { label: `XP +${n.toLocaleString()}`, xp: n };
   if (id === 20) return { label: `貓咪轉蛋券 ×${n}`, normalTickets: n };
@@ -429,7 +446,7 @@ export function buildOfficialMissionReward(m: OfficialMissionDef): MissionReward
   if (id === 22) return { label: `貓罐頭 +${n}`, catfood: n };
   if (id === 105) return { label: `首領旗 ×${n}`, leadership: n };
   const name = OFFICIAL_REWARD_ITEM_NAMES[id];
-  return { label: name ? `${name} ×${n}` : `道具 #${id} ×${n}`, itemId: id, itemCount: n };
+  return { label: m.rewardLabel || (name ? `${name} ×${n}` : `道具 #${id} ×${n}`), itemId: id, itemCount: n };
 }
 
 /** Cumulative number of stage clears recorded in the save (all modes). */

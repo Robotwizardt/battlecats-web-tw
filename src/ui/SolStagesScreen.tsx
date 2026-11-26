@@ -87,7 +87,7 @@ export function SolStagesScreen({
               setSelectedCrown(1);
             }}
           >
-            📜 傳奇關卡 (SoL · {solReq.data.length}章)
+            傳奇關卡 (SoL · {solReq.data.length}章)
           </button>
           <button
             type="button"
@@ -98,7 +98,7 @@ export function SolStagesScreen({
               setSelectedCrown(1);
             }}
           >
-            🌌 真・傳奇關卡 (UL · {ulReq.data.length}章)
+            真・傳奇關卡 (UL · {ulReq.data.length}章)
           </button>
           <button
             type="button"
@@ -109,7 +109,7 @@ export function SolStagesScreen({
               setSelectedCrown(1);
             }}
           >
-            🌀 零・傳奇 (ZL · {zlReq.data.length}章)
+            零・傳奇 (ZL · {zlReq.data.length}章)
           </button>
         </div>
 
@@ -124,7 +124,7 @@ export function SolStagesScreen({
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
+          <span>統率力 {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"
@@ -132,7 +132,7 @@ export function SolStagesScreen({
             onClick={onUseLeadership}
             title="使用首領旗回復統率力"
           >
-            🚩 {save.leadership}
+            首領旗 {save.leadership}
           </button>
         </div>
 
@@ -200,7 +200,7 @@ export function SolStagesScreen({
                 #{String(sub.id + 1).padStart(2, '0')} {sub.name}
               </h2>
               <div className="bc-sol-submeta">
-                目前進度 {clearedInCrown}/{sub.stages.length} 關 · 敵人倍率 {crownMult}% · 首次通關全章獎勵 +30 🥫 & 🚩×1
+                目前進度 {clearedInCrown}/{sub.stages.length} 關 · 敵人倍率 {crownMult}% · 首次通關全章獎勵 +30 貓罐頭 & 首領旗×1
               </div>
             </div>
 
@@ -216,7 +216,7 @@ export function SolStagesScreen({
                     className={`bc-crown-btn ${crown === c ? 'active' : ''}`}
                     onClick={() => setSelectedCrown(c)}
                   >
-                    {'★'.repeat(c)} {mult}%{!unlocked ? ' 🔒' : ''}
+                    {'★'.repeat(c)} {mult}%{!unlocked ? ' 未解鎖' : ''}
                   </button>
                 );
               })}
@@ -253,7 +253,7 @@ export function SolStagesScreen({
                     <div>
                       <b>{st.name}</b>
                       <div className="bc-sol-stage-meta">
-                        <span>⚡ 統率力 {st.energy}</span>
+                        <span>統率力 {st.energy}</span>
                         <span>敵城 HP {st.baseHp.toLocaleString()}</span>
                         <span>寬度 {st.width}</span>
                         <span>通關 {clears} 次</span>
@@ -268,7 +268,7 @@ export function SolStagesScreen({
                     onClick={() => onLaunchSolStage(sub, st, crown)}
                     title={!prevCleared ? '請先通關前一關' : !restCheck.ok ? '請調整編隊以符合出擊限制' : '開始戰鬥'}
                   >
-                    {!prevCleared ? '🔒 未解鎖' : !restCheck.ok ? '⚠ 編隊不符' : '出擊'}
+                    {!prevCleared ? '未解鎖' : !restCheck.ok ? '限制：編隊不符' : '出擊'}
                   </button>
                 </div>
               );

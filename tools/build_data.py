@@ -1104,10 +1104,25 @@ def build_castle_mix(raw: Path) -> list[dict]:
     return out
 
 
-def build_gamatoto(raw: Path) -> dict:
+def build_gamatoto(raw: Path, assets: Path | None = None) -> dict:
     """Export official TW Gamatoto Expedition areas (16 zones), level XP curve, and mad-lib logs."""
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
+
+    # Real Gamatoto sprites/banners from the server pack -> public/assets/ui
+    if assets is not None:
+        ui_dir = assets / "ui"
+        ui_dir.mkdir(parents=True, exist_ok=True)
+        number_server = raw / "Server" / "NumberServer"
+        sprite_names = ["gamatoto_001.png", "gamatoto_002.png"] + [f"gamatotoMembers_{i:03d}.png" for i in range(1, 7)]
+        for fname in sprite_names:
+            src = number_server / fname
+            if not src.exists():
+                continue
+            dst = ui_dir / fname
+            if dst.exists() and dst.stat().st_size == src.stat().st_size:
+                continue
+            shutil.copy2(src, dst)
 
     names: list[str] = []
     np_path = res_dir / "GamatotoExpedition_Stage_name_tw.csv"
@@ -1150,17 +1165,20 @@ def build_gamatoto(raw: Path) -> dict:
                 if col < len(vals) and vals[col] is not None and vals[col] >= 0:
                     if vals[col] not in drop_ids:
                         drop_ids.append(vals[col])
-            areas.append(
-                {
-                    "id": idx,
-                    "name": names[idx] if idx < len(names) else f"探險區域 #{idx + 1}",
-                    "unlockLevel": 1 if idx == 0 else min(50, idx * 3),
-                    "gamatotoXp": vals[4] or 500,
-                    "xpMin": (vals[10] or 100) * 12,
-                    "xpMax": (vals[11] or 150) * 18,
-                    "dropItemIds": drop_ids,
-                }
-            )
+            area = {
+                "id": idx,
+                "name": names[idx] if idx < len(names) else f"探險區域 #{idx + 1}",
+                "unlockLevel": 1 if idx == 0 else min(50, idx * 3),
+                "gamatotoXp": vals[4] or 500,
+                "xpMin": (vals[10] or 100) * 12,
+                "xpMax": (vals[11] or 150) * 18,
+                "dropItemIds": drop_ids,
+            }
+            if assets is not None:
+                banner = assets / "ui" / f"gama_map_{idx + 1:02d}.png"
+                if banner.exists():
+                    area["banner"] = f"/assets/ui/gama_map_{idx + 1:02d}.png"
+            areas.append(area)
     return {
         "areas": areas,
         "levelXp": level_xp[:130],
@@ -1380,13 +1398,20 @@ OFFICIAL_MISSION_CATEGORY = {0: "main", 1: "weekly", 2: "monthly"}
 _PROGRESS_RE = re.compile(r"[（(]完成度%d/%d[）)]")
 
 
-def build_official_missions(raw: Path) -> list[dict]:
-    """Official mission list (Mission_Data + Mission_Condition + localized names)."""
+def build_official_missions(raw: Path, units: list[dict] | None = None) -> list[dict]:
+    """Official mission list (Mission_Data + Mission_Condition + localized names + real reward labels)."""
     data_path = raw / "DataLocal" / "Mission_Data.csv"
     cond_path = raw / "DataLocal" / "Mission_Condition.csv"
     name_path = raw / "resLocal" / "Mission_Name.csv"
     if not data_path.exists() or not cond_path.exists():
         return []
+
+    item_names: list[str] = []
+    item_name_path = raw / "resLocal" / "GatyaitemName.csv"
+    if item_name_path.exists():
+        item_names = [l.split("|")[0].strip() for l in item_name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
+
+    unit_by_asset = {int(u["assetId"]): u for u in (units or [])}
 
     names: dict[int, str] = {}
     if name_path.exists():
@@ -1408,6 +1433,35 @@ def build_official_missions(raw: Path) -> list[dict]:
             continue
         cond_by_id[mid] = row
 
+    def reward_label(category: int, item_id: int, count: int) -> str:
+        name = item_names[item_id].strip() if 0 <= item_id < len(item_names) else ""
+        if category == 0:
+            if item_id == 6:
+                return f"XP +{count:,}"
+            if item_id == 22:
+                return f"貓罐頭 +{count:,}"
+            if name:
+                return f"{name} ×{count:,}"
+            return f"道具 #{item_id} ×{count:,}"
+        if category == 1:
+            u = unit_by_asset.get(item_id)
+            if u is not None:
+                return f'解鎖角色：{u["name"]}'
+            return f"解鎖角色 #{item_id}"
+        if category == 2:
+            u = unit_by_asset.get(item_id)
+            forms = (u or {}).get("forms") or []
+            if len(forms) > 2 and forms[2].get("name"):
+                return f'解鎖三階：{forms[2]["name"]}'
+            if u is not None:
+                return f'解鎖三階：{u["name"]}'
+            return f"解鎖三階 #{item_id}"
+        if category == 4:
+            return f"活動入場券 ×{max(1, count)}"
+        if name:
+            return f"{name} ×{count:,}"
+        return f"道具 #{item_id} ×{count:,}"
+
     out: list[dict] = []
     for row in read_csv_rows(data_path):
         vals = row_ints(row, 7)
@@ -1415,6 +1469,7 @@ def build_official_missions(raw: Path) -> list[dict]:
         if mid is None:
             continue
         priority = int(vals[2] or 0)
+        reward_category = int(vals[4] or 0)
         reward_item = int(vals[5] or 0)
         reward_count = int(vals[6] or 0)
         cond = cond_by_id.get(int(mid))
@@ -1453,6 +1508,8 @@ def build_official_missions(raw: Path) -> list[dict]:
                 "conditionValues": condition_values,
                 "rewardItemId": reward_item,
                 "rewardCount": reward_count,
+                "rewardCategory": reward_category,
+                "rewardLabel": reward_label(reward_category, reward_item, reward_count),
                 "priority": priority,
             }
         )
@@ -3197,8 +3254,152 @@ def build_stages_eoc1(raw: Path) -> list[dict]:
     return stages
 
 
+# Native CotC (宇宙篇) background composition canvas, i.e. the coordinate space the
+# 37 map parts and the 48 stage pins of MapData_space.mamodel live in.
+COTC_CANVAS_W = 2860
+COTC_CANVAS_H = 1960
+COTC_ATLAS_NAMES = {18: "img018_space", 30: "img030_space"}
 
-def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
+
+def build_cotc_map(raw: Path, assets: Path) -> dict:
+    """Parse MapData_space.mamodel + img018/img030_space atlases into the real CotC map spec.
+
+    Output: 37 drawable parts (atlas cut + pivot + scale + rotation) and the 48 official
+    stage pins used for the Cosmos chapter stage positions.
+    """
+    ui_dir = assets / "ui"
+    ui_dir.mkdir(parents=True, exist_ok=True)
+
+    atlases: list[dict] = []
+    atlas_cuts: dict[int, list[dict]] = {}
+    for atlas_id, name in COTC_ATLAS_NAMES.items():
+        src_png: Path | None = None
+        for cand in (raw / "Server" / "ImageServer" / f"{name}.png", raw / "ImageLocal" / f"{name}.png"):
+            if cand.exists():
+                src_png = cand
+                break
+        dims = png_dimensions(src_png) if src_png else None
+        if src_png is not None:
+            dst_png = ui_dir / src_png.name
+            if not dst_png.exists() or dst_png.stat().st_size != src_png.stat().st_size:
+                shutil.copy2(src_png, dst_png)
+        parsed = parse_imgcut(raw / "ImageDataLocal" / f"{name}.imgcut", keep_all=True)
+        cuts = parsed[1] if parsed else []
+        atlas_cuts[atlas_id] = cuts
+        atlases.append(
+            {
+                "id": atlas_id,
+                "image": f"/assets/ui/{name}.png",
+                "imgcut": f"{name}.imgcut",
+                "width": dims[0] if dims else 1024,
+                "height": dims[1] if dims else 1024,
+                "cuts": [{"x": c["x"], "y": c["y"], "w": c["w"], "h": c["h"]} for c in cuts],
+            }
+        )
+
+    out: dict[str, Any] = {
+        "canvas": {"width": COTC_CANVAS_W, "height": COTC_CANVAS_H},
+        "rootPivot": {"x": 139, "y": 140},
+        "scaleUnit": 1000,
+        "angleUnit": 3600,
+        "opacityUnit": 1000,
+        "atlases": atlases,
+        "parts": [],
+        "stagePins": [],
+    }
+
+    model_path = raw / "ImageDataLocal" / "MapData_space.mamodel"
+    if not model_path.exists():
+        return out
+    lines = model_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    if len(lines) < 4:
+        return out
+    try:
+        part_count = int(lines[2].strip())
+    except ValueError:
+        return out
+
+    def cols_of(line: str) -> list[str]:
+        return [c.strip() for c in line.split(",")]
+
+    root_cols = cols_of(lines[3]) if part_count > 0 else []
+    root_pivot_x = int(root_cols[6]) if len(root_cols) > 7 and cell_int(root_cols[6]) is not None else 139
+    root_pivot_y = int(root_cols[7]) if len(root_cols) > 7 and cell_int(root_cols[7]) is not None else 140
+    out["rootPivot"] = {"x": root_pivot_x, "y": root_pivot_y}
+
+    cut_cache: dict[int, dict] = {}
+    parts: list[dict] = []
+    for i in range(1, part_count):
+        row_idx = 3 + i
+        if row_idx >= len(lines):
+            break
+        c = cols_of(lines[row_idx])
+        if len(c) < 12:
+            continue
+        nums = [cell_int(v) or 0 for v in c[:12]]
+        atlas_id = nums[1]
+        cut_idx = nums[2]
+        atlas = next((a for a in atlases if a["id"] == atlas_id), None)
+        cuts = atlas_cuts.get(atlas_id, [])
+        if atlas is None or not (0 <= cut_idx < len(cuts)):
+            continue
+        cut = cuts[cut_idx]
+        key = atlas_id * 1000 + cut_idx
+        if key not in cut_cache:
+            cut_cache[key] = cut
+        parts.append(
+            {
+                "atlas": atlas["image"],
+                "atlasId": atlas_id,
+                "atlasW": atlas["width"],
+                "atlasH": atlas["height"],
+                "cutId": cut_idx,
+                "cutX": cut["x"],
+                "cutY": cut["y"],
+                "cutW": cut["w"],
+                "cutH": cut["h"],
+                "x": nums[4] + root_pivot_x,
+                "y": nums[5] + root_pivot_y,
+                "pivotX": nums[6],
+                "pivotY": nums[7],
+                "scaleX": round(nums[8] / 1000.0, 4),
+                "scaleY": round(nums[9] / 1000.0, 4),
+                "rotationDeg": round(nums[10] / 10.0, 2),
+                "z": nums[3],
+            }
+        )
+    out["parts"] = sorted(parts, key=lambda p: (p["z"], p["cutId"]))
+
+    # Trailing section: scale/rot denominators, then the 48 stage pin coordinates.
+    units_idx = 3 + part_count
+    if units_idx < len(lines):
+        units = [cell_int(v) for v in cols_of(lines[units_idx])]
+        if len(units) >= 3 and units[0] and units[1]:
+            out["scaleUnit"], out["angleUnit"] = int(units[0]), int(units[1])
+            if len(units) > 2 and units[2]:
+                out["opacityUnit"] = int(units[2])
+
+    pins_idx = units_idx + 1
+    pin_count = 0
+    if pins_idx < len(lines):
+        pin_count = cell_int(lines[pins_idx]) or 0
+    pins: list[dict] = []
+    for i in range(pin_count):
+        row_idx = pins_idx + 1 + i
+        if row_idx >= len(lines):
+            break
+        c = cols_of(lines[row_idx])
+        if len(c) < 4:
+            continue
+        sx, sy = cell_int(c[2]), cell_int(c[3])
+        if sx is None or sy is None:
+            continue
+        pins.append({"x": sx, "y": sy})
+    out["stagePins"] = pins
+    return out
+
+
+def build_eoc_chapters(raw: Path, stages_eoc1: list[dict], cotc_map: dict | None = None) -> list[dict]:
     data_dir = raw / "DataLocal"
     normal_rows = read_csv_rows(data_dir / "stageNormal0.csv") if (data_dir / "stageNormal0.csv").exists() else []
 
@@ -3368,7 +3569,6 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
         )
 
     # Cats of the Cosmos (宇宙篇) Chapters 1-3: stageSpace07..09_00..47.csv + StageName2_tw.csv + Stage_option.csv (3006..3008)
-    import math
     cotc_names: list[str] = []
     cotc_name_path = res_dir / "StageName2_tw.csv"
     if cotc_name_path.exists():
@@ -3394,16 +3594,13 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
                 hdr.append(0)
             tw_idx = (45 - s_idx) if s_idx <= 45 else s_idx
             sname = cotc_names[tw_idx] if 0 <= tw_idx < len(cotc_names) and cotc_names[tw_idx] else f"宇宙篇 第{s_idx + 1}關"
-            t = s_idx / 47.0
-            ang = t * math.pi * 4.2 + 0.4
-            rx = 90 + t * 380
-            ry = 55 + t * 225
-            map_pos = {
-                "x": round(max(50, min(970, 510 + math.cos(ang) * rx)), 1),
-                "y": round(max(50, min(595, 325 + math.sin(ang) * ry)), 1),
-                "w": 28,
-                "h": 28,
-            }
+            # Real stage node positions: the 48 pins of MapData_space.mamodel (2860x1960 canvas).
+            pins = (cotc_map or {}).get("stagePins") or []
+            if s_idx < len(pins):
+                pin = pins[s_idx]
+                map_pos = {"x": pin["x"], "y": pin["y"], "w": 28, "h": 28}
+            else:
+                map_pos = {"x": 353, "y": 876, "w": 28, "h": 28}
             energy, bgm_id, boss_hp, boss_bgm = 50, 66, 0, 67
             if s_idx + 2 < len(norm_rows):
                 nrow = [cell_int(c) or 0 for c in norm_rows[s_idx + 2]]
@@ -3444,6 +3641,7 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict]) -> list[dict]:
                 "sagaChapter": cotc_idx,
                 "name": f"宇宙篇 第{cotc_idx}章",
                 "mapImage": "/assets/ui/img018_space.png",
+                "mapCanvas": {"width": COTC_CANVAS_W, "height": COTC_CANVAS_H},
                 "costMult": 1.5,
                 "enemyMult": 1.0,
                 "stages": st_list,
@@ -4300,8 +4498,9 @@ def main() -> None:
 
     units = build_units(raw, assets)
     enemies = build_enemies(raw)
+    cotc_map_data = build_cotc_map(raw, assets)
     stages_eoc1 = build_stages_eoc1(raw)
-    eoc_chapters = build_eoc_chapters(raw, stages_eoc1)
+    eoc_chapters = build_eoc_chapters(raw, stages_eoc1, cotc_map_data)
     all_eoc_stages = [st for ch in eoc_chapters[:3] for st in ch["stages"]]
     bgs = build_bgs(raw)
     combos_data = build_combos(raw)
@@ -4309,7 +4508,7 @@ def main() -> None:
     items_data = build_items(raw, assets)
     item_shop_data = build_item_shop(raw, assets)
     medals_data = build_medals(raw, assets)
-    official_missions_data = build_official_missions(raw)
+    official_missions_data = build_official_missions(raw, units)
     talent_orbs_data = build_talent_orbs(raw)
     talents_data = build_talents(raw)
     catfruit_stages = build_catfruit_stages(raw)
@@ -4317,7 +4516,7 @@ def main() -> None:
     cannons_data = build_cannons(raw, assets)
     castle_mix_data = build_castle_mix(raw)
     sol_chapters = build_stages_sol(raw)
-    gamatoto_data = build_gamatoto(raw)
+    gamatoto_data = build_gamatoto(raw, assets)
     event_stages = build_event_stages(raw)
     ul_chapters = build_stages_ul(raw)
     aku_stages = build_stages_aku(raw)
@@ -4397,6 +4596,7 @@ def main() -> None:
     dump("enemies.json", enemies)
     dump("stages_eoc1.json", stages_eoc1)
     dump("stages_eoc.json", eoc_chapters)
+    dump("cotc_map.json", cotc_map_data)
     dump("bgs.json", bgs)
     dump("combos.json", combos_data)
     dump("gacha.json", gacha_pools)

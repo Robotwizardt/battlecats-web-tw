@@ -8,7 +8,14 @@ import {
   type SaveData,
 } from '../game/saveStore';
 import { describeRestriction, validateLineupForRestriction } from '../game/restrictions';
-import type { ArchiveStageDef, BattleItemsLoadout, CharaGroupDef, StagePackMap, Unit } from '../game/types';
+import type {
+  ArchiveStageDef,
+  BattleItemsLoadout,
+  CharaGroupDef,
+  CotcMapData,
+  StagePackMap,
+  Unit,
+} from '../game/types';
 import { useJson } from '../game/useJson';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
@@ -71,6 +78,7 @@ export function WorldMapScreen({
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const charaGroupsReq = useJson<Record<string, CharaGroupDef>>('/data/charagroups.json');
+  const cotcReq = useJson<CotcMapData>('/data/cotc_map.json');
   const [outbreakMode, setOutbreakMode] = useState(false);
   const [outbreakPack, setOutbreakPack] = useState<Record<string, StagePackMap> | null>(null);
   const [walkFrame, setWalkFrame] = useState(0);
@@ -106,14 +114,23 @@ export function WorldMapScreen({
   const stages = chapter?.stages ?? [];
   const selectedStage = stages[selectedStageIdx] ?? stages[0] ?? null;
 
+  // 宇宙篇 (CotC) is rendered 1:1 from the authentic cotc_map.json atlas parts — never from a stretched sheet.
+  const cotcMap = cotcReq.data ?? null;
+  // `EoCChapterData.saga` is typed for EoC/ItF only, so widen it before the CotC check.
+  const sagaTag: string | undefined = chapter?.saga;
+  const isSpace = sagaTag === 'cotc' || Boolean(chapter?.mapImage?.includes('space'));
+  const mapScale = isSpace ? 1.0 : MAP_SCALE;
+  const mapW = isSpace ? (cotcMap?.canvas?.width ?? 2860) : MAP_W;
+  const mapH = isSpace ? (cotcMap?.canvas?.height ?? 1960) : MAP_H;
+
   useEffect(() => {
     if (!selectedStage?.mapPos) return;
-    const px = selectedStage.mapPos.x * MAP_SCALE;
-    const py = selectedStage.mapPos.y * MAP_SCALE;
-    const nextX = Math.max(0, Math.min(MAP_W - VIEW_W, px - VIEW_W * 0.45));
-    const nextY = Math.max(0, Math.min(MAP_H - VIEW_H, py - VIEW_H * 0.52));
+    const px = selectedStage.mapPos.x * mapScale;
+    const py = selectedStage.mapPos.y * mapScale;
+    const nextX = Math.max(0, Math.min(mapW - VIEW_W, px - VIEW_W * 0.45));
+    const nextY = Math.max(0, Math.min(mapH - VIEW_H, py - VIEW_H * 0.52));
     setCam({ x: nextX, y: nextY });
-  }, [selectedStage]);
+  }, [selectedStage, mapScale, mapW, mapH]);
 
   const stepStage = (delta: number) => {
     if (!chapter) return;
@@ -176,8 +193,8 @@ export function WorldMapScreen({
           const dx = e.clientX - dragRef.current.sx;
           const dy = e.clientY - dragRef.current.sy;
           setCam({
-            x: Math.max(0, Math.min(MAP_W - VIEW_W, dragRef.current.cx - dx)),
-            y: Math.max(0, Math.min(MAP_H - VIEW_H, dragRef.current.cy - dy)),
+            x: Math.max(0, Math.min(mapW - VIEW_W, dragRef.current.cx - dx)),
+            y: Math.max(0, Math.min(mapH - VIEW_H, dragRef.current.cy - dy)),
           });
         }}
         onPointerUp={() => {
@@ -188,34 +205,68 @@ export function WorldMapScreen({
         }}
       >
         <div
-          className="bc-map-canvas-layer"
+          className={`bc-map-canvas-layer ${isSpace ? 'cotc-space' : ''}`}
           style={{
-            width: MAP_W,
-            height: MAP_H,
+            width: mapW,
+            height: mapH,
             transform: `translate(${-cam.x}px, ${-cam.y}px)`,
-            background: chapter.mapImage?.includes('space')
-              ? '#0b1026'
+            backgroundColor: isSpace ? '#080d22' : undefined,
+            background: isSpace
+              ? undefined
               : 'repeating-linear-gradient(0deg, rgba(130,120,90,0.08) 0 1px, transparent 1px 72px), repeating-linear-gradient(90deg, rgba(130,120,90,0.08) 0 1px, transparent 1px 72px), #dce0d1',
           }}
         >
-          {/* Main continent sheet (img018 cut 0: 1,1,1022,645) */}
-          <div
-            className="bc-map-continent-img"
-            style={{
-              left: 0,
-              top: 0,
-              right: 'auto',
-              bottom: 'auto',
-              width: Math.round(MAP_BASE_W * MAP_SCALE),
-              height: MAP_H,
-              backgroundImage: `url(${chapter.mapImage ?? '/assets/ui/img018_tw.png'})`,
-              backgroundSize: `${Math.round(1024 * MAP_SCALE)}px ${Math.round(1024 * MAP_SCALE)}px`,
-              backgroundPosition: `-${Math.round(1 * MAP_SCALE)}px -${Math.round(1 * MAP_SCALE)}px`,
-            }}
-          />
+          {/* Main continent sheet (img018 cut 0: 1,1,1022,645) — Earth / ItF only, never for CotC */}
+          {!isSpace ? (
+            <div
+              className="bc-map-continent-img"
+              style={{
+                left: 0,
+                top: 0,
+                right: 'auto',
+                bottom: 'auto',
+                width: Math.round(MAP_BASE_W * MAP_SCALE),
+                height: MAP_H,
+                backgroundImage: `url(${chapter.mapImage ?? '/assets/ui/img018_tw.png'})`,
+                backgroundSize: `${Math.round(1024 * MAP_SCALE)}px ${Math.round(1024 * MAP_SCALE)}px`,
+                backgroundPosition: `-${Math.round(1 * MAP_SCALE)}px -${Math.round(1 * MAP_SCALE)}px`,
+              }}
+            />
+          ) : null}
+
+          {/* CotC: ALL 37 official cosmic planet / nebula sprites cut 1:1 from img030_space + img018_space atlases */}
+          {isSpace && cotcMap ? (
+            <div
+              className="bc-cotc-planet-layer"
+              style={{ position: 'absolute', inset: 0, zIndex: 0, isolation: 'isolate', pointerEvents: 'none' }}
+            >
+              {cotcMap.parts.map((part, pi) => (
+                <div
+                  key={`cotc-part-${pi}`}
+                  className="bc-cotc-planet"
+                  style={{
+                    position: 'absolute',
+                    left: part.x - part.pivotX,
+                    top: part.y - part.pivotY,
+                    width: part.cutW,
+                    height: part.cutH,
+                    backgroundImage: 'url(' + part.atlas + ')',
+                    backgroundPosition: '-' + part.cutX + 'px -' + part.cutY + 'px',
+                    backgroundSize: part.atlasW + 'px ' + part.atlasH + 'px',
+                    backgroundRepeat: 'no-repeat',
+                    transformOrigin: part.pivotX + 'px ' + part.pivotY + 'px',
+                    transform:
+                      'scale(' + part.scaleX + ',' + part.scaleY + ') rotate(' + part.rotationDeg + 'deg)',
+                    zIndex: 1,
+                    pointerEvents: 'none',
+                  }}
+                />
+              ))}
+            </div>
+          ) : null}
 
           {/* Official img018 East Asia / Pacific stitched atlas tiles (Korea+Japan, Taiwan+Philippines, Australia) */}
-          {!chapter.mapImage?.includes('space') ? (
+          {!isSpace ? (
             <>
               <div
                 className="bc-map-continent-img"
@@ -263,7 +314,7 @@ export function WorldMapScreen({
           ) : null}
 
           {/* Official WHITE DOTTED ROUTES between cities (matching appstore_tw_0.jpg & jp_0.jpg!) */}
-          <svg className="bc-map-routes" width={MAP_W} height={MAP_H}>
+          <svg className="bc-map-routes" width={mapW} height={mapH}>
             {stages.slice(0, -1).map((st, i) => {
               const next = stages[i + 1];
               if (!st.mapPos || !next.mapPos) return null;
@@ -273,20 +324,20 @@ export function WorldMapScreen({
               return (
                 <g key={st.id}>
                   <line
-                    x1={st.mapPos.x * MAP_SCALE}
-                    y1={st.mapPos.y * MAP_SCALE}
-                    x2={next.mapPos.x * MAP_SCALE}
-                    y2={next.mapPos.y * MAP_SCALE}
-                    stroke="rgba(40, 28, 16, 0.45)"
+                    x1={st.mapPos.x * mapScale}
+                    y1={st.mapPos.y * mapScale}
+                    x2={next.mapPos.x * mapScale}
+                    y2={next.mapPos.y * mapScale}
+                    stroke={isSpace ? 'rgba(180, 220, 255, 0.45)' : 'rgba(40, 28, 16, 0.45)'}
                     strokeWidth={8}
                     strokeLinecap="round"
                     strokeDasharray="1 14"
                   />
                   <line
-                    x1={st.mapPos.x * MAP_SCALE}
-                    y1={st.mapPos.y * MAP_SCALE}
-                    x2={next.mapPos.x * MAP_SCALE}
-                    y2={next.mapPos.y * MAP_SCALE}
+                    x1={st.mapPos.x * mapScale}
+                    y1={st.mapPos.y * mapScale}
+                    x2={next.mapPos.x * mapScale}
+                    y2={next.mapPos.y * mapScale}
                     stroke="#ffffff"
                     strokeWidth={5}
                     strokeLinecap="round"
@@ -315,8 +366,8 @@ export function WorldMapScreen({
                 disabled={!unlocked}
                 className={`bc-city-pin official-dot ${isSel ? 'selected' : ''} ${unlocked ? 'unlocked' : 'locked'} ${cleared ? 'cleared' : ''}`}
                 style={{
-                  left: st.mapPos.x * MAP_SCALE,
-                  top: st.mapPos.y * MAP_SCALE,
+                  left: st.mapPos.x * mapScale,
+                  top: st.mapPos.y * mapScale,
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => onSelectStage(st.id)}
@@ -422,7 +473,7 @@ export function WorldMapScreen({
         {/* BOTTOM-RIGHT CLUSTER: 1:1 Android 13 統率力 green-LCD pill + 戰鬥開始!! */}
         <div className="map-official-br-cluster real-1to1" onPointerDown={(e) => e.stopPropagation()}>
           {restTags.length > 0 ? (
-            <div className={`map-br-rest-pill ${restCheck.ok ? 'ok' : 'fail'}`}>⚠ {restTags.join(' / ')}</div>
+            <div className={`map-br-rest-pill ${restCheck.ok ? 'ok' : 'fail'}`}>限制：{restTags.join(' / ')}</div>
           ) : null}
 
           <div className="map-br-energy-row">

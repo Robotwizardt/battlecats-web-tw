@@ -12,7 +12,7 @@ interface Props {
   onBack: () => void;
 }
 
-const GRADE_ICON = ['⬜', '🥉', '🥈', '🥇'];
+const GRADE_ICON = ['', '[銅]', '[銀]', '[金]'];
 
 export function TreasureScreen({ save, onJumpToStage, onBack }: Props) {
   const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
@@ -40,12 +40,12 @@ export function TreasureScreen({ save, onJumpToStage, onBack }: Props) {
         </button>
 
         <div className="bc-base-banner-title">
-          🏆 寶物圖鑑 · 已發動 {bonuses.activatedSets}/{bonuses.totalSets} 套原版寶物組
+          寶物圖鑑 · 已發動 {bonuses.activatedSets}/{bonuses.totalSets} 套原版寶物組
         </div>
 
         <div className="bc-resource-pills">
           <span className="pill-gold">
-            ⚔ 攻×{bonuses.attackMult.toFixed(2)} · ❤ 血×{bonuses.hpMult.toFixed(2)} · ⚡ 統率+{bonuses.maxEnergyBonus} · XP×{bonuses.xpMult.toFixed(2)}
+            攻×{bonuses.attackMult.toFixed(2)} · 血×{bonuses.hpMult.toFixed(2)} · 統率+{bonuses.maxEnergyBonus} · XP×{bonuses.xpMult.toFixed(2)}
           </span>
         </div>
       </div>
@@ -66,7 +66,7 @@ export function TreasureScreen({ save, onJumpToStage, onBack }: Props) {
             >
               <b>{ch.name}</b>
               <span className="cnt">
-                🥇 {chGold}/48{!unlocked ? ' 🔒' : ''}
+                金寶 {chGold}/48{!unlocked ? ' 未解鎖' : ''}
               </span>
             </button>
           );
@@ -89,7 +89,7 @@ export function TreasureScreen({ save, onJumpToStage, onBack }: Props) {
                 <div className="tr-head">
                   <b>{set.name}</b>
                   <span className={`tr-badge ${st.isActivated ? 'on' : 'off'}`}>
-                    {st.isActivated ? `✨ 發動中 ${st.activePct}%` : `未啟動 (${st.collected}/${st.total})`}
+                    {st.isActivated ? `發動中 ${st.activePct}%` : `未啟動 (${st.collected}/${st.total})`}
                   </span>
                 </div>
                 <div className="tr-desc">{set.description}</div>

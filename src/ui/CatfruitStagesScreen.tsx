@@ -48,7 +48,7 @@ export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleB
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
+          <span>統率力 {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"
@@ -56,7 +56,7 @@ export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleB
             onClick={onUseLeadership}
             title="使用首領旗回復統率力"
           >
-            🚩 {save.leadership}
+            首領旗 {save.leadership}
           </button>
         </div>
 

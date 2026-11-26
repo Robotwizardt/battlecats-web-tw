@@ -42,7 +42,7 @@ import { IMG001, IMG002, IMG004 } from './ponos/cuts';
 const STEP_MS = 1000 / 30;
 const CANVAS_W = 1280;
 const CANVAS_H = 720;
-const TREASURE_ICONS = ['', '🥉', '🥈', '🥇'];
+const TREASURE_ICONS = ['', '[銅]', '[銀]', '[金]'];
 const TREASURE_NAMES = ['', '粗製寶物(銅)', '普通寶物(銀)', '最高級寶物(金)'];
 
 interface Props {
@@ -676,20 +676,20 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
           </button>
         ) : null}
 
-        {battleItems?.richCat ? <span className="bc-hud-active-chip">💰土豪貓</span> : null}
-        {battleItems?.treasureRadar ? <span className="bc-hud-active-chip">📡雷達</span> : null}
-        {battleItems?.catJobs ? <span className="bc-hud-active-chip">📘XP×1.5</span> : null}
+        {battleItems?.richCat ? <span className="bc-hud-active-chip">土豪貓</span> : null}
+        {battleItems?.treasureRadar ? <span className="bc-hud-active-chip">寶物雷達</span> : null}
+        {battleItems?.catJobs ? <span className="bc-hud-active-chip">XP×1.5</span> : null}
 
         {snapshot.babyBoomTimer > 0 ? (
           <span className="bc-hud-babyboom-pill">
-            🔥 神速出擊 {Math.ceil(snapshot.babyBoomTimer / 30)}s（0円/0CD）
+            神速出擊 {Math.ceil(snapshot.babyBoomTimer / 30)}s（0円/0CD）
           </span>
         ) : null}
 
         {snapshot.timeLimitFrames > 0 ? (
           <span className="bc-hud-dojo-pill">
             ⏱ {String(Math.floor(Math.ceil(snapshot.timeLeftFrames / 30) / 60)).padStart(2, '0')}:
-            {String(Math.ceil(snapshot.timeLeftFrames / 30) % 60).padStart(2, '0')} · 🏆{' '}
+            {String(Math.ceil(snapshot.timeLeftFrames / 30) % 60).padStart(2, '0')} · 得分{' '}
             {snapshot.dojoScore.toLocaleString()}
           </span>
         ) : null}
@@ -915,7 +915,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               <span className="ribbon-zh">獲得</span>
               <SpriteNumber value={String(lastReward.xpEarned)} font="moneyBig" scale={0.94} gap={-2} />
               <span className="ribbon-zh">經驗值!!</span>
-              {lastReward.catfoodEarned > 0 ? <span className="ribbon-bonus">🥫 +{lastReward.catfoodEarned}</span> : null}
+              {lastReward.catfoodEarned > 0 ? <span className="ribbon-bonus">貓罐頭 +{lastReward.catfoodEarned}</span> : null}
               {lastReward.treasureDropped > 0 ? (
                 <span className="ribbon-bonus">
                   {TREASURE_ICONS[lastReward.treasureDropped]} {TREASURE_NAMES[lastReward.treasureDropped]}
@@ -923,11 +923,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               ) : null}
               {typeof lastReward.unlockedCatAssetId === 'number' ? (
                 <span className="ribbon-bonus">
-                  🎉 解鎖 {unitByAsset.get(lastReward.unlockedCatAssetId)?.name ?? `貓咪 #${lastReward.unlockedCatAssetId}`}
+                  解鎖 {unitByAsset.get(lastReward.unlockedCatAssetId)?.name ?? `貓咪 #${lastReward.unlockedCatAssetId}`}
                 </span>
               ) : null}
               {typeof lastReward.dojoScore === 'number' ? (
-                <span className="ribbon-bonus">🥋 {lastReward.dojoScore.toLocaleString()} ({lastReward.dojoRankLabel})</span>
+                <span className="ribbon-bonus">道場 {lastReward.dojoScore.toLocaleString()} ({lastReward.dojoRankLabel})</span>
               ) : null}
               {typeof lastReward.timedScore === 'number' ? (
                 <span className="ribbon-bonus timed">限時分數 {lastReward.timedScore.toLocaleString()}</span>
@@ -1012,17 +1012,17 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       {godOpen && snapshot.outcome === 'playing' ? (
         <div className="bc-battle-overlay" onClick={() => setGodOpen(false)}>
           <div className="bc-god-modal" onClick={(e) => e.stopPropagation()}>
-            <h2>⚡ 貓咪神（CAT GOD）· 奇蹟召喚</h2>
+            <h2>貓咪神（CAT GOD）· 奇蹟召喚</h2>
             <p className="bc-god-sub">
-              持有貓罐頭：🥫 {save.sandboxMode ? '∞（沙盒免費）' : save.catfood}
+              持有貓罐頭：{save.sandboxMode ? '∞（沙盒免費）' : save.catfood}
             </p>
             <div className="bc-god-grid">
               {(
                 [
-                  { id: 'money', title: '💰 金錢滿溢', cost: 10, desc: '立即將戰鬥錢包補滿至上限！' },
-                  { id: 'heal', title: '💚 治癒之光', cost: 10, desc: '全體己方貓咪回滿 HP 並解除所有負面狀態！' },
-                  { id: 'wrath', title: '⚡ 神之憤怒', cost: 20, desc: '對全場敵人降下天雷傷害並強力擊退！' },
-                  { id: 'babyBoom', title: '🔥 神速出擊', cost: 90, desc: '60 秒內全體貓咪 0円 且 0 冷卻無限召喚！' },
+                  { id: 'money', title: '金錢滿溢', cost: 10, desc: '立即將戰鬥錢包補滿至上限！' },
+                  { id: 'heal', title: '治癒之光', cost: 10, desc: '全體己方貓咪回滿 HP 並解除所有負面狀態！' },
+                  { id: 'wrath', title: '神之憤怒', cost: 20, desc: '對全場敵人降下天雷傷害並強力擊退！' },
+                  { id: 'babyBoom', title: '神速出擊', cost: 90, desc: '60 秒內全體貓咪 0円 且 0 冷卻無限召喚！' },
                 ] as const
               ).map((m) => (
                 <button
@@ -1045,7 +1045,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                 >
                   <div className="bc-god-m-head">
                     <b>{m.title}</b>
-                    <span>🥫 {save.sandboxMode ? 0 : m.cost}</span>
+                    <span>貓罐頭 {save.sandboxMode ? 0 : m.cost}</span>
                   </div>
                   <p>{m.desc}</p>
                 </button>
@@ -1108,8 +1108,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                       const tr = save.treasures[st.code] ?? 0;
                       return (
                         <option key={st.id} value={st.id} disabled={!unlocked}>
-                          {unlocked ? '' : '🔒 '}#{String(st.id + 1).padStart(2, '0')} {st.name}
-                          {cleared ? ' ✓' : ''} {TREASURE_ICONS[tr]}
+                          {unlocked ? '' : '（未解鎖）'}#{String(st.id + 1).padStart(2, '0')} {st.name}
+                          {cleared ? ' 已通關' : ''} {TREASURE_ICONS[tr]}
                         </option>
                       );
                     })}

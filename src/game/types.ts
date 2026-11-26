@@ -408,6 +408,7 @@ export interface GamatotoAreaDef {
   xpMin: number;
   xpMax: number;
   dropItemIds: number[];
+  banner?: string | null;
 }
 
 export interface GamatotoData {
@@ -622,6 +623,8 @@ export interface OfficialMissionDef {
   rewardItemId: number;
   rewardCount: number;
   priority: number;
+  rewardCategory?: number;
+  rewardLabel?: string;
 }
 
 export interface TalentOrbGradeDef {
@@ -649,4 +652,37 @@ export interface TalentOrbsData {
   grades: TalentOrbGradeDef[];
   orbs: TalentOrbDef[];
   slotsByAsset: Record<string, number>;
+}
+
+// ---------------------------------------------------------------------------
+// Milestone D additions
+// ---------------------------------------------------------------------------
+
+/** One sprite part of an authentic CotC (宇宙篇) chapter map, cut out of a shared atlas. */
+export interface CotcMapPartDef {
+  atlas: string;
+  atlasW: number;
+  atlasH: number;
+  cutX: number;
+  cutY: number;
+  cutW: number;
+  cutH: number;
+  x: number;
+  y: number;
+  pivotX: number;
+  pivotY: number;
+  scaleX: number;
+  scaleY: number;
+  rotationDeg: number;
+  z: number;
+}
+
+/** Authentic CotC chapter map built from atlas cuts + stage pin positions. */
+export interface CotcMapData {
+  canvas: { width: number; height: number };
+  width?: number;
+  height?: number;
+  rootPivot: { x: number; y: number };
+  parts: CotcMapPartDef[];
+  stagePins: { x: number; y: number }[];
 }

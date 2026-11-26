@@ -25,6 +25,34 @@ interface Props {
 
 const FORM_LABELS = ['一階', '二階', '三階', '四階'];
 
+type SortMode = 'id' | 'level' | 'cost' | 'rarity';
+
+const RARITY_PILLS: { id: string | null; label: string }[] = [
+  { id: null, label: '全部' },
+  { id: 'normal', label: '基本' },
+  { id: 'special', label: 'EX' },
+  { id: 'rare', label: '稀有' },
+  { id: 'super_rare', label: '激稀有' },
+  { id: 'uber_rare', label: '超激' },
+  { id: 'legend_rare', label: '傳說' },
+];
+
+const SORT_PILLS: { id: SortMode; label: string }[] = [
+  { id: 'id', label: '編號' },
+  { id: 'level', label: '等級' },
+  { id: 'cost', label: '成本' },
+  { id: 'rarity', label: '稀有度' },
+];
+
+const RARITY_ORDER: Record<string, number> = {
+  normal: 0,
+  special: 1,
+  rare: 2,
+  super_rare: 3,
+  uber_rare: 4,
+  legend_rare: 5,
+};
+
 /**
  * 1:1 PONOS Equip / 隊伍編成 Screen (libnative-lib.so 0x58191c, img008_tw + img029_tw + img015.png):
  * - Japanese Wooden Kumiko Top & Bottom Bars
@@ -38,6 +66,8 @@ export function LineupView({ save, updateSave, onBack }: Props) {
   const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
   const [selectedSlot, setSelectedSlot] = useState(0);
   const [traitFilter, setTraitFilter] = useState<string | null>(null);
+  const [rarityFilter, setRarityFilter] = useState<string | null>(null);
+  const [sortMode, setSortMode] = useState<SortMode>('id');
   const [comboModalOpen, setComboModalOpen] = useState(false);
 
   const unitByAsset = useMemo(() => {
@@ -53,14 +83,30 @@ export function LineupView({ save, updateSave, onBack }: Props) {
     for (const aid of save.unlockedAssetIds) {
       const u = unitByAsset.get(aid);
       if (!u) continue;
-      if (traitFilter) {
-        const fi = Math.min(save.catForms[aid] ?? 0, u.forms.length - 1);
-        if (!u.forms[fi]?.targets.includes(traitFilter)) continue;
-      }
+      if (rarityFilter && u.rarity !== rarityFilter) continue;
+      const fi = Math.min(save.catForms[aid] ?? 0, u.forms.length - 1);
+      if (traitFilter && !u.forms[fi]?.targets.includes(traitFilter)) continue;
       list.push(u);
     }
-    return list.sort((a, b) => a.assetId - b.assetId);
-  }, [save.unlockedAssetIds, save.catForms, unitByAsset, traitFilter]);
+    const costOf = (u: Unit) => {
+      const fi = Math.min(save.catForms[u.assetId] ?? 0, u.forms.length - 1);
+      return u.forms[fi]?.cost ?? 0;
+    };
+    if (sortMode === 'level') {
+      list.sort(
+        (a, b) => getEffectiveCatLevel(save, b.assetId) - getEffectiveCatLevel(save, a.assetId) || a.assetId - b.assetId,
+      );
+    } else if (sortMode === 'cost') {
+      list.sort((a, b) => costOf(a) - costOf(b) || a.assetId - b.assetId);
+    } else if (sortMode === 'rarity') {
+      list.sort(
+        (a, b) => (RARITY_ORDER[a.rarity] ?? 9) - (RARITY_ORDER[b.rarity] ?? 9) || a.assetId - b.assetId,
+      );
+    } else {
+      list.sort((a, b) => a.assetId - b.assetId);
+    }
+    return list;
+  }, [save, unitByAsset, traitFilter, rarityFilter, sortMode]);
 
   const lineupRefs = useMemo(
     () =>
@@ -108,6 +154,34 @@ export function LineupView({ save, updateSave, onBack }: Props) {
     });
   };
 
+  /** Sort the currently active 2x5 deck ascending by the cat's current-form production cost (empty slots to the end). */
+  const sortDeckByCost = () => {
+    updateSave((prev) => {
+      const filled = prev.lineup.filter((aid): aid is number => typeof aid === 'number');
+      const costInPrev = (aid: number) => {
+        const u = unitByAsset.get(aid);
+        if (!u) return 0;
+        const fi = Math.min(prev.catForms[aid] ?? 0, u.forms.length - 1);
+        return u.forms[fi]?.cost ?? 0;
+      };
+      const sorted = [...filled].sort((a, b) => costInPrev(a) - costInPrev(b));
+      const next: (number | null)[] = Array.from({ length: 10 }, (_, i) => sorted[i] ?? null);
+      return updateActiveLineupInSave(prev, next);
+    });
+    setSelectedSlot(0);
+  };
+
+  /** Clear every slot of the active deck so players can rebuild from scratch. */
+  const clearDeck = () => {
+    updateSave((prev) =>
+      updateActiveLineupInSave(
+        prev,
+        Array.from({ length: 10 }, () => null) as (number | null)[],
+      ),
+    );
+    setSelectedSlot(0);
+  };
+
   const cycleForm = (assetId: number, totalForms: number) => {
     const effLv = getEffectiveCatLevel(save, assetId);
     const uObj = unitByAsset.get(assetId);
@@ -126,6 +200,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
 
   return (
     <div className="ponos-cream-page ponos-lineup-page real-1to1">
+      <style>{LINEUP_TRAY_CSS}</style>
       <PonosTopBar
         titleCut={IMG008.titleLineup}
         save={save}
@@ -151,7 +226,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
               className="ponos-preset-arrow"
               onClick={() => updateSave((prev) => switchLineupSlotInSave(prev, (prev.activeLineupSlot + 9) % 10))}
             >
-              ◀
+              ‹
             </button>
             <span className="ponos-preset-label">
               出陣列表 {save.activeLineupSlot + 1}：{save.lineupNames[save.activeLineupSlot]}
@@ -161,7 +236,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
               className="ponos-preset-arrow"
               onClick={() => updateSave((prev) => switchLineupSlotInSave(prev, (prev.activeLineupSlot + 1) % 10))}
             >
-              ▶
+              ›
             </button>
             <button
               type="button"
@@ -284,14 +359,62 @@ export function LineupView({ save, updateSave, onBack }: Props) {
               <small>（持有 {unlockedUnits.length} 隻 · 點擊放入 #{selectedSlot + 1}）</small>
             </span>
             {activeCombos.length > 0 ? (
-              <span className="ponos-combo-inline">
-                ✨ 發動聯組：{activeCombos.map((c) => c.name).join('、')}
-              </span>
+              <button
+                type="button"
+                className="ponos-combo-inline"
+                onClick={() => setComboModalOpen(true)}
+                title="點選查看貓咪聯組圖鑑"
+              >
+                發動聯組 ({activeCombos.length})：{activeCombos.map((c) => c.name).join('、')}
+              </button>
             ) : (
               <span className="ponos-combo-inline muted">前排 1–5 格可發動貓咪聯組</span>
             )}
           </div>
+
+          {/* Rarity Filter + Sort Mode + Deck Convenience Actions */}
+          <div className="ponos-tray-toolbar">
+            <div className="ptb-group">
+              <span className="ptb-label">稀有度</span>
+              {RARITY_PILLS.map((r) => (
+                <button
+                  key={r.label}
+                  type="button"
+                  className={`ponos-trait-btn ptb-pill ${rarityFilter === r.id ? 'active' : ''}`}
+                  onClick={() => setRarityFilter(r.id)}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            <div className="ptb-group">
+              <span className="ptb-label">排序</span>
+              {SORT_PILLS.map((sm) => (
+                <button
+                  key={sm.id}
+                  type="button"
+                  className={`ponos-trait-btn ptb-pill ${sortMode === sm.id ? 'active' : ''}`}
+                  onClick={() => setSortMode(sm.id)}
+                >
+                  {sm.label}
+                </button>
+              ))}
+            </div>
+            <div className="ptb-group actions">
+              <button type="button" className="ponos-mini-cream-btn ptb-action" onClick={sortDeckByCost}>
+                按成本排序隊伍
+              </button>
+              <button type="button" className="ponos-mini-cream-btn ptb-action danger" onClick={clearDeck}>
+                清空隊伍
+              </button>
+            </div>
+          </div>
           <div className="ponos-unit-ribbon">
+            {unlockedUnits.length === 0 ? (
+              <div className="ponos-ribbon-empty">
+                此條件下沒有可編成的貓咪，請放寬稀有度或特性篩選。
+              </div>
+            ) : null}
             {unlockedUnits.map((unit) => {
               const fi = Math.min(save.catForms[unit.assetId] ?? 0, unit.forms.length - 1);
               const form = unit.forms[fi];
@@ -320,6 +443,9 @@ export function LineupView({ save, updateSave, onBack }: Props) {
                   <div className="ribbon-unit-foot">
                     <span className="name">{form.name}</span>
                     <span className="lv">Lv.{lv}</span>
+                    <span className="cost" title="生產成本">
+                      {form.cost ?? 0}元
+                    </span>
                   </div>
                 </button>
               );
@@ -369,3 +495,103 @@ export function LineupView({ save, updateSave, onBack }: Props) {
     </div>
   );
 }
+
+/**
+ * 1:1 PONOS Tray Toolbar polish: rarity filter + sort mode pills, deck convenience actions,
+ * clickable 發動聯組 summary and per-card 生產成本 chip. Scoped to .ponos-lineup-page.
+ */
+const LINEUP_TRAY_CSS = `
+.ponos-lineup-page .ponos-tray-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border: 2.5px solid #2b1808;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 253, 240, 0.97), rgba(247, 214, 150, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 0 rgba(43, 24, 8, 0.28);
+}
+.ponos-lineup-page .ptb-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ponos-lineup-page .ptb-group.actions {
+  margin-left: auto;
+  gap: 6px;
+}
+.ponos-lineup-page .ptb-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #6d4a1e;
+}
+.ponos-lineup-page .ptb-pill {
+  height: 26px;
+  min-width: 0;
+  padding: 0 10px;
+  border-width: 2px;
+  border-radius: 999px;
+  font-size: 11px;
+  box-shadow: 0 1px 0 rgba(43, 24, 8, 0.3);
+}
+.ponos-lineup-page .ptb-pill.active {
+  background: linear-gradient(180deg, #ffe066, #f0a92a);
+  color: #3a220a;
+}
+.ponos-lineup-page .ptb-action {
+  height: 28px;
+  padding: 0 12px;
+  border-width: 2.5px;
+  font-weight: 900;
+  box-shadow: 0 2px 0 rgba(43, 24, 8, 0.3);
+}
+.ponos-lineup-page .ptb-action.danger {
+  background: linear-gradient(180deg, #fff3f3, #f6b4b4);
+  border-color: #7f1d1d;
+  color: #7f1d1d;
+}
+.ponos-lineup-page .ptb-action:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(43, 24, 8, 0.3);
+}
+.ponos-lineup-page button.ponos-combo-inline {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  max-width: 52%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ponos-lineup-page button.ponos-combo-inline:hover {
+  background: #fde047;
+  border-color: #92400e;
+}
+.ponos-lineup-page .ponos-ribbon-empty {
+  flex: none;
+  align-self: center;
+  padding: 10px 16px;
+  border: 2px dashed #8a602c;
+  border-radius: 10px;
+  background: rgba(255, 253, 240, 0.8);
+  color: #6d4a1e;
+  font-size: 12px;
+  font-weight: 900;
+}
+.ponos-lineup-page .ribbon-unit-foot .cost {
+  flex: none;
+  padding: 0 6px;
+  border: 1.5px solid #b45309;
+  border-radius: 999px;
+  background: #fff7db;
+  color: #7c2d12;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.5;
+}
+`;
+

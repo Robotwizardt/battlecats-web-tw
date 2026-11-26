@@ -100,7 +100,7 @@ export function ChapterSelectScreen({
       shortLabel: '未來篇',
       cut: IMG011_CHAPTER.itfCard,
       unlocked: itfUnlocked,
-      bubbleText: itfUnlocked ? '迎戰異星戰士入侵！點擊選擇未來篇第 1～3 章' : '🔒 通關世界篇第 1 章「月球」後解鎖未來篇！',
+      bubbleText: itfUnlocked ? '迎戰異星戰士入侵！點擊選擇未來篇第 1～3 章' : '未解鎖：通關世界篇第 1 章「月球」後解鎖未來篇！',
       footerText: itfUnlocked ? `${getChapterGoldCount(save, 3)}/48` : '世界1月球解鎖',
       showTreasureLabel: itfUnlocked,
       onActivate: () => {
@@ -115,7 +115,7 @@ export function ChapterSelectScreen({
       shortLabel: '宇宙篇',
       cut: IMG011_CHAPTER.cotcCard,
       unlocked: cotcUnlocked,
-      bubbleText: cotcUnlocked ? '向浩瀚銀河進軍！點擊選擇宇宙篇第 1～3 章' : '🔒 通關世界篇第 1 章「月球」後解鎖宇宙篇！',
+      bubbleText: cotcUnlocked ? '向浩瀚銀河進軍！點擊選擇宇宙篇第 1～3 章' : '未解鎖：通關世界篇第 1 章「月球」後解鎖宇宙篇！',
       footerText: cotcUnlocked ? `${getChapterGoldCount(save, 6)}/48` : '世界1月球解鎖',
       showTreasureLabel: cotcUnlocked,
       onActivate: () => {
@@ -130,7 +130,7 @@ export function ChapterSelectScreen({
       shortLabel: '傳奇故事',
       cut: IMG011_CHAPTER.legendCard,
       unlocked: unlocks.sol,
-      bubbleText: unlocks.sol ? '舊傳奇 / 真傳奇 / 零傳奇全 827 關卡等著你挑戰！' : '🔒 通關世界篇第 1 章「日本（第7關）」解鎖傳奇故事！',
+      bubbleText: unlocks.sol ? '舊傳奇 / 真傳奇 / 零傳奇全 827 關卡等著你挑戰！' : '未解鎖：通關世界篇第 1 章「日本（第7關）」解鎖傳奇故事！',
       footerText: unlocks.sol ? '827 關' : '世界1第7關解鎖',
       onActivate: () => {
         if (unlocks.sol) onOpenSol();
@@ -142,7 +142,7 @@ export function ChapterSelectScreen({
       cut: IMG011_CHAPTER.eventCard,
       unlocked: unlocks.events,
       isEventCard: true,
-      bubbleText: unlocks.events ? '狂亂 / 大狂亂 / XP 游擊 / 超獸討伐活動關卡！' : '🔒 通關世界篇第 1 章「日本（第7關）」解鎖活動關卡！',
+      bubbleText: unlocks.events ? '狂亂 / 大狂亂 / XP 游擊 / 超獸討伐活動關卡！' : '未解鎖：通關世界篇第 1 章「日本（第7關）」解鎖活動關卡！',
       footerText: unlocks.events ? '活動 / 狂亂' : '世界1第7關解鎖',
       onActivate: () => {
         if (unlocks.events) onOpenEvents();
@@ -153,7 +153,7 @@ export function ChapterSelectScreen({
       shortLabel: '貓咪道場',
       cut: IMG011_CHAPTER.dojoCard,
       unlocked: unlocks.dojo,
-      bubbleText: unlocks.dojo ? '限時積分挑戰賽！測試貓咪軍團的極限火力！' : '🔒 通關世界篇第 1 章「日本（第7關）」解鎖貓咪道場！',
+      bubbleText: unlocks.dojo ? '限時積分挑戰賽！測試貓咪軍團的極限火力！' : '未解鎖：通關世界篇第 1 章「日本（第7關）」解鎖貓咪道場！',
       footerText: unlocks.dojo ? '段位道場' : '世界1第7關解鎖',
       onActivate: () => {
         if (unlocks.dojo) onOpenDojo();
@@ -166,7 +166,7 @@ export function ChapterSelectScreen({
       unlocked: unlocks.allstages,
       bubbleText: unlocks.allstages
         ? '地底迷宮與 TW 15.7.0 全部 6,429 關官方完整檔案館！'
-        : '🔒 通關世界篇第 1 章「日本（第7關）」解鎖全關卡檔案館！',
+        : '未解鎖：通關世界篇第 1 章「日本（第7關）」解鎖全關卡檔案館！',
       footerText: unlocks.allstages ? '全 6,429 關' : '世界1第7關解鎖',
       onActivate: () => {
         if (unlocks.allstages) onOpenAllStages();
@@ -185,7 +185,7 @@ export function ChapterSelectScreen({
       unlocked,
       bubbleText: unlocked
         ? `${ch.label} · 最棒的寶物 ${gold}/48 · 不死襲來 ${zCnt}/48`
-        : `🔒 通關前一章「月球」後解鎖 ${ch.label}`,
+        : `未解鎖：通關前一章「月球」後解鎖 ${ch.label}`,
       footerText: `${gold}/48`,
       showTreasureLabel: true,
       onActivate: () => {

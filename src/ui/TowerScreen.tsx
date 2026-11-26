@@ -91,7 +91,7 @@ export function TowerScreen({
         </button>
 
         <div className="bc-base-banner-title">
-          🗼 官方貓咪高塔全集（12 座塔 · {totalFloorsAll} 層）
+          官方貓咪高塔全集（12 座塔 · {totalFloorsAll} 層）
         </div>
 
         <div className="bc-resource-pills">
@@ -105,7 +105,7 @@ export function TowerScreen({
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
+          <span>統率力 {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"
@@ -113,7 +113,7 @@ export function TowerScreen({
             onClick={onUseLeadership}
             title="使用首領旗回復統率力"
           >
-            🚩 {save.leadership}
+            首領旗 {save.leadership}
           </button>
         </div>
 
@@ -155,7 +155,7 @@ export function TowerScreen({
               <span className="dot" style={{ background: t.color }} />
               <b>{t.name}</b>
               <span className="cnt">
-                {clearedCnt}/{t.floors.length}F{isLocked ? ' 🔒' : ''}
+                {clearedCnt}/{t.floors.length}F{isLocked ? ' 未解鎖' : ''}
               </span>
             </button>
           );
@@ -193,15 +193,15 @@ export function TowerScreen({
                   </span>
                   <b>{fl.name}</b>
                   {isBoss ? <span className="lv-tag">BOSS</span> : null}
-                  {!unlocked ? <span>🔒</span> : cleared ? <span className="ok">✔</span> : null}
+                  {!unlocked ? <span>未解鎖</span> : cleared ? <span className="ok">已通關</span> : null}
                 </div>
                 <div className="bc-tower-reward">
                   {rewardItem?.icon ? <img src={rewardItem.icon} alt="" /> : null}
-                  <span>{cleared ? '✔ 首通已領：' : '🎁 '}{fl.reward.label}</span>
+                  <span>{cleared ? '首通已領：' : '掉落：'}{fl.reward.label}</span>
                 </div>
                 <div className="cf-card-meta">
                   <span>城HP {fl.baseHp.toLocaleString()}</span>
-                  <span>⚡ {fl.energy}</span>
+                  <span>統率力 {fl.energy}</span>
                 </div>
               </button>
             );

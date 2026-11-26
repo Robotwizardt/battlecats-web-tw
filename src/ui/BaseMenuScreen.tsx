@@ -56,7 +56,7 @@ const CAT_QUOTES = [
  * 1:1 PONOS Official Cat Base Screen matching Miraheze Cat_Base_Menu + libnative-lib.so (0x0640ec4..0x0646cb8):
  * - Top Wooden Bar: 貓咪基地 (left) + 經驗值 XP [GOLD DIGITS] (right)
  * - Left Screen Top-to-Bottom:
- *     1) [⇄ 切換篇章] + [使用者等級 wood bar] + [📅 行事曆]
+ *     1) [⇄ 切換篇章] + [使用者等級 wood bar] + [行事曆]
  *     2) 3 Giant Yellow Buttons: 戰鬥開始!! / 升級 / 隊伍編成
  *     3) Official 3 Square Icons RIGHT BELOW 隊伍編成: 選單 / 加碼多多 / 任務 (+ 達成)
  * - Right Screen:
@@ -441,7 +441,7 @@ export function BaseMenuScreen({
                   onOpenOtoto();
                 }}
               >
-                貓咪開發隊 (8砲){!unlocks.ototo ? ' 🔒' : ''}
+                貓咪開發隊 (8砲){!unlocks.ototo ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"
@@ -452,7 +452,7 @@ export function BaseMenuScreen({
                   onOpenUserRank();
                 }}
               >
-                使用者等級 ({userRank}){!unlocks.userrank ? ' 🔒' : ''}
+                使用者等級 ({userRank}){!unlocks.userrank ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"
@@ -463,7 +463,7 @@ export function BaseMenuScreen({
                   onOpenCatfruit();
                 }}
               >
-                貓薄荷關卡 (16關){!unlocks.catfruit ? ' 🔒' : ''}
+                貓薄荷關卡 (16關){!unlocks.catfruit ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"
@@ -474,7 +474,7 @@ export function BaseMenuScreen({
                   onOpenTower();
                 }}
               >
-                12 座官方高塔 (260F){!unlocks.tower ? ' 🔒' : ''}
+                12 座官方高塔 (260F){!unlocks.tower ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"
@@ -485,7 +485,7 @@ export function BaseMenuScreen({
                   onOpenSol();
                 }}
               >
-                傳奇故事 (827關){!unlocks.sol ? ' 🔒' : ''}
+                傳奇故事 (827關){!unlocks.sol ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"
@@ -496,7 +496,7 @@ export function BaseMenuScreen({
                   onOpenEvents();
                 }}
               >
-                活動 / 狂亂 / XP{!unlocks.events ? ' 🔒' : ''}
+                活動 / 狂亂 / XP{!unlocks.events ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"
@@ -507,7 +507,7 @@ export function BaseMenuScreen({
                   onOpenAku();
                 }}
               >
-                魔界篇 (49關){!unlocks.aku ? ' 🔒' : ''}
+                魔界篇 (49關){!unlocks.aku ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"
@@ -518,7 +518,7 @@ export function BaseMenuScreen({
                   onOpenDojo();
                 }}
               >
-                貓咪道場{!unlocks.dojo ? ' 🔒' : ''}
+                貓咪道場{!unlocks.dojo ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"
@@ -529,7 +529,7 @@ export function BaseMenuScreen({
                   onOpenAllStages();
                 }}
               >
-                全 6,429 關檔案館{!unlocks.allstages ? ' 🔒' : ''}
+                全 6,429 關檔案館{!unlocks.allstages ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"

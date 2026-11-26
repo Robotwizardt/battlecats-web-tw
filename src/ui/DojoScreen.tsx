@@ -47,7 +47,7 @@ export function DojoScreen({
           </span>
         </button>
 
-        <div className="bc-base-banner-title">🥋 貓咪道場（CATCLAW DOJO）· 限時連戰積分賽</div>
+        <div className="bc-base-banner-title">貓咪道場（CATCLAW DOJO）· 限時連戰積分賽</div>
 
         <div className="bc-resource-pills">
           <span className="pill-gold">最高段位：{getDojoRankLabel(highestSingle)}</span>
@@ -59,7 +59,7 @@ export function DojoScreen({
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
+          <span>統率力 {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"
@@ -67,7 +67,7 @@ export function DojoScreen({
             onClick={onUseLeadership}
             title="使用首領旗回復統率力"
           >
-            🚩 {save.leadership}
+            首領旗 {save.leadership}
           </button>
         </div>
 
@@ -119,12 +119,12 @@ export function DojoScreen({
                 <p className="bc-dojo-desc">{st.description}</p>
                 <div className="bc-dojo-score-row">
                   <span className="best-score">
-                    🏆 最高紀錄：{best > 0 ? best.toLocaleString() : '尚未挑戰'}
+                    最高紀錄：{best > 0 ? best.toLocaleString() : '尚未挑戰'}
                   </span>
                   {best > 0 ? <span className="rank-chip">{rank}</span> : null}
                 </div>
                 <div className="cf-card-meta">
-                  <span>⚡ 統率力 {st.energy === 0 ? '免費' : st.energy}</span>
+                  <span>統率力 {st.energy === 0 ? '免費' : st.energy}</span>
                   <span>木樁城 HP {st.baseHp.toLocaleString()}</span>
                 </div>
               </button>

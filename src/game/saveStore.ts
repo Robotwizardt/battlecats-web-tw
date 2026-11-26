@@ -1609,6 +1609,45 @@ export function claimGamatotoExpeditionInSave(
   };
 }
 
+/** 喵力達 (Catamin) item ids usable to shorten a Gamatoto expedition (55=A 1h, 56=B 3h, 57=C 6h). */
+export const CATAMIN_GAMATOTO_HOURS: Record<55 | 56 | 57, number> = { 55: 1, 56: 3, 57: 6 };
+
+/**
+ * Spend one 喵力達 to cut `n` hours off the running Gamatoto expedition.
+ * Fails when no expedition is running or the 喵力達 count is empty (bypassed in sandbox mode).
+ */
+export function useCataminForGamatotoInSave(
+  save: SaveData,
+  cataminItemId: 55 | 56 | 57,
+  nowMs: number = Date.now(),
+): { ok: boolean; error?: string; next: SaveData; reducedHours?: number; finishedNow?: boolean } {
+  if (save.gamatoto.activeAreaId === null || save.gamatoto.endsAt === null || save.gamatoto.endsAt <= nowMs) {
+    return { ok: false, error: '目前沒有進行中的探險', next: save };
+  }
+  if (!save.sandboxMode && (save.items[cataminItemId] ?? 0) < 1) {
+    return { ok: false, error: '喵力達數量不足', next: save };
+  }
+
+  const reducedHours = CATAMIN_GAMATOTO_HOURS[cataminItemId];
+  const nextEndsAt = Math.max(nowMs, save.gamatoto.endsAt - reducedHours * 3600_000);
+
+  const nextItems = { ...save.items };
+  if (!save.sandboxMode) {
+    nextItems[cataminItemId] = Math.max(0, (nextItems[cataminItemId] ?? 0) - 1);
+  }
+
+  return {
+    ok: true,
+    next: {
+      ...save,
+      items: nextItems,
+      gamatoto: { ...save.gamatoto, endsAt: nextEndsAt },
+    },
+    reducedHours,
+    finishedNow: nextEndsAt <= nowMs,
+  };
+}
+
 export function spendCatfoodForMiracleInSave(
   save: SaveData,
   cost: number,
@@ -1946,6 +1985,8 @@ export function claimMissionRewardInSave(
     leadership?: number;
     itemId?: number;
     itemCount?: number;
+    unlockUnitAssetId?: number;
+    unlockTrueFormAssetId?: number;
   },
 ): { next: SaveData; ok: boolean; error?: string } {
   if (save.claimedMissions.includes(missionId)) {
@@ -1958,6 +1999,32 @@ export function claimMissionRewardInSave(
   if (typeof reward.itemId === 'number' && reward.itemCount) {
     nextItems[reward.itemId] = (nextItems[reward.itemId] ?? 0) + reward.itemCount;
   }
+
+  // Rare mission rewards that hand over a unit or unlock its third form outright.
+  let unlockedAssetIds = save.unlockedAssetIds;
+  let catLevels = save.catLevels;
+  let catForms = save.catForms;
+  let evolvedTrueForms = save.evolvedTrueForms;
+
+  const unlockUnit = reward.unlockUnitAssetId;
+  if (Number.isFinite(unlockUnit) && (unlockUnit as number) >= 0 && !unlockedAssetIds.includes(unlockUnit as number)) {
+    const aid = unlockUnit as number;
+    unlockedAssetIds = [...unlockedAssetIds, aid].sort((a, b) => a - b);
+    catLevels = { ...catLevels, [aid]: catLevels[aid] ?? 1 };
+    catForms = { ...catForms, [aid]: catForms[aid] ?? 0 };
+  }
+
+  const unlockTrueForm = reward.unlockTrueFormAssetId;
+  if (Number.isFinite(unlockTrueForm) && (unlockTrueForm as number) >= 0) {
+    const aid = unlockTrueForm as number;
+    if (!unlockedAssetIds.includes(aid)) {
+      unlockedAssetIds = [...unlockedAssetIds, aid].sort((a, b) => a - b);
+      catLevels = { ...catLevels, [aid]: catLevels[aid] ?? 1 };
+    }
+    evolvedTrueForms = { ...evolvedTrueForms, [aid]: true };
+    catForms = { ...catForms, [aid]: 2 };
+  }
+
   return {
     ok: true,
     next: {
@@ -1969,6 +2036,10 @@ export function claimMissionRewardInSave(
       normalTickets: save.normalTickets + (reward.normalTickets ?? 0),
       leadership: save.leadership + (reward.leadership ?? 0),
       items: nextItems,
+      unlockedAssetIds,
+      catLevels,
+      catForms,
+      evolvedTrueForms,
       claimedMissions: [...save.claimedMissions, missionId],
     },
   };

@@ -50,11 +50,11 @@ export function AkuRealmsScreen({
           </span>
         </button>
 
-        <div className="bc-base-banner-title">😈 魔界篇（AKU REALMS）· 全 49 關</div>
+        <div className="bc-base-banner-title">魔界篇（AKU REALMS）· 全 49 關</div>
 
         <div className="bc-resource-pills">
           <span className={sealBroken ? 'pill-gold' : 'pill-aku'}>
-            {sealBroken ? '✨ 祭壇封印已完全解除！' : `😈 惡魔祭壇封印：Lv.${altarCap} 上限`}
+            {sealBroken ? '祭壇封印已完全解除！' : `惡魔祭壇封印：Lv.${altarCap} 上限`}
           </span>
           <span className="pill-dark">已解放 {cleared} / 49</span>
         </div>
@@ -75,7 +75,7 @@ export function AkuRealmsScreen({
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
+          <span>統率力 {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"
@@ -83,7 +83,7 @@ export function AkuRealmsScreen({
             onClick={onUseLeadership}
             title="使用首領旗回復統率力"
           >
-            🚩 {save.leadership}
+            首領旗 {save.leadership}
           </button>
         </div>
 
@@ -128,11 +128,11 @@ export function AkuRealmsScreen({
                   <span className="bc-aku-num">#{String(st.id + 1).padStart(2, '0')}</span>
                   <b>{st.name}</b>
                   {isFinal ? <span className="lv-tag">破封最終戰</span> : null}
-                  {!unlocked ? <span className="bc-aku-lock">🔒</span> : null}
+                  {!unlocked ? <span className="bc-aku-lock">未解鎖</span> : null}
                 </div>
                 <div className="cf-card-meta">
                   <span>敵城 HP {st.baseHp.toLocaleString()}</span>
-                  <span>⚡ {st.energy}</span>
+                  <span>統率力 {st.energy}</span>
                   <span>通關 {clears} 次</span>
                 </div>
               </button>

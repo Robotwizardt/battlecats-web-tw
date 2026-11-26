@@ -64,7 +64,7 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
       return;
     }
     onUpdateSave((prev) => claimUserRankRewardInSave(prev, m).next);
-    flash(`👑 Rank ${m.rank}：${res.summary ?? m.message}`);
+    flash(`Rank ${m.rank}：${res.summary ?? m.message}`);
   };
 
   const claimAll = () => {
@@ -83,7 +83,7 @@ export function UserRankScreen({ save, onUpdateSave, onBack }: Props) {
       }
       return cur;
     });
-    flash(`🎉 已領取 ${claimableList.length} 項使用者等級獎勵（附首領旗 ×${claimableList.length}）！`);
+    flash(`已領取 ${claimableList.length} 項使用者等級獎勵（附首領旗 ×${claimableList.length}）！`);
   };
 
   return (

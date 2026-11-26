@@ -155,12 +155,12 @@ export function AllStagesScreen({
         </button>
 
         <div className="bc-base-banner-title">
-          🌍 全關卡檔案館 · TW 15.7.0 總收錄 {summary.totalAllStages.toLocaleString()} 關（檔案庫 {summary.packStages.toLocaleString()} 關 / {summary.packMaps} 地圖）
+          全關卡檔案館 · TW 15.7.0 總收錄 {summary.totalAllStages.toLocaleString()} 關（檔案庫 {summary.packStages.toLocaleString()} 關 / {summary.packMaps} 地圖）
         </div>
 
         <div className="bc-resource-pills">
           <button type="button" className="bc-mini-dev" onClick={onOpenLineup}>
-            ⚔ 調整編隊
+            調整編隊
           </button>
           <span className="pill-gold">全遊戲通關：{totalClearedArchive}</span>
         </div>
@@ -170,7 +170,7 @@ export function AllStagesScreen({
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
+          <span>統率力 {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"
@@ -178,7 +178,7 @@ export function AllStagesScreen({
             onClick={onUseLeadership}
             title="使用首領旗回復統率力"
           >
-            🚩 {save.leadership}
+            首領旗 {save.leadership}
           </button>
         </div>
 
@@ -251,7 +251,7 @@ export function AllStagesScreen({
               setPage(0);
             }}
           >
-            🎁 僅看掉貓關卡 ({summary.dropUnitStages})
+            僅看掉貓關卡 ({summary.dropUnitStages})
           </button>
         </div>
       </div>
@@ -296,7 +296,7 @@ export function AllStagesScreen({
                     <span>
                       通關 {clearedInMap}/{m.stageCount}
                     </span>
-                    {m.dropUnitCount > 0 ? <span className="drop-pill">🎁 掉貓 ×{m.dropUnitCount}</span> : null}
+                    {m.dropUnitCount > 0 ? <span className="drop-pill">掉落：掉貓 ×{m.dropUnitCount}</span> : null}
                   </div>
                 </button>
               );
@@ -332,12 +332,12 @@ export function AllStagesScreen({
                         <div className="st-title-row">
                           <span className="st-num">#{idx + 1}</span>
                           <b>{st.name}</b>
-                          {clears > 0 ? <span className="ok">✔ ×{clears}</span> : null}
-                          {st.hasRestriction ? <span className="rest-pill">⚠ 出擊限制</span> : null}
+                          {clears > 0 ? <span className="ok">已通關 ×{clears}</span> : null}
+                          {st.hasRestriction ? <span className="rest-pill">限制：出擊限制</span> : null}
                         </div>
                         <div className="st-meta-row">
-                          <span>⚡ 統率力 {st.energy}</span>
-                          <span>🏰 城HP {st.baseHp.toLocaleString()}</span>
+                          <span>統率力 {st.energy}</span>
+                          <span>城血 {st.baseHp.toLocaleString()}</span>
                           {dropUnit ? (
                             <span className="st-drop-chip unit">
                               {dropUnit.icon ? <img src={dropUnit.icon} alt="" /> : null}

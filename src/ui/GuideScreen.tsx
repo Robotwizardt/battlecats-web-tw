@@ -202,7 +202,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
               setPage(0);
             }}
           >
-            🐱 貓咪圖鑑 ({unitsReq.data.length})
+            貓咪圖鑑 ({unitsReq.data.length})
           </button>
           <button
             type="button"
@@ -212,7 +212,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
               setPage(0);
             }}
           >
-            👾 敵人圖鑑 ({enemiesReq.data.length})
+            敵人圖鑑 ({enemiesReq.data.length})
           </button>
         </div>
 

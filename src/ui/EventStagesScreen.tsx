@@ -64,16 +64,16 @@ export function EventStagesScreen({
 
         <div className="bc-upgrade-tabs">
           <button type="button" className={catTab === 'crazed' ? 'active' : ''} onClick={() => setCatTab('crazed')}>
-            🔥 狂亂降臨 (9)
+            狂亂降臨 (9)
           </button>
           <button type="button" className={catTab === 'manic' ? 'active' : ''} onClick={() => setCatTab('manic')}>
-            💀 大狂亂降臨 (9)
+            大狂亂降臨 (9)
           </button>
           <button type="button" className={catTab === 'xp' ? 'active' : ''} onClick={() => setCatTab('xp')}>
-            ✨ 經驗值 (4)
+            經驗值 (4)
           </button>
           <button type="button" className={catTab === 'behemoth' ? 'active' : ''} onClick={() => setCatTab('behemoth')}>
-            💎 獸石狩獵 (10)
+            獸石狩獵 (10)
           </button>
         </div>
 
@@ -86,7 +86,7 @@ export function EventStagesScreen({
 
       <div className="bc-cf-prep-row">
         <div className="bc-energy-pill">
-          <span>⚡ {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
+          <span>統率力 {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
           <button
             type="button"
             className="bc-flag-btn"
@@ -94,7 +94,7 @@ export function EventStagesScreen({
             onClick={onUseLeadership}
             title="使用首領旗回復統率力"
           >
-            🚩 {save.leadership}
+            首領旗 {save.leadership}
           </button>
         </div>
 
@@ -175,22 +175,22 @@ export function EventStagesScreen({
                     <div className="bc-ev-reward-line">
                       {rewardForm ? (
                         <span className={alreadyUnlocked ? 'ok' : 'gold'}>
-                          {alreadyUnlocked ? '✔ 已取得：' : '🎁 通關解鎖：'}
+                          {alreadyUnlocked ? '已取得：' : '通關解鎖：'}
                           {rewardForm.name}
                         </span>
                       ) : st.dropItemPool && st.dropItemPool.length > 0 ? (
                         <span className="gold">
-                          💎 掉落：{st.dropItemPool.slice(0, 3).map((id) => itemById.get(id)?.name ?? `#${id}`).join(' / ')}
+                          掉落：{st.dropItemPool.slice(0, 3).map((id) => itemById.get(id)?.name ?? `#${id}`).join(' / ')}
                         </span>
                       ) : (
-                        <span className="gold">✨ 基礎通關獎勵 +{st.bonusXp.toLocaleString()} XP</span>
+                        <span className="gold">基礎通關獎勵 +{st.bonusXp.toLocaleString()} XP</span>
                       )}
                     </div>
                   </div>
                 </div>
                 <div className="cf-card-meta">
                   <span>敵城 HP {st.baseHp.toLocaleString()}</span>
-                  <span>⚡ 統率力 {st.energy}</span>
+                  <span>統率力 {st.energy}</span>
                   <span>通關 {clears} 次</span>
                 </div>
               </button>

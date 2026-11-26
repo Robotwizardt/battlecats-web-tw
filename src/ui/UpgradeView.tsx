@@ -41,7 +41,7 @@ import { TalentOrbModal } from './TalentOrbModal';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
-import { IMG006, IMG008, IMG022, IMG023, type CutRect } from './ponos/cuts';
+import { IMG006, IMG008, IMG010, IMG022, IMG023, type CutRect } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -286,7 +286,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 {plus > 0 ? `+${plus}` : ''} / {cap}
               </span>
               {t.maxPlus > 0 ? <span>藍球 +{plus}/{t.maxPlus}</span> : <span>上限 Lv.{t.maxLv}（無藍球）</span>}
-              {techCapHint ? <span className="cap-hint">🔓 {techCapHint}</span> : null}
+              {techCapHint ? <span className="cap-hint">上限提示：{techCapHint}</span> : null}
             </div>
           </div>
 
@@ -324,7 +324,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                   const res = buyCatFromShopInSave(save, unit);
                   if (res.ok) {
                     updateSave(() => res.next);
-                    flash(`🎉 成功取得「${unit.name}」！已加入隊伍可編組清單`);
+                    flash(`成功取得「${unit.name}」！已加入隊伍可編組清單`);
                   } else {
                     flash(res.error ?? '無法購買');
                   }
@@ -339,8 +339,8 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
             <div className="ponos-upg-notch-right-meta">
               <span>
                 {stageOk
-                  ? `✔ 已達解鎖條件（世界1 第${reqStage}關）`
-                  : `🔒 需通關世界1 第${reqStage}關（目前 ${eoc1Cleared}/48）`}
+                  ? `已達成：世界1 第${reqStage}關`
+                  : `未解鎖：需通關世界1 第${reqStage}關（目前 ${eoc1Cleared}/48）`}
               </span>
             </div>
           </div>
@@ -350,7 +350,15 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               {form0?.description || '通過指定世界篇關卡即可直接取得加入貓咪軍團！'}
             </p>
             <div className="upg-desc-sub">
-              {isCf ? `EX 特別貓商店 · 價格 🥫 ${price} 貓罐頭` : `基本角色解鎖 · 需要 ${price.toLocaleString()} XP`}
+              {isCf ? (
+                <span className="upg-price-row">
+                  EX 特別貓商店 · 價格
+                  <SpriteCut cut={IMG006.catfoodCan} scale={0.55} />
+                  {price} 貓罐頭
+                </span>
+              ) : (
+                `基本角色解鎖 · 需要 ${price.toLocaleString()} XP`
+              )}
             </div>
           </div>
         </div>
@@ -478,7 +486,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
             <span>ATK {(curStats.attacks[0]?.damage ?? 0).toLocaleString()}</span>
             <span>射程 {form.range ?? 140}</span>
             <span>成本 {curStats.cost}元</span>
-            {capHint ? <span className="cap-hint">🔓 {capHint}</span> : null}
+            {capHint ? <span className="cap-hint">上限提示：{capHint}</span> : null}
           </div>
         </div>
 
@@ -506,6 +514,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
 
   return (
     <div className="ponos-cream-page ponos-upgrade-page real-1to1">
+      <style>{UPGRADE_STORAGE_CSS}</style>
       <PonosTopBar
         titleCut={IMG008.titleUpgrade}
         save={save}
@@ -559,7 +568,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                   onClick={() => stepCarousel(-1)}
                   title="上一個"
                 >
-                  ◀
+                  ‹
                 </button>
               ) : null}
 
@@ -709,7 +718,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                   onClick={() => stepCarousel(1)}
                   title="下一個"
                 >
-                  ▶
+                  ›
                 </button>
               ) : null}
             </div>
@@ -723,6 +732,64 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
       {/* VIEW 2: CAT STORAGE + NORMAL GACHA BLUE ORB EXCHANGE */}
       {dockView === 'storage' ? (
         <div className="ponos-upgrade-subview">
+          {/* PONOS Storage Header Card: img010_tw 儲藏庫 icon + text, live counts, NP badge, clean batch actions */}
+          <div className="ponos-storage-hero">
+            <div className="psh-brand">
+              <SpriteCut cut={IMG010.storageIcon} scale={0.92} />
+              <div className="psh-brand-text">
+                <SpriteCut cut={IMG010.storageText} scale={0.9} />
+                <small>貓咪儲藏庫・藍球倉庫</small>
+              </div>
+            </div>
+            <div className="psh-stats">
+              <span className="psh-count">
+                儲藏庫 {save.storage.length} 隻 · 藍球 {save.blueOrbStorage.length} 顆
+              </span>
+              <span className="psh-np" title="本能點數 NP">
+                <SpriteCut cut={IMG022.npHeldLabel} scale={0.62} />
+                <b>{save.np}</b>
+              </span>
+            </div>
+            <div className="psh-actions">
+              <button
+                type="button"
+                className="primary"
+                disabled={save.storage.length === 0}
+                onClick={() => {
+                  updateSave((prev) => {
+                    let cur = prev;
+                    while (cur.storage.length > 0) {
+                      cur = resolveStorageItemInSave(cur, 0, 'use', unitByAsset).next;
+                    }
+                    return cur;
+                  });
+                  flash('已將儲藏庫全部貓咪使用完畢');
+                }}
+              >
+                全部使用
+              </button>
+              <button
+                type="button"
+                disabled={save.storage.length === 0}
+                onClick={() => {
+                  let totalNp = 0;
+                  updateSave((prev) => {
+                    let cur = prev;
+                    while (cur.storage.length > 0) {
+                      const r = resolveStorageItemInSave(cur, 0, 'np', unitByAsset);
+                      totalNp += r.gained ?? 0;
+                      cur = r.next;
+                    }
+                    return cur;
+                  });
+                  flash(`已全部兌換為 +${totalNp} NP！`);
+                }}
+              >
+                全部換 NP
+              </button>
+            </div>
+          </div>
+
           <div className="ponos-cream-card blueorb">
             <div className="blueorb-head">
               <div>
@@ -731,19 +798,20 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               </div>
               <button
                 type="button"
-                className="bc-gold-btn primary"
+                className="bc-gold-btn primary blueorb-exchange-btn"
                 disabled={!save.sandboxMode && save.blueOrbStorage.length < 5}
                 onClick={() => {
                   const res = exchangeBlueOrbsForRareTicketInSave(save);
                   if (res.ok) {
                     updateSave(() => res.next);
-                    flash('🎟 成功以 5 顆藍球兌換 1 張稀有轉蛋券！');
+                    flash('成功以 5 顆藍球兌換 1 張稀有轉蛋券！');
                   } else {
                     flash(res.error ?? '藍球不足');
                   }
                 }}
               >
-                🎟 5 藍球 → 1 稀有券 ({save.blueOrbStorage.length}/5)
+                <span className="exchange-lbl">5 藍球 → 1 稀有轉蛋券</span>
+                <span className="exchange-count">{save.blueOrbStorage.length}/5</span>
               </button>
             </div>
             {save.blueOrbStorage.length > 0 ? (
@@ -776,45 +844,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
 
           <div className="ponos-subview-head">
             <b>貓咪儲藏庫（共 {save.storage.length} 隻 · 可選「使用 (+1)」、「換 XP」或「換 NP」）</b>
-            {save.storage.length > 0 ? (
-              <div className="bc-storage-batch">
-                <button
-                  type="button"
-                  className="bc-gold-btn primary"
-                  onClick={() => {
-                    updateSave((prev) => {
-                      let cur = prev;
-                      while (cur.storage.length > 0) {
-                        cur = resolveStorageItemInSave(cur, 0, 'use', unitByAsset).next;
-                      }
-                      return cur;
-                    });
-                    flash('已將儲藏庫全部貓咪使用完畢');
-                  }}
-                >
-                  全部使用
-                </button>
-                <button
-                  type="button"
-                  className="bc-gold-btn"
-                  onClick={() => {
-                    let totalNp = 0;
-                    updateSave((prev) => {
-                      let cur = prev;
-                      while (cur.storage.length > 0) {
-                        const r = resolveStorageItemInSave(cur, 0, 'np', unitByAsset);
-                        totalNp += r.gained ?? 0;
-                        cur = r.next;
-                      }
-                      return cur;
-                    });
-                    flash(`已全部兌換為 +${totalNp} NP！`);
-                  }}
-                >
-                  全部換 NP
-                </button>
-              </div>
-            ) : null}
+            <span className="storage-head-note">使用可對已持有貓咪 +1，或解鎖新貓咪</span>
           </div>
 
           {save.storage.length === 0 ? (
@@ -828,13 +858,16 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 const npVal = RARITY_NP_VALUE[rarity] ?? 5;
                 const xpVal = RARITY_XP_VALUE[rarity] ?? 30000;
                 return (
-                  <div key={`${aid}-${idx}`} className={`bc-storage-card rarity-${rarity}`}>
+                  <div key={`${aid}-${idx}`} className={`bc-storage-card ponos-real rarity-${rarity}`}>
                     <div className="bc-storage-top">
                       {u?.icon ? <img src={u.icon} alt="" draggable={false} /> : <span>#{aid + 1}</span>}
-                      <div>
+                      <div className="bc-storage-meta">
                         <b>{u?.name ?? `貓咪 #${aid + 1}`}</b>
+                        <span className="bc-storage-rarity">{u?.rarityLabel ?? rarity}</span>
                         <div className="bc-storage-sub">
-                          {u?.rarityLabel ?? rarity} · {owned ? '已持有 (+1)' : 'NEW!'}
+                          <span className={owned ? 'storage-status-plus' : 'storage-status-new'}>
+                            {owned ? '已持有 +1' : 'NEW!'}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -931,8 +964,11 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
             <div className="save-stats" style={{ marginBottom: 10 }}>
               通關 <b>{clearedCount}</b> 關 · 寶物 金{treas.goldCount} 銀{treas.silverCount} 銅{treas.bronzeCount}（
               {treas.pct}%）<br />
-              🥫 貓罐頭 {save.catfood} · NP {save.np} · 🎫 銀券 {save.normalTickets} · 🎟 金券 {save.rareTickets} · 模式：
-              <b>{save.sandboxMode ? '沙盒測試' : '原版零起步養成'}</b>
+              <SpriteCut cut={IMG006.catfoodCan} scale={0.5} />
+              貓罐頭 {save.catfood} ·
+              <SpriteCut cut={IMG022.npHeldLabel} scale={0.5} />
+              {save.np} · 銀券 {save.normalTickets} · 金券 {save.rareTickets} · 模式：
+              <b>{save.sandboxMode ? '沙盒テスト' : '原版零起步養成'}</b>
             </div>
             <div className="save-btn-row" style={{ marginBottom: 10 }}>
               <button
@@ -952,19 +988,19 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 className="danger"
                 onClick={() => {
                   updateSave(() => createDefaultSave());
-                  flash('🌱 已重置為「原版零起步開荒檔」（僅 Lv.1 貓咪）');
+                  flash('已重置為「原版零起步開荒檔」（僅 Lv.1 貓咪）');
                 }}
               >
-                🌱 重置零起步檔
+                重置零起步檔
               </button>
               <button
                 type="button"
                 onClick={() => {
                   updateSave(() => createSandboxSave());
-                  flash('🧪 已載入「沙盒滿配測試檔」');
+                  flash('已載入「沙盒滿配測試檔」');
                 }}
               >
-                🧪 載入沙盒滿配檔
+                載入沙盒滿配檔
               </button>
             </div>
             <textarea
@@ -1022,7 +1058,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 <img src={(evolveModalUnit.forms[1]?.icon || evolveModalUnit.icon)!} alt="" />
                 <span>{evolveModalUnit.forms[1]?.name ?? evolveModalUnit.name}</span>
               </div>
-              <span className="evo-arrow">➜</span>
+              <span className="evo-arrow">→</span>
               <div className="evo-form-box target">
                 <img src={(evolveModalUnit.forms[2]?.icon || evolveModalUnit.icon)!} alt="" />
                 <span>{evolveModalUnit.forms[2]?.name ?? '第三形態'}</span>
@@ -1091,7 +1127,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 {ultraModalUnit.forms[2]?.icon ? <img src={ultraModalUnit.forms[2].icon} alt="" /> : null}
                 <span>{ultraModalUnit.forms[2]?.name}</span>
               </div>
-              <span className="bc-evolve-arrow">➔</span>
+              <span className="bc-evolve-arrow">→</span>
               <div className="bc-evolve-form target">
                 {ultraModalUnit.forms[3]?.icon ? <img src={ultraModalUnit.forms[3].icon} alt="" /> : null}
                 <b>{ultraModalUnit.forms[3]?.name}</b>
@@ -1222,3 +1258,217 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     </div>
   );
 }
+
+/**
+ * 1:1 PONOS Storage polish (img010_tw 儲藏庫 hero card + warm cream/wood storage cards).
+ * Scoped to .ponos-upgrade-page so it never leaks into other screens.
+ */
+const UPGRADE_STORAGE_CSS = `
+.ponos-upgrade-page .ponos-storage-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  border: 3px solid #2b1808;
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 170% at 0% 0%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, #fff8e1 0%, #f8d78c 56%, #e8b05a 100%);
+  box-shadow: 0 4px 0 rgba(43, 24, 8, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.75);
+  color: #2b1808;
+}
+.ponos-upgrade-page .ponos-storage-hero::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1.5px dashed rgba(139, 94, 32, 0.45);
+  border-radius: 10px;
+  pointer-events: none;
+}
+.ponos-upgrade-page .psh-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ponos-upgrade-page .psh-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 0;
+}
+.ponos-upgrade-page .psh-brand-text small {
+  line-height: 1.25;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #7a4d12;
+}
+.ponos-upgrade-page .psh-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ponos-upgrade-page .psh-count {
+  padding: 5px 13px;
+  border: 2px solid #2b1808;
+  border-radius: 999px;
+  background: rgba(255, 253, 240, 0.94);
+  font-size: 13px;
+  font-weight: 900;
+  color: #3a220a;
+  white-space: nowrap;
+}
+.ponos-upgrade-page .psh-np {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px 3px 4px;
+  border: 2px solid #4c1d95;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ede9fe, #c4b5fd);
+  line-height: 0;
+}
+.ponos-upgrade-page .psh-np b {
+  line-height: 1.15;
+  font-size: 14px;
+  font-weight: 900;
+  color: #3b0764;
+}
+.ponos-upgrade-page .psh-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ponos-upgrade-page .psh-actions button {
+  height: 34px;
+  padding: 0 16px;
+  border: 3px solid #4a2c0c;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff9e3, #ffd766);
+  box-shadow: 0 3px 0 rgba(74, 44, 12, 0.5);
+  color: #3a220a;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.ponos-upgrade-page .psh-actions button.primary {
+  background: linear-gradient(180deg, #ffe066, #f5a623);
+}
+.ponos-upgrade-page .psh-actions button:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.ponos-upgrade-page .psh-actions button:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(74, 44, 12, 0.5);
+}
+.ponos-upgrade-page .blueorb-exchange-btn .exchange-count {
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(43, 24, 8, 0.72);
+  color: #ffe26a;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 18px;
+}
+.ponos-upgrade-page .blueorb-exchange-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ponos-upgrade-page .blueorb-exchange-btn .exchange-lbl {
+  font-size: 12px;
+  font-weight: 900;
+}
+.ponos-upgrade-page .storage-head-note {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6d4a1e;
+}
+.ponos-upgrade-page .upg-price-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ponos-upgrade-page .bc-storage-card.ponos-real {
+  position: relative;
+  padding: 10px 10px 9px;
+  border: 3px solid #4a2c0c;
+  border-left: 8px solid var(--rarity, #9aa0a6);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdf4 0%, #ffeec4 60%, #f6d79b 100%);
+  box-shadow: 0 3px 0 rgba(74, 44, 12, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: #23150a;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.ponos-upgrade-page .bc-storage-card.ponos-real:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 rgba(74, 44, 12, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-top img {
+  width: 58px;
+  height: 48px;
+  object-fit: contain;
+  border: 2px solid #4a2c0c;
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 35%, #fffdf3, #f0d9a6 78%);
+}
+.ponos-upgrade-page .bc-storage-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+.ponos-upgrade-page .bc-storage-meta b {
+  font-size: 13px;
+  font-weight: 900;
+  color: #2b1808;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.ponos-upgrade-page .bc-storage-rarity {
+  padding: 0 6px;
+  border: 1.5px solid #8a602c;
+  border-radius: 999px;
+  background: rgba(255, 253, 240, 0.9);
+  font-size: 10px;
+  font-weight: 900;
+  color: #7a4d12;
+  line-height: 1.5;
+}
+.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-sub {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #7a4d12;
+}
+.ponos-upgrade-page .storage-status-new {
+  color: #b91c1c;
+  letter-spacing: 0.04em;
+}
+.ponos-upgrade-page .storage-status-plus {
+  color: #166534;
+}
+.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-btns button {
+  height: 31px;
+  border: 2px solid #4a2c0c;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 2px 0 rgba(74, 44, 12, 0.38);
+  cursor: pointer;
+}
+.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-btns button:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(74, 44, 12, 0.38);
+}
+`;
