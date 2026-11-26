@@ -6,6 +6,81 @@ import type { BattleAudioEvent } from '../battle/types';
  * original CAF->WAV SFX (/assets/audio/XXX.wav) via Web Audio API.
  */
 
+const AUDIO_PREFS_KEY = 'nyanko_audio_prefs_v1';
+
+export interface AudioPrefs {
+  bgmMuted: boolean;
+  sfxMuted: boolean;
+  bgmVolume: number;
+  sfxVolume: number;
+}
+
+const DEFAULT_AUDIO_PREFS: AudioPrefs = {
+  bgmMuted: false,
+  sfxMuted: false,
+  bgmVolume: 0.4,
+  sfxVolume: 0.55,
+};
+
+function clampVolume(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
+}
+
+function loadAudioPrefs(): AudioPrefs {
+  try {
+    if (typeof localStorage === 'undefined') return { ...DEFAULT_AUDIO_PREFS };
+    const raw = localStorage.getItem(AUDIO_PREFS_KEY);
+    if (!raw) return { ...DEFAULT_AUDIO_PREFS };
+    const parsed = JSON.parse(raw) as Partial<AudioPrefs> | null;
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_AUDIO_PREFS };
+    return {
+      bgmMuted:
+        typeof parsed.bgmMuted === 'boolean' ? parsed.bgmMuted : DEFAULT_AUDIO_PREFS.bgmMuted,
+      sfxMuted:
+        typeof parsed.sfxMuted === 'boolean' ? parsed.sfxMuted : DEFAULT_AUDIO_PREFS.sfxMuted,
+      bgmVolume:
+        typeof parsed.bgmVolume === 'number'
+          ? clampVolume(parsed.bgmVolume)
+          : DEFAULT_AUDIO_PREFS.bgmVolume,
+      sfxVolume:
+        typeof parsed.sfxVolume === 'number'
+          ? clampVolume(parsed.sfxVolume)
+          : DEFAULT_AUDIO_PREFS.sfxVolume,
+    };
+  } catch {
+    return { ...DEFAULT_AUDIO_PREFS };
+  }
+}
+
+function saveAudioPrefs(prefs: AudioPrefs): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify(prefs));
+    }
+  } catch {
+    // Storage unavailable / quota exceeded: keep preferences in memory only.
+  }
+}
+
+// Prefs are shared by every SoundManager instance so toggling mute or volume in
+// one screen (menu, battle, settings) is reflected everywhere immediately.
+let audioPrefs: AudioPrefs = loadAudioPrefs();
+const prefsListeners = new Set<(prefs: AudioPrefs) => void>();
+
+function commitPrefs(patch: Partial<AudioPrefs>): void {
+  audioPrefs = { ...audioPrefs, ...patch };
+  saveAudioPrefs(audioPrefs);
+  const snapshot = { ...audioPrefs };
+  for (const listener of prefsListeners) {
+    try {
+      listener(snapshot);
+    } catch {
+      // A faulty subscriber must never break audio playback.
+    }
+  }
+}
+
 // Canonical PONOS sound IDs (verified in Server/Audio & BCU SoundHandler)
 const SFX_ID_MAP: Record<BattleAudioEvent, number> = {
   spawn: 11,     // 011.wav: cat deploy / button confirm
@@ -35,20 +110,57 @@ export class SoundManager {
   private currentBgmId: number | null = null;
   private buffers = new Map<number, AudioBuffer>();
   private loading = new Map<number, Promise<AudioBuffer | null>>();
-  private muted = false;
-  private bgmVolume = 0.4;
-  private sfxVolume = 0.55;
   private lastHitTime = 0;
 
+  getPrefs(): AudioPrefs {
+    return { ...audioPrefs };
+  }
+
+  subscribe(listener: (prefs: AudioPrefs) => void): () => void {
+    prefsListeners.add(listener);
+    return () => {
+      prefsListeners.delete(listener);
+    };
+  }
+
   isMuted(): boolean {
-    return this.muted;
+    return audioPrefs.bgmMuted && audioPrefs.sfxMuted;
   }
 
   setMuted(muted: boolean): void {
-    this.muted = muted;
+    commitPrefs({ bgmMuted: muted, sfxMuted: muted });
     if (this.bgmAudio) {
       this.bgmAudio.muted = muted;
+      if (!muted && this.bgmAudio.paused) {
+        void this.bgmAudio.play().catch(() => {});
+      }
     }
+  }
+
+  setBgmMuted(muted: boolean): void {
+    commitPrefs({ bgmMuted: muted });
+    if (this.bgmAudio) {
+      this.bgmAudio.muted = muted;
+      if (!muted && this.bgmAudio.paused) {
+        void this.bgmAudio.play().catch(() => {});
+      }
+    }
+  }
+
+  setSfxMuted(muted: boolean): void {
+    commitPrefs({ sfxMuted: muted });
+  }
+
+  setBgmVolume(vol: number): void {
+    const bgmVolume = clampVolume(vol);
+    commitPrefs({ bgmVolume });
+    if (this.bgmAudio) {
+      this.bgmAudio.volume = bgmVolume;
+    }
+  }
+
+  setSfxVolume(vol: number): void {
+    commitPrefs({ sfxVolume: clampVolume(vol) });
   }
 
   private ensureContext(): AudioContext | null {
@@ -100,14 +212,14 @@ export class SoundManager {
   }
 
   playSfxId(id: number, gainScale = 1): void {
-    if (this.muted) return;
+    if (audioPrefs.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
     const buf = this.buffers.get(id);
     if (!buf) {
       void this.loadSfxBuffer(id).then((loaded) => {
-        if (loaded && !this.muted) this.playBuffer(ctx, loaded, gainScale);
+        if (loaded && !audioPrefs.sfxMuted) this.playBuffer(ctx, loaded, gainScale);
       });
       return;
     }
@@ -119,7 +231,7 @@ export class SoundManager {
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();
       src.buffer = buf;
-      gain.gain.value = Math.max(0, Math.min(1, this.sfxVolume * gainScale));
+      gain.gain.value = Math.max(0, Math.min(1, audioPrefs.sfxVolume * gainScale));
       src.connect(gain);
       gain.connect(ctx.destination);
       src.start(0);
@@ -131,7 +243,8 @@ export class SoundManager {
   playBgm(bgmId: number): void {
     if (typeof window === 'undefined') return;
     if (this.currentBgmId === bgmId && this.bgmAudio) {
-      if (!this.muted && this.bgmAudio.paused) {
+      this.bgmAudio.muted = audioPrefs.bgmMuted;
+      if (!audioPrefs.bgmMuted && this.bgmAudio.paused) {
         void this.bgmAudio.play().catch(() => {});
       }
       return;
@@ -141,16 +254,18 @@ export class SoundManager {
     const filename = `${String(bgmId).padStart(3, '0')}.ogg`;
     const audio = new Audio(`/assets/audio/${filename}`);
     audio.loop = true;
-    audio.volume = this.bgmVolume;
-    audio.muted = this.muted;
+    audio.volume = audioPrefs.bgmVolume;
+    audio.muted = audioPrefs.bgmMuted;
     this.bgmAudio = audio;
-    void audio.play().catch(() => {});
+    if (!audioPrefs.bgmMuted) {
+      void audio.play().catch(() => {});
+    }
   }
 
   unlockFromGesture(): void {
     this.ensureContext();
     this.preloadBattleSfx();
-    if (this.bgmAudio && !this.muted && this.bgmAudio.paused) {
+    if (this.bgmAudio && !audioPrefs.bgmMuted && this.bgmAudio.paused) {
       void this.bgmAudio.play().catch(() => {});
     }
   }
@@ -165,7 +280,7 @@ export class SoundManager {
   }
 
   playEvent(ev: BattleAudioEvent): void {
-    if (this.muted) return;
+    if (audioPrefs.sfxMuted) return;
     if (ev === 'hit') {
       const now = performance.now();
       if (now - this.lastHitTime < 65) return;
@@ -180,3 +295,5 @@ export class SoundManager {
     }
   }
 }
+
+export const soundManager = new SoundManager();

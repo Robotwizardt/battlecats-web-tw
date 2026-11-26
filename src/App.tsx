@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { SoundManager, UI_SFX } from './engine/audio/soundManager';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { soundManager, UI_SFX } from './engine/audio/soundManager';
 import { useAccountSaveStore } from './game/authStore';
 import { computeTreasureSetBonuses } from './game/progression';
 import {
@@ -23,31 +23,39 @@ import type {
   TreasureChapterDef,
 } from './game/types';
 import { useJson } from './game/useJson';
-import { AllStagesScreen } from './ui/AllStagesScreen';
-import { AnimView } from './ui/AnimView';
-import { AtlasView } from './ui/AtlasView';
 import { BaseMenuScreen } from './ui/BaseMenuScreen';
-import { BattleView } from './ui/BattleView';
-import { CatfruitStagesScreen } from './ui/CatfruitStagesScreen';
 import { ChapterSelectScreen } from './ui/ChapterSelectScreen';
-import { DataView } from './ui/DataView';
-import { GachaScreen } from './ui/GachaScreen';
 import { LineupView } from './ui/LineupView';
 import { Stage } from './ui/Stage';
 import { TitleScreen } from './ui/TitleScreen';
-import { UpgradeView } from './ui/UpgradeView';
-import { OtotoScreen } from './ui/OtotoScreen';
-import { AkuRealmsScreen } from './ui/AkuRealmsScreen';
-import { DojoScreen } from './ui/DojoScreen';
-import { MissionsShrineScreen } from './ui/MissionsShrineScreen';
-import { TowerScreen } from './ui/TowerScreen';
-import { EventStagesScreen } from './ui/EventStagesScreen';
-import { GamatotoScreen } from './ui/GamatotoScreen';
-import { GuideScreen } from './ui/GuideScreen';
-import { SolStagesScreen } from './ui/SolStagesScreen';
-import { TreasureScreen } from './ui/TreasureScreen';
-import { UserRankScreen } from './ui/UserRankScreen';
 import { WorldMapScreen } from './ui/WorldMapScreen';
+
+// Route-level code splitting: core hub screens stay eager, the heavier ones load on demand.
+const BattleView = lazy(() => import('./ui/BattleView').then((m) => ({ default: m.BattleView })));
+const UpgradeView = lazy(() => import('./ui/UpgradeView').then((m) => ({ default: m.UpgradeView })));
+const GuideScreen = lazy(() => import('./ui/GuideScreen').then((m) => ({ default: m.GuideScreen })));
+const AllStagesScreen = lazy(() => import('./ui/AllStagesScreen').then((m) => ({ default: m.AllStagesScreen })));
+const OtotoScreen = lazy(() => import('./ui/OtotoScreen').then((m) => ({ default: m.OtotoScreen })));
+const GamatotoScreen = lazy(() => import('./ui/GamatotoScreen').then((m) => ({ default: m.GamatotoScreen })));
+const SolStagesScreen = lazy(() => import('./ui/SolStagesScreen').then((m) => ({ default: m.SolStagesScreen })));
+const EventStagesScreen = lazy(() => import('./ui/EventStagesScreen').then((m) => ({ default: m.EventStagesScreen })));
+const CatfruitStagesScreen = lazy(() =>
+  import('./ui/CatfruitStagesScreen').then((m) => ({ default: m.CatfruitStagesScreen })),
+);
+const AkuRealmsScreen = lazy(() => import('./ui/AkuRealmsScreen').then((m) => ({ default: m.AkuRealmsScreen })));
+const TowerScreen = lazy(() => import('./ui/TowerScreen').then((m) => ({ default: m.TowerScreen })));
+const DojoScreen = lazy(() => import('./ui/DojoScreen').then((m) => ({ default: m.DojoScreen })));
+const TreasureScreen = lazy(() => import('./ui/TreasureScreen').then((m) => ({ default: m.TreasureScreen })));
+const UserRankScreen = lazy(() => import('./ui/UserRankScreen').then((m) => ({ default: m.UserRankScreen })));
+const MissionsShrineScreen = lazy(() =>
+  import('./ui/MissionsShrineScreen').then((m) => ({ default: m.MissionsShrineScreen })),
+);
+const GachaScreen = lazy(() => import('./ui/GachaScreen').then((m) => ({ default: m.GachaScreen })));
+const DataView = lazy(() => import('./ui/DataView').then((m) => ({ default: m.DataView })));
+const AtlasView = lazy(() => import('./ui/AtlasView').then((m) => ({ default: m.AtlasView })));
+const AnimView = lazy(() => import('./ui/AnimView').then((m) => ({ default: m.AnimView })));
+
+const SCREEN_FALLBACK = <div className="bc-screen-center loading">載入畫面中…</div>;
 
 type Screen =
   | 'title'
@@ -109,6 +117,10 @@ function readInitialScreen(): Screen {
   return 'title';
 }
 
+function screenToHash(next: Screen): string {
+  return next === 'title' ? '' : next;
+}
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>(readInitialScreen);
   const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map'>('base');
@@ -141,14 +153,17 @@ export default function App() {
     login,
     logout,
     manualSyncNow,
+    saveConflict,
+    resolveConflictUseServer,
+    resolveConflictForceLocal,
   } = useAccountSaveStore();
   const isAdmin = user?.role === 'admin';
   const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
-  const menuSndRef = useRef<SoundManager | null>(null);
 
-  if (!menuSndRef.current) {
-    menuSndRef.current = new SoundManager();
-  }
+  // Keeps the hash listener from fighting our own programmatic navigation.
+  const screenRef = useRef<Screen>(screen);
+  screenRef.current = screen;
+  const pendingHashRef = useRef<string | null>(null);
 
   const treasureBonuses = useMemo(
     () => (treasuresReq.data ? computeTreasureSetBonuses(save, treasuresReq.data) : null),
@@ -178,12 +193,12 @@ export default function App() {
       flashBattleError(res.error ?? '首領旗不足');
       return;
     }
-    menuSndRef.current?.playSfxId(UI_SFX.confirm);
+    soundManager.playSfxId(UI_SFX.confirm);
     updateSave((prev) => useLeadershipInSave(prev, Date.now(), treasureEnergyBonus, energyRecoveryMs).next);
   };
 
   const handleToggleBattleItem = (key: keyof BattleItemsLoadout) => {
-    menuSndRef.current?.playSfxId(UI_SFX.tap);
+    soundManager.playSfxId(UI_SFX.tap);
     updateSave((prev) => toggleBattleItemInSave(prev, key));
   };
 
@@ -200,7 +215,7 @@ export default function App() {
   ) => {
     const res = spendEnergyAndItemsForStage(save, energyCost, Date.now(), treasureEnergyBonus, energyRecoveryMs);
     if (!res.ok) {
-      menuSndRef.current?.playSfxId(UI_SFX.cancel);
+      soundManager.playSfxId(UI_SFX.cancel);
       flashBattleError(res.error ?? '統率力不足');
       return;
     }
@@ -228,7 +243,7 @@ export default function App() {
       energyRecoveryMs,
     );
     if (!res.ok) {
-      menuSndRef.current?.playSfxId(UI_SFX.cancel);
+      soundManager.playSfxId(UI_SFX.cancel);
       flashBattleError(res.error ?? '統率力不足');
       return;
     }
@@ -239,13 +254,13 @@ export default function App() {
 
   const handleAdvanceMainlineStage = (nextCh: number, nextSt: number, energyCost: number, restrictionError?: string) => {
     if (restrictionError) {
-      menuSndRef.current?.playSfxId(UI_SFX.cancel);
+      soundManager.playSfxId(UI_SFX.cancel);
       flashBattleError(restrictionError);
       return;
     }
     const res = spendEnergyAndItemsForStage(save, energyCost, Date.now(), treasureEnergyBonus, energyRecoveryMs);
     if (!res.ok) {
-      menuSndRef.current?.playSfxId(UI_SFX.cancel);
+      soundManager.playSfxId(UI_SFX.cancel);
       flashBattleError(res.error ?? '統率力不足');
       return;
     }
@@ -293,10 +308,8 @@ export default function App() {
 
   // Authentic PONOS per-screen BGM switching (000 Title/Chapters, 001 Base/Menus, 002 EoC/Events, 047 ItF, 075 CotC, 058 Gamatoto/Ototo, 062 Dojo)
   useEffect(() => {
-    const snd = menuSndRef.current;
-    if (!snd) return;
     if (screen === 'battle') {
-      snd.stopBgm();
+      soundManager.stopBgm();
       return;
     }
     const bgmId =
@@ -320,12 +333,12 @@ export default function App() {
                   screen === 'allstages'
                 ? 2
                 : 1;
-    snd.playBgm(bgmId);
+    soundManager.playBgm(bgmId);
   }, [screen, chapterIdx]);
 
   // Unlock browser audio cleanly on first gesture (including Title screen BGM)
   useEffect(() => {
-    const unlock = () => menuSndRef.current?.unlockFromGesture();
+    const unlock = () => soundManager.unlockFromGesture();
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
     return () => {
@@ -335,8 +348,8 @@ export default function App() {
   }, []);
 
   const go = (next: Screen, sfx: number = UI_SFX.confirm) => {
-    menuSndRef.current?.unlockFromGesture();
-    menuSndRef.current?.playSfxId(sfx);
+    soundManager.unlockFromGesture();
+    soundManager.playSfxId(sfx);
     if (screen === 'base' || screen === 'map') {
       setPrevGameScreen(screen);
     }
@@ -344,8 +357,45 @@ export default function App() {
       setPrevHubScreen(screen);
     }
     setScreen(next);
-    window.location.hash = next === 'title' ? '' : next;
+    const nextHash = screenToHash(next);
+    if (window.location.hash.replace(/^#/, '') !== nextHash) {
+      pendingHashRef.current = nextHash;
+      window.location.hash = nextHash;
+    }
   };
+
+  // Browser Back/Forward: keep the hash and the active screen in sync, safely.
+  useEffect(() => {
+    const onHashChange = () => {
+      const raw = window.location.hash.replace(/^#/, '');
+      if (pendingHashRef.current !== null && pendingHashRef.current === raw) {
+        pendingHashRef.current = null;
+        return;
+      }
+      pendingHashRef.current = null;
+      const next = readInitialScreen();
+      const current = screenRef.current;
+      if ((next === 'data' || next === 'atlas' || next === 'anim') && !isAdmin) {
+        screenRef.current = 'title';
+        setScreen('title');
+        window.location.hash = '';
+        return;
+      }
+      if (next === 'battle' && current !== 'battle') {
+        // Stale #battle history entry (no live battle state) — never mount a broken battle.
+        screenRef.current = 'map';
+        setScreen('map');
+        window.location.hash = 'map';
+        return;
+      }
+      if (next !== current) {
+        screenRef.current = next;
+        setScreen(next);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [isAdmin]);
 
   const openDevTools = () => {
     if (!isAdmin) return;
@@ -361,444 +411,513 @@ export default function App() {
     }
   }, [authReady, isAdmin, screen]);
 
-  if (screen === 'title') {
-    return (
-      <Stage>
-        <TitleScreen
-          save={save}
-          updateSave={updateSave}
-          user={user}
-          authReady={authReady}
-          syncStatus={syncStatus}
-          lastSyncedAt={lastSyncedAt}
-          account={{ register, login, logout, manualSyncNow }}
-          onStart={() => {
-            menuSndRef.current?.unlockFromGesture();
-            menuSndRef.current?.playBgm(0);
-            go('chapters', UI_SFX.confirm);
-          }}
-          onOpenDev={openDevTools}
-        />
-      </Stage>
-    );
-  }
+  const renderScreen = (): ReactNode => {
+    if (screen === 'title') {
+      return (
+        <Stage>
+          <TitleScreen
+            save={save}
+            updateSave={updateSave}
+            user={user}
+            authReady={authReady}
+            syncStatus={syncStatus}
+            lastSyncedAt={lastSyncedAt}
+            account={{ register, login, logout, manualSyncNow }}
+            onStart={() => {
+              soundManager.unlockFromGesture();
+              soundManager.playBgm(0);
+              go('chapters', UI_SFX.confirm);
+            }}
+            onOpenDev={openDevTools}
+          />
+        </Stage>
+      );
+    }
 
-  if (screen === 'chapters') {
-    return (
-      <Stage>
-        <ChapterSelectScreen
-          save={save}
-          chapterIdx={chapterIdx}
-          onEnterChapterBase={(idx) => {
-            setChapterIdx(idx);
-            setStageIdx(0);
-            go('base', UI_SFX.confirm);
-          }}
-          onOpenSol={() => go('sol', UI_SFX.confirm)}
-          onOpenEvents={() => go('events', UI_SFX.confirm)}
-          onOpenDojo={() => go('dojo', UI_SFX.confirm)}
-          onOpenAku={() => go('aku', UI_SFX.confirm)}
-          onOpenTower={() => go('tower', UI_SFX.confirm)}
-          onOpenAllStages={() => go('allstages', UI_SFX.confirm)}
-          onUseLeadership={handleUseLeadership}
-          onBackTitle={() => go('title', UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'chapters') {
+      return (
+        <Stage>
+          <ChapterSelectScreen
+            save={save}
+            chapterIdx={chapterIdx}
+            onEnterChapterBase={(idx) => {
+              setChapterIdx(idx);
+              setStageIdx(0);
+              go('base', UI_SFX.confirm);
+            }}
+            onOpenSol={() => go('sol', UI_SFX.confirm)}
+            onOpenEvents={() => go('events', UI_SFX.confirm)}
+            onOpenDojo={() => go('dojo', UI_SFX.confirm)}
+            onOpenAku={() => go('aku', UI_SFX.confirm)}
+            onOpenTower={() => go('tower', UI_SFX.confirm)}
+            onOpenAllStages={() => go('allstages', UI_SFX.confirm)}
+            onUseLeadership={handleUseLeadership}
+            onBackTitle={() => go('title', UI_SFX.cancel)}
+          />
+        </Stage>
+      );
+    }
 
-  if (screen === 'base') {
-    return (
-      <Stage>
-        <BaseMenuScreen
-          save={save}
-          user={user}
-          syncStatus={syncStatus}
-          lastSyncedAt={lastSyncedAt}
-          account={{ register, login, logout, manualSyncNow }}
-          chapterIdx={chapterIdx}
-          onEnterMap={() => {
-            setActiveCatfruitStage(null);
-            go('map', UI_SFX.confirm);
-          }}
-          onOpenLineup={() => go('lineup', UI_SFX.tap)}
-          onOpenUpgrade={() => {
-            setUpgradeTab('cats');
-            go('upgrade', UI_SFX.tap);
-          }}
-          onOpenStorage={() => {
-            setUpgradeTab('storage');
-            go('upgrade', UI_SFX.tap);
-          }}
-          onOpenGacha={(pool) => {
-            setGachaInitialPool(pool ?? 'rare');
-            go('gacha', UI_SFX.confirm);
-          }}
-          onOpenTreasures={() => go('treasures', UI_SFX.confirm)}
-          onOpenCatfruit={() => go('catfruit', UI_SFX.confirm)}
-          onOpenSol={() => go('sol', UI_SFX.confirm)}
-          onOpenEvents={() => go('events', UI_SFX.confirm)}
-          onOpenAku={() => go('aku', UI_SFX.confirm)}
-          onOpenTower={() => go('tower', UI_SFX.confirm)}
-          onOpenAllStages={() => go('allstages', UI_SFX.confirm)}
-          onOpenMissions={() => go('missions', UI_SFX.confirm)}
-          onOpenDojo={() => go('dojo', UI_SFX.confirm)}
-          onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
-          onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
-          onOpenGamatoto={() => go('gamatoto', UI_SFX.confirm)}
-          onOpenGuide={(tab) => {
-            setGuideInitialTab(tab ?? 'cats');
-            go('guide', UI_SFX.tap);
-          }}
-          onQuickGoalAction={(target) => {
-            if (target === 'upgrade') setUpgradeTab('shop');
-            go(target, UI_SFX.confirm);
-          }}
-          onToggleSandbox={() => {
-            if (!isAdmin) return;
-            menuSndRef.current?.playSfxId(UI_SFX.tap);
-            updateSave((prev) => ({ ...prev, sandboxMode: !prev.sandboxMode }));
-          }}
-          onUseLeadership={handleUseLeadership}
-          onOpenDev={openDevTools}
-          onBackChapters={() => go('chapters', UI_SFX.cancel)}
-          updateSave={updateSave}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'base') {
+      return (
+        <Stage>
+          <BaseMenuScreen
+            save={save}
+            user={user}
+            syncStatus={syncStatus}
+            lastSyncedAt={lastSyncedAt}
+            account={{ register, login, logout, manualSyncNow }}
+            chapterIdx={chapterIdx}
+            onEnterMap={() => {
+              setActiveCatfruitStage(null);
+              go('map', UI_SFX.confirm);
+            }}
+            onOpenLineup={() => go('lineup', UI_SFX.tap)}
+            onOpenUpgrade={() => {
+              setUpgradeTab('cats');
+              go('upgrade', UI_SFX.tap);
+            }}
+            onOpenStorage={() => {
+              setUpgradeTab('storage');
+              go('upgrade', UI_SFX.tap);
+            }}
+            onOpenGacha={(pool) => {
+              setGachaInitialPool(pool ?? 'rare');
+              go('gacha', UI_SFX.confirm);
+            }}
+            onOpenTreasures={() => go('treasures', UI_SFX.confirm)}
+            onOpenCatfruit={() => go('catfruit', UI_SFX.confirm)}
+            onOpenSol={() => go('sol', UI_SFX.confirm)}
+            onOpenEvents={() => go('events', UI_SFX.confirm)}
+            onOpenAku={() => go('aku', UI_SFX.confirm)}
+            onOpenTower={() => go('tower', UI_SFX.confirm)}
+            onOpenAllStages={() => go('allstages', UI_SFX.confirm)}
+            onOpenMissions={() => go('missions', UI_SFX.confirm)}
+            onOpenDojo={() => go('dojo', UI_SFX.confirm)}
+            onOpenUserRank={() => go('userrank', UI_SFX.confirm)}
+            onOpenOtoto={() => go('ototo', UI_SFX.confirm)}
+            onOpenGamatoto={() => go('gamatoto', UI_SFX.confirm)}
+            onOpenGuide={(tab) => {
+              setGuideInitialTab(tab ?? 'cats');
+              go('guide', UI_SFX.tap);
+            }}
+            onQuickGoalAction={(target) => {
+              if (target === 'upgrade') setUpgradeTab('shop');
+              go(target, UI_SFX.confirm);
+            }}
+            onToggleSandbox={() => {
+              if (!isAdmin) return;
+              soundManager.playSfxId(UI_SFX.tap);
+              updateSave((prev) => ({ ...prev, sandboxMode: !prev.sandboxMode }));
+            }}
+            onUseLeadership={handleUseLeadership}
+            onOpenDev={openDevTools}
+            onBackChapters={() => go('chapters', UI_SFX.cancel)}
+            updateSave={updateSave}
+          />
+        </Stage>
+      );
+    }
 
-  if (screen === 'map') {
-    return (
-      <Stage>
-        <WorldMapScreen
-          save={save}
-          maxEnergy={maxEnergy}
-          chapterIdx={chapterIdx}
-          selectedStageIdx={stageIdx}
-          onSelectStage={(idx) => {
-            menuSndRef.current?.playSfxId(UI_SFX.tap);
-            setStageIdx(idx);
-          }}
-          onStartBattle={(energyCost) => launchBattle(energyCost, null)}
-          onStartOutbreak={(st) => launchBattle(st.energy || 0, null, null, null, null, null, null, st, 'map')}
-          onToggleBattleItem={handleToggleBattleItem}
-          onUseLeadership={handleUseLeadership}
-          battleError={battleError}
-          onBack={() => go('base', UI_SFX.cancel)}
-          onOpenLineup={() => go('lineup', UI_SFX.tap)}
-          onOpenUpgrade={() => {
-            setUpgradeTab('cats');
-            go('upgrade', UI_SFX.tap);
-          }}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'map') {
+      return (
+        <Stage>
+          <WorldMapScreen
+            save={save}
+            maxEnergy={maxEnergy}
+            chapterIdx={chapterIdx}
+            selectedStageIdx={stageIdx}
+            onSelectStage={(idx) => {
+              soundManager.playSfxId(UI_SFX.tap);
+              setStageIdx(idx);
+            }}
+            onStartBattle={(energyCost) => launchBattle(energyCost, null)}
+            onStartOutbreak={(st) => launchBattle(st.energy || 0, null, null, null, null, null, null, st, 'map')}
+            onToggleBattleItem={handleToggleBattleItem}
+            onUseLeadership={handleUseLeadership}
+            battleError={battleError}
+            onBack={() => go('base', UI_SFX.cancel)}
+            onOpenLineup={() => go('lineup', UI_SFX.tap)}
+            onOpenUpgrade={() => {
+              setUpgradeTab('cats');
+              go('upgrade', UI_SFX.tap);
+            }}
+          />
+        </Stage>
+      );
+    }
 
-  if (screen === 'catfruit') {
-    return (
-      <Stage>
-        <CatfruitStagesScreen
-          save={save}
-          maxEnergy={maxEnergy}
-          onSelectStage={(st) => launchBattle(st.energy || 0, st)}
-          onToggleBattleItem={handleToggleBattleItem}
-          onUseLeadership={handleUseLeadership}
-          battleError={battleError}
-          onBack={() => go('base', UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'catfruit') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <CatfruitStagesScreen
+              save={save}
+              maxEnergy={maxEnergy}
+              onSelectStage={(st) => launchBattle(st.energy || 0, st)}
+              onToggleBattleItem={handleToggleBattleItem}
+              onUseLeadership={handleUseLeadership}
+              battleError={battleError}
+              onBack={() => go('base', UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'gacha') {
-    return (
-      <Stage>
-        <GachaScreen
-          save={save}
-          updateSave={updateSave}
-          initialPool={gachaInitialPool}
-          onBack={() => go('base', UI_SFX.cancel)}
-          onOpenStorage={() => {
-            setUpgradeTab('storage');
-            go('upgrade', UI_SFX.confirm);
-          }}
-          onPlaySfx={(id) => menuSndRef.current?.playSfxId(id)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'gacha') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <GachaScreen
+              save={save}
+              updateSave={updateSave}
+              initialPool={gachaInitialPool}
+              onBack={() => go('base', UI_SFX.cancel)}
+              onOpenStorage={() => {
+                setUpgradeTab('storage');
+                go('upgrade', UI_SFX.confirm);
+              }}
+              onPlaySfx={(id) => soundManager.playSfxId(id)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'lineup') {
-    return (
-      <Stage>
-        <LineupView
-          save={save}
-          updateSave={updateSave}
-          onBack={() => go(prevGameScreen, UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'lineup') {
+      return (
+        <Stage>
+          <LineupView
+            save={save}
+            updateSave={updateSave}
+            onBack={() => go(prevGameScreen, UI_SFX.cancel)}
+          />
+        </Stage>
+      );
+    }
 
-  if (screen === 'upgrade') {
-    return (
-      <Stage>
-        <UpgradeView
-          save={save}
-          updateSave={updateSave}
-          initialSubTab={upgradeTab}
-          isAdmin={isAdmin}
-          onOpenCatfruitStages={() => go('catfruit', UI_SFX.confirm)}
-          onBack={() => go(prevGameScreen, UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'upgrade') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <UpgradeView
+              save={save}
+              updateSave={updateSave}
+              initialSubTab={upgradeTab}
+              isAdmin={isAdmin}
+              onOpenCatfruitStages={() => go('catfruit', UI_SFX.confirm)}
+              onBack={() => go(prevGameScreen, UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'sol') {
-    return (
-      <Stage>
-        <SolStagesScreen
-          save={save}
-          maxEnergy={maxEnergy}
-          onLaunchSolStage={(sub, st, crown) => launchBattle(st.energy || 0, null, { sub, stage: st, crown })}
-          onToggleBattleItem={handleToggleBattleItem}
-          onUseLeadership={handleUseLeadership}
-          onOpenLineup={() => go('lineup', UI_SFX.tap)}
-          battleError={battleError}
-          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'sol') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <SolStagesScreen
+              save={save}
+              maxEnergy={maxEnergy}
+              onLaunchSolStage={(sub, st, crown) => launchBattle(st.energy || 0, null, { sub, stage: st, crown })}
+              onToggleBattleItem={handleToggleBattleItem}
+              onUseLeadership={handleUseLeadership}
+              onOpenLineup={() => go('lineup', UI_SFX.tap)}
+              battleError={battleError}
+              onBack={() => go(prevHubScreen, UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'events') {
-    return (
-      <Stage>
-        <EventStagesScreen
-          save={save}
-          maxEnergy={maxEnergy}
-          onSelectStage={(st) => launchBattle(st.energy || 0, null, null, st)}
-          onToggleBattleItem={handleToggleBattleItem}
-          onUseLeadership={handleUseLeadership}
-          battleError={battleError}
-          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'events') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <EventStagesScreen
+              save={save}
+              maxEnergy={maxEnergy}
+              onSelectStage={(st) => launchBattle(st.energy || 0, null, null, st)}
+              onToggleBattleItem={handleToggleBattleItem}
+              onUseLeadership={handleUseLeadership}
+              battleError={battleError}
+              onBack={() => go(prevHubScreen, UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'aku') {
-    return (
-      <Stage>
-        <AkuRealmsScreen
-          save={save}
-          maxEnergy={maxEnergy}
-          onSelectStage={(st) => launchBattle(st.energy || 0, null, null, null, st)}
-          onToggleBattleItem={handleToggleBattleItem}
-          onUseLeadership={handleUseLeadership}
-          battleError={battleError}
-          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'aku') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <AkuRealmsScreen
+              save={save}
+              maxEnergy={maxEnergy}
+              onSelectStage={(st) => launchBattle(st.energy || 0, null, null, null, st)}
+              onToggleBattleItem={handleToggleBattleItem}
+              onUseLeadership={handleUseLeadership}
+              battleError={battleError}
+              onBack={() => go(prevHubScreen, UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'tower') {
-    return (
-      <Stage>
-        <TowerScreen
-          save={save}
-          maxEnergy={maxEnergy}
-          onSelectFloor={(fl) => launchBattle(fl.energy || 0, null, null, null, null, fl)}
-          onToggleBattleItem={handleToggleBattleItem}
-          onUseLeadership={handleUseLeadership}
-          battleError={battleError}
-          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'tower') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <TowerScreen
+              save={save}
+              maxEnergy={maxEnergy}
+              onSelectFloor={(fl) => launchBattle(fl.energy || 0, null, null, null, null, fl)}
+              onToggleBattleItem={handleToggleBattleItem}
+              onUseLeadership={handleUseLeadership}
+              battleError={battleError}
+              onBack={() => go(prevHubScreen, UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'allstages') {
-    return (
-      <Stage>
-        <AllStagesScreen
-          save={save}
-          maxEnergy={maxEnergy}
-          onLaunchStage={(st) => launchBattle(st.energy || 0, null, null, null, null, null, null, st, 'allstages')}
-          onToggleBattleItem={handleToggleBattleItem}
-          onUseLeadership={handleUseLeadership}
-          onOpenLineup={() => go('lineup', UI_SFX.tap)}
-          battleError={battleError}
-          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'allstages') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <AllStagesScreen
+              save={save}
+              maxEnergy={maxEnergy}
+              onLaunchStage={(st) => launchBattle(st.energy || 0, null, null, null, null, null, null, st, 'allstages')}
+              onToggleBattleItem={handleToggleBattleItem}
+              onUseLeadership={handleUseLeadership}
+              onOpenLineup={() => go('lineup', UI_SFX.tap)}
+              battleError={battleError}
+              onBack={() => go(prevHubScreen, UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'treasures') {
-    return (
-      <Stage>
-        <TreasureScreen
-          save={save}
-          onJumpToStage={(chIdx, stIdx) => {
-            setChapterIdx(chIdx);
-            setStageIdx(stIdx);
-            go('map', UI_SFX.confirm);
-          }}
-          onBack={() => go('base', UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'treasures') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <TreasureScreen
+              save={save}
+              onJumpToStage={(chIdx, stIdx) => {
+                setChapterIdx(chIdx);
+                setStageIdx(stIdx);
+                go('map', UI_SFX.confirm);
+              }}
+              onBack={() => go('base', UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'missions') {
-    return (
-      <Stage>
-        <MissionsShrineScreen
-          save={save}
-          onUpdateSave={updateSave}
-          onBack={() => go('base', UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'missions') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <MissionsShrineScreen
+              save={save}
+              onUpdateSave={updateSave}
+              onBack={() => go('base', UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'dojo') {
-    return (
-      <Stage>
-        <DojoScreen
-          save={save}
-          maxEnergy={maxEnergy}
-          onSelectDojo={(st) => launchBattle(st.energy || 0, null, null, null, null, null, st)}
-          onToggleBattleItem={handleToggleBattleItem}
-          onUseLeadership={handleUseLeadership}
-          battleError={battleError}
-          onBack={() => go(prevHubScreen, UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'dojo') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <DojoScreen
+              save={save}
+              maxEnergy={maxEnergy}
+              onSelectDojo={(st) => launchBattle(st.energy || 0, null, null, null, null, null, st)}
+              onToggleBattleItem={handleToggleBattleItem}
+              onUseLeadership={handleUseLeadership}
+              battleError={battleError}
+              onBack={() => go(prevHubScreen, UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'userrank') {
-    return (
-      <Stage>
-        <UserRankScreen
-          save={save}
-          onUpdateSave={updateSave}
-          onBack={() => go('base', UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'userrank') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <UserRankScreen
+              save={save}
+              onUpdateSave={updateSave}
+              onBack={() => go('base', UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'ototo') {
-    return (
-      <Stage>
-        <OtotoScreen
-          save={save}
-          onUpdateSave={updateSave}
-          onBack={() => go('base', UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'ototo') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <OtotoScreen
+              save={save}
+              onUpdateSave={updateSave}
+              onBack={() => go('base', UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'gamatoto') {
-    return (
-      <Stage>
-        <GamatotoScreen
-          save={save}
-          onUpdateSave={updateSave}
-          onBack={() => go('base', UI_SFX.cancel)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'gamatoto') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <GamatotoScreen
+              save={save}
+              onUpdateSave={updateSave}
+              onBack={() => go('base', UI_SFX.cancel)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'guide') {
-    return (
-      <Stage>
-        <GuideScreen save={save} initialTab={guideInitialTab} onBack={() => go('base', UI_SFX.cancel)} />
-      </Stage>
-    );
-  }
+    if (screen === 'guide') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <GuideScreen save={save} initialTab={guideInitialTab} onBack={() => go('base', UI_SFX.cancel)} />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if (screen === 'battle') {
-    return (
-      <Stage>
-        <BattleView
-          save={save}
-          updateSave={updateSave}
-          chapterIdx={chapterIdx}
-          stageIdx={stageIdx}
-          runToken={battleRunToken}
-          catfruitStage={activeCatfruitStage}
-          solRun={activeSolRun}
-          eventStage={activeEventStage}
-          akuStage={activeAkuStage}
-          towerFloor={activeTowerFloor}
-          dojoStage={activeDojoStage}
-          archiveStage={activeArchiveStage}
-          battleItems={activeBattleLoadout}
-          activeEnergyCost={activeBattleEnergyCost}
-          battleError={battleError}
-          onRetryBattle={handleRetryBattle}
-          onChangeStage={handleAdvanceMainlineStage}
-          onRetreatBattle={handleRetreatBattle}
-          onExitToMap={() => go(exitBattleTarget(), UI_SFX.cancel)}
-          onNavigate={(next) => go(next, UI_SFX.tap)}
-        />
-      </Stage>
-    );
-  }
+    if (screen === 'battle') {
+      return (
+        <Stage>
+          <Suspense fallback={SCREEN_FALLBACK}>
+            <BattleView
+              save={save}
+              updateSave={updateSave}
+              chapterIdx={chapterIdx}
+              stageIdx={stageIdx}
+              runToken={battleRunToken}
+              catfruitStage={activeCatfruitStage}
+              solRun={activeSolRun}
+              eventStage={activeEventStage}
+              akuStage={activeAkuStage}
+              towerFloor={activeTowerFloor}
+              dojoStage={activeDojoStage}
+              archiveStage={activeArchiveStage}
+              battleItems={activeBattleLoadout}
+              activeEnergyCost={activeBattleEnergyCost}
+              battleError={battleError}
+              isAdmin={isAdmin}
+              onRetryBattle={handleRetryBattle}
+              onChangeStage={handleAdvanceMainlineStage}
+              onRetreatBattle={handleRetreatBattle}
+              onExitToMap={() => go(exitBattleTarget(), UI_SFX.cancel)}
+              onNavigate={(next) => go(next, UI_SFX.tap)}
+            />
+          </Suspense>
+        </Stage>
+      );
+    }
 
-  if ((screen === 'data' || screen === 'atlas' || screen === 'anim') && (!authReady || !isAdmin)) {
+    if ((screen === 'data' || screen === 'atlas' || screen === 'anim') && (!authReady || !isAdmin)) {
+      return (
+        <Stage>
+          <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%', color: '#f5e6bd', fontSize: 18, fontWeight: 800 }}>
+            開發者工具僅限管理員使用，正在返回標題畫面…
+          </div>
+        </Stage>
+      );
+    }
+
     return (
       <Stage>
-        <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%', color: '#f5e6bd', fontSize: 18, fontWeight: 800 }}>
-          開發者工具僅限管理員使用，正在返回標題畫面…
+        <div className="app">
+          <div className="app-bar">
+            <div className="brand">
+              <span className="brand-mark">猫</span>
+              <span>
+                NYANKO <b>DEV</b>
+              </span>
+            </div>
+            <nav className="tabs">
+              <button type="button" onClick={() => go('base', UI_SFX.cancel)}>
+                ← 返回遊戲
+              </button>
+              <button type="button" className={screen === 'data' ? 'active' : ''} onClick={() => go('data', UI_SFX.tap)}>
+                數據
+              </button>
+              <button type="button" className={screen === 'atlas' ? 'active' : ''} onClick={() => go('atlas', UI_SFX.tap)}>
+                圖集
+              </button>
+              <button type="button" className={screen === 'anim' ? 'active' : ''} onClick={() => go('anim', UI_SFX.tap)}>
+                動畫
+              </button>
+            </nav>
+            <div className="header-meta">
+              <div className="build-tag">TW 15.7.0</div>
+            </div>
+          </div>
+
+          <main className="app-main">
+            <Suspense fallback={SCREEN_FALLBACK}>
+              {screen === 'data' ? <DataView /> : screen === 'atlas' ? <AtlasView /> : <AnimView />}
+            </Suspense>
+          </main>
         </div>
       </Stage>
     );
-  }
+  };
+
+  // Multi-device cloud save conflict: blocks the whole UI until the player decides.
+  const conflictOverlay = saveConflict ? (
+    <div className="bc-modal-backdrop">
+      <div className="ponos-native-dialog" onClick={(e) => e.stopPropagation()}>
+        <h2>雲端存檔衝突</h2>
+        <p className="ponos-native-desc">
+          偵測到其他裝置更新了雲端存檔
+          <br />
+          雲端更新時間：<b>{new Date(saveConflict.serverUpdatedAt).toLocaleString('zh-TW')}</b>
+        </p>
+        <p className="ponos-native-desc">
+          載入雲端存檔會覆蓋目前本機進度；以本機進度覆蓋雲端則會以這台裝置的進度為準。
+        </p>
+        <div className="ponos-dialog-btns">
+          <button type="button" className="bc-gold-btn primary" onClick={() => resolveConflictUseServer()}>
+            載入最新雲端存檔（推薦）
+          </button>
+          <button type="button" className="bc-gold-btn" onClick={() => void resolveConflictForceLocal()}>
+            以目前本機進度覆蓋雲端
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   return (
-    <Stage>
-      <div className="app">
-        <div className="app-bar">
-          <div className="brand">
-            <span className="brand-mark">猫</span>
-            <span>
-              NYANKO <b>DEV</b>
-            </span>
-          </div>
-          <nav className="tabs">
-            <button type="button" onClick={() => go('base', UI_SFX.cancel)}>
-              ← 返回遊戲
-            </button>
-            <button type="button" className={screen === 'data' ? 'active' : ''} onClick={() => go('data', UI_SFX.tap)}>
-              數據
-            </button>
-            <button type="button" className={screen === 'atlas' ? 'active' : ''} onClick={() => go('atlas', UI_SFX.tap)}>
-              圖集
-            </button>
-            <button type="button" className={screen === 'anim' ? 'active' : ''} onClick={() => go('anim', UI_SFX.tap)}>
-              動畫
-            </button>
-          </nav>
-          <div className="header-meta">
-            <div className="build-tag">TW 15.7.0</div>
-          </div>
-        </div>
-
-        <main className="app-main">
-          {screen === 'data' ? <DataView /> : screen === 'atlas' ? <AtlasView /> : <AnimView />}
-        </main>
-      </div>
-    </Stage>
+    <>
+      {renderScreen()}
+      {conflictOverlay}
+    </>
   );
 }

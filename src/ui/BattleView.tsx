@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadAnimByKey, type LoadedAnimBundle } from '../engine/anim';
-import { SoundManager, UI_SFX } from '../engine/audio/soundManager';
+import { soundManager, UI_SFX, type AudioPrefs } from '../engine/audio/soundManager';
 import {
   BattleEngine,
   renderBattleCanvas,
@@ -63,6 +63,7 @@ interface Props {
   battleItems?: BattleItemsLoadout;
   activeEnergyCost?: number;
   battleError?: string | null;
+  isAdmin?: boolean;
   onRetryBattle: () => void;
   onChangeStage: (chapterIdx: number, stageIdx: number, energyCost: number, restrictionError?: string) => void;
   onRetreatBattle?: (canRefund: boolean) => void;
@@ -79,7 +80,7 @@ function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, dojoStage = null, archiveStage = null, battleItems, activeEnergyCost = 0, battleError = null, onRetryBattle, onChangeStage, onRetreatBattle, onExitToMap, onNavigate }: Props) {
+export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, catfruitStage = null, solRun = null, eventStage = null, akuStage = null, towerFloor = null, dojoStage = null, archiveStage = null, battleItems, activeEnergyCost = 0, battleError = null, isAdmin = false, onRetryBattle, onChangeStage, onRetreatBattle, onExitToMap, onNavigate }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
   const chaptersReq = useJson<EoCChapterData[]>('/data/stages_eoc.json');
@@ -94,7 +95,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
   const [menuOpen, setMenuOpen] = useState(false);
   const [godOpen, setGodOpen] = useState(false);
   const [godToast, setGodToast] = useState<string | null>(null);
-  const [muted, setMuted] = useState(false);
+  const [audioPrefs, setAudioPrefs] = useState<AudioPrefs>(() => soundManager.getPrefs());
   const [speedMult, setSpeedMult] = useState<1 | 2 | 3>(battleItems?.speedUp ? 2 : 1);
 
   const [snapshot, setSnapshot] = useState<BattleSnapshot | null>(null);
@@ -104,14 +105,9 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<BattleEngine | null>(null);
-  const soundRef = useRef<SoundManager | null>(null);
   const lastBossBgmRef = useRef(false);
   const lastCannonReadyRef = useRef(false);
   const rewardClaimedRef = useRef(false);
-
-  if (!soundRef.current) {
-    soundRef.current = new SoundManager();
-  }
 
   const assetsRef = useRef<BattleRenderAssets>({
     bgGradient: null,
@@ -154,14 +150,12 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     };
   }, []);
 
-  useEffect(() => {
-    soundRef.current?.setMuted(muted);
-  }, [muted]);
+  // Shared audio preferences (kept in sync with every other screen via the singleton)
+  useEffect(() => soundManager.subscribe(setAudioPrefs), []);
 
   useEffect(() => {
-    const snd = soundRef.current;
     return () => {
-      snd?.stopBgm();
+      soundManager.stopBgm();
     };
   }, []);
 
@@ -271,12 +265,12 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     setSlots(eng.slots.map((s) => ({ ...s })));
     if (snap.bossBgmActive && !lastBossBgmRef.current && eng.stage.bossBgmId >= 0) {
       lastBossBgmRef.current = true;
-      soundRef.current?.playBgm(eng.stage.bossBgmId);
+      soundManager.playBgm(eng.stage.bossBgmId);
     }
     const isCannonReady = snap.cannonCharge >= snap.cannonMaxCharge && !snap.cannonBeam.active;
     if (isCannonReady && !lastCannonReadyRef.current) {
       lastCannonReadyRef.current = true;
-      soundRef.current?.playSfxId(UI_SFX.cannonReady, 0.9);
+      soundManager.playSfxId(UI_SFX.cannonReady, 0.9);
     } else if (!isCannonReady) {
       lastCannonReadyRef.current = false;
     }
@@ -396,7 +390,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       workerUnlocked: cur.save.sandboxMode || (cur.save.clearedStages['eoc1-00'] ?? 0) > 0,
       cannonUnlocked: cur.save.sandboxMode || (cur.save.clearedStages['eoc1-01'] ?? 0) > 0,
       timeLimitFrames: cur.dojoStage ? cur.dojoStage.timeLimitSeconds * 30 : 0,
-      onEvent: (ev) => soundRef.current?.playEvent(ev),
+      onEvent: (ev) => soundManager.playEvent(ev),
     });
     engineRef.current = engine;
     lastBossBgmRef.current = false;
@@ -407,9 +401,9 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     setMenuOpen(false);
     syncHud(engine);
 
-    soundRef.current?.playBgm(cur.currentStage.bgmId || 3);
+    soundManager.playBgm(cur.currentStage.bgmId || 3);
     if (cur.activeCombos.length > 0) {
-      soundRef.current?.playSfxId(UI_SFX.combo, 0.85);
+      soundManager.playSfxId(UI_SFX.combo, 0.85);
     }
 
     const visibleWorld = CANVAS_W / cameraRef.current.scale;
@@ -529,13 +523,13 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      soundRef.current?.unlockFromGesture();
+      soundManager.unlockFromGesture();
       const engine = engineRef.current;
       if (!engine) return;
 
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         setMenuOpen((v) => !v);
-        soundRef.current?.playSfxId(UI_SFX.tap);
+        soundManager.playSfxId(UI_SFX.tap);
         return;
       }
       if (menuOpen) return;
@@ -543,10 +537,10 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       if (e.key >= '1' && e.key <= '9') {
         const idx = Number(e.key) - 1;
         if (engine.spawnSlot(idx)) syncHud(engine);
-        else soundRef.current?.playSfxId(UI_SFX.error, 0.5);
+        else soundManager.playSfxId(UI_SFX.error, 0.5);
       } else if (e.key === '0') {
         if (engine.spawnSlot(9)) syncHud(engine);
-        else soundRef.current?.playSfxId(UI_SFX.error, 0.5);
+        else soundManager.playSfxId(UI_SFX.error, 0.5);
       } else if (e.key === 'q' || e.key === 'Q') {
         if (engine.upgradeWallet()) syncHud(engine);
       } else if (e.code === 'Space') {
@@ -555,7 +549,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       } else if (e.key === 'r' || e.key === 'R') {
         onRetryBattle();
       } else if (e.key === 'm' || e.key === 'M') {
-        setMuted((v) => !v);
+        soundManager.setMuted(!soundManager.isMuted());
       } else if (e.key === '=' || e.key === '+') {
         cameraRef.current.scale = Math.min(1.05, +(cameraRef.current.scale + 0.08).toFixed(2));
       } else if (e.key === '-' || e.key === '_') {
@@ -567,7 +561,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
   }, [menuOpen, onRetryBattle, syncHud]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    soundRef.current?.unlockFromGesture();
+    soundManager.unlockFromGesture();
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = {
       active: true,
@@ -626,7 +620,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
   const showComboBanner = activeCombos.length > 0 && snapshot.frame > 0 && snapshot.frame < 95;
 
   return (
-    <div className="bc-battle-root" onPointerDown={() => soundRef.current?.unlockFromGesture()}>
+    <div className="bc-battle-root" onPointerDown={() => soundManager.unlockFromGesture()}>
       <canvas
         ref={canvasRef}
         width={CANVAS_W}
@@ -654,7 +648,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
           className="bc-sprite-btn"
           title="選單 / 暫停 (Esc)"
           onClick={() => {
-            soundRef.current?.playSfxId(UI_SFX.tap);
+            soundManager.playSfxId(UI_SFX.tap);
             setMenuOpen(true);
           }}
         >
@@ -670,7 +664,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
             title="切換貓型電腦 AI 出兵 ON/OFF"
             onClick={() => {
               if (!engine) return;
-              soundRef.current?.playSfxId(UI_SFX.tap);
+              soundManager.playSfxId(UI_SFX.tap);
               engine.setCatCpuEnabled(!snapshot.catCpuEnabled);
               syncHud(engine);
             }}
@@ -687,7 +681,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
             title="切換狙擊手遠程支援 ON/OFF"
             onClick={() => {
               if (!engine) return;
-              soundRef.current?.playSfxId(UI_SFX.tap);
+              soundManager.playSfxId(UI_SFX.tap);
               engine.setSniperEnabled(!snapshot.sniperEnabled);
               syncHud(engine);
             }}
@@ -731,7 +725,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
             className={`bc-real-speedup-btn ${speedMult > 1 ? 'on' : 'off'}`}
             title={battleItems?.speedUp || save.sandboxMode ? '加速 (1x / 2x / 3x)' : '加速 (1x / 2x)'}
             onClick={() => {
-              soundRef.current?.playSfxId(UI_SFX.tap);
+              soundManager.playSfxId(UI_SFX.tap);
               const allow3x = Boolean(battleItems?.speedUp || save.sandboxMode);
               setSpeedMult((s) => (s === 1 ? 2 : s === 2 && allow3x ? 3 : 1));
             }}
@@ -746,7 +740,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               className="bc-god-sprite-btn"
               title="召喚貓咪神奇蹟（消耗貓罐頭）"
               onClick={() => {
-                soundRef.current?.playSfxId(UI_SFX.tap);
+                soundManager.playSfxId(UI_SFX.tap);
                 setGodOpen(true);
               }}
             >
@@ -845,7 +839,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   if (engine && engine.spawnSlot(slot.slotIndex)) {
                     syncHud(engine);
                   } else {
-                    soundRef.current?.playSfxId(UI_SFX.error, 0.5);
+                    soundManager.playSfxId(UI_SFX.error, 0.5);
                   }
                 }}
                 title={conjureReady ? `發動召喚：${slot.name}` : `${slot.name} Lv.${slot.level} (${slot.cost}円)`}
@@ -991,7 +985,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   if (!engine) return;
                   const spend = spendCatfoodForMiracleInSave(save, 30);
                   if (!spend.ok) {
-                    soundRef.current?.playSfxId(UI_SFX.error, 0.7);
+                    soundManager.playSfxId(UI_SFX.error, 0.7);
                     setGodToast(spend.error ?? '貓罐頭不足（續關需 30 罐頭）');
                     window.setTimeout(() => setGodToast(null), 2200);
                     return;
@@ -1000,7 +994,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   if (engine.continueBattle()) {
                     rewardClaimedRef.current = false;
                     setDefeatXpEarned(0);
-                    soundRef.current?.playSfxId(UI_SFX.confirm);
+                    soundManager.playSfxId(UI_SFX.confirm);
                     syncHud(engine);
                   }
                 }}
@@ -1012,7 +1006,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               type="button"
               className="bc-gold-btn"
               onClick={() => {
-                soundRef.current?.playSfxId(UI_SFX.confirm);
+                soundManager.playSfxId(UI_SFX.confirm);
                 onRetryBattle();
               }}
             >
@@ -1022,7 +1016,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               type="button"
               className="bc-gold-btn primary wide-ok"
               onClick={() => {
-                soundRef.current?.playSfxId(UI_SFX.confirm);
+                soundManager.playSfxId(UI_SFX.confirm);
                 onExitToMap();
               }}
             >
@@ -1040,7 +1034,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   const errMsg = !restCheck.ok
                     ? `編隊不符出擊限制（${describeRestriction(nextSt.restriction, charaGroupsReq.data).join(' / ')}）：${restCheck.errors[0] ?? ''}`
                     : undefined;
-                  soundRef.current?.playSfxId(UI_SFX.confirm);
+                  soundManager.playSfxId(UI_SFX.confirm);
                   onChangeStage(chapterIdx, stageIdx + 1, nextSt.energy || 0, errMsg);
                 }}
               >
@@ -1191,8 +1185,26 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               >
                 重新開始
               </button>
-              <button type="button" className="bc-gold-btn" onClick={() => setMuted((v) => !v)}>
-                聲音：{muted ? '已靜音' : '開啟'}
+              <button
+                type="button"
+                className="bc-gold-btn"
+                onClick={() => soundManager.setMuted(!soundManager.isMuted())}
+              >
+                全部聲音：{soundManager.isMuted() ? '已靜音' : '開啟'}
+              </button>
+              <button
+                type="button"
+                className={`bc-gold-btn ${audioPrefs.bgmMuted ? 'muted' : ''}`}
+                onClick={() => soundManager.setBgmMuted(!audioPrefs.bgmMuted)}
+              >
+                BGM：{audioPrefs.bgmMuted ? '關' : '開'}
+              </button>
+              <button
+                type="button"
+                className={`bc-gold-btn ${audioPrefs.sfxMuted ? 'muted' : ''}`}
+                onClick={() => soundManager.setSfxMuted(!audioPrefs.sfxMuted)}
+              >
+                音效：{audioPrefs.sfxMuted ? '關' : '開'}
               </button>
               <button
                 type="button"
@@ -1212,9 +1224,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               <button type="button" className="bc-gold-btn" onClick={() => onNavigate('upgrade')}>
                 升級 / 進化 / 存檔
               </button>
-              <button type="button" className="bc-gold-btn muted" onClick={() => onNavigate('data')}>
-                開發檢查器 (Dev)
-              </button>
+              {isAdmin ? (
+                <button type="button" className="bc-gold-btn muted" onClick={() => onNavigate('data')}>
+                  開發檢查器 (Dev)
+                </button>
+              ) : null}
             </div>
           </div>
         </div>

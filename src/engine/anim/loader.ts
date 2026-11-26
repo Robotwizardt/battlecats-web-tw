@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import type { AnimBundle, LoadedAnimBundle } from './types';
 
 const cache = new Map<string, Promise<LoadedAnimBundle>>();
@@ -33,17 +34,21 @@ export function loadAnimBundle(bundleUrl: string): Promise<LoadedAnimBundle> {
 
 /**
  * Load an animation bundle by key (e.g. 'cat_000_f', 'enemy_021_e', 'fx_soul').
- * Tries static /assets/anims/<key>.json first, then falls back to dev on-demand /api/anim/<key>.json
- * (supporting all 882 cats + 792 enemies directly from raw unpacked data).
+ * Tries static /assets/anims/<key>.json first. The dev-only on-demand
+ * /api/anim/<key>.json fallback is never contacted in production, so missing
+ * animations cannot spam the production account API server.
  */
 export function loadAnimByKey(key: string): Promise<LoadedAnimBundle> {
   const cacheKey = `key:${key}`;
   const existing = cache.get(cacheKey);
   if (existing) return existing;
 
-  const promise = loadAnimBundle(`/assets/anims/${key}.json`).catch(() =>
-    loadAnimBundle(`/api/anim/${key}.json`),
-  );
+  const promise = loadAnimBundle(`/assets/anims/${key}.json`).catch((err: unknown) => {
+    if (import.meta.env.DEV) {
+      return loadAnimBundle(`/api/anim/${key}.json`);
+    }
+    throw err;
+  });
 
   cache.set(cacheKey, promise);
   promise.catch(() => cache.delete(cacheKey));

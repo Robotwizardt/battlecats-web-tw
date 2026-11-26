@@ -332,6 +332,122 @@ function requireAdmin(req) {
 }
 
 // ---------------------------------------------------------------------------
+// Client IP / CSRF / rate limiting
+// ---------------------------------------------------------------------------
+
+function getClientIp(req) {
+  const remote = req.socket?.remoteAddress || '';
+  const isTrustedProxy =
+    remote === '127.0.0.1' ||
+    remote === '::1' ||
+    remote === '::ffff:127.0.0.1' ||
+    remote.startsWith('172.17.') ||
+    remote.startsWith('172.18.') ||
+    remote.startsWith('::ffff:172.17.') ||
+    remote.startsWith('::ffff:172.18.');
+
+  if (isTrustedProxy) {
+    const forwarded = req.headers['x-forwarded-for'];
+    const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+    if (typeof value === 'string') {
+      const first = value.split(',')[0].trim();
+      if (first) return first;
+    }
+  }
+
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function isSameOrigin(req) {
+  const rawOrigin = req.headers.origin;
+  if (rawOrigin === undefined) return true;
+  const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
+  if (typeof origin !== 'string' || !origin) return false;
+
+  let originHost;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    return false;
+  }
+  if (!originHost) return false;
+
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const hostHeader =
+    typeof forwardedHost === 'string' && forwardedHost.trim()
+      ? forwardedHost.split(',')[0].trim()
+      : req.headers.host;
+  if (!hostHeader) return false;
+
+  return originHost.toLowerCase() === String(hostHeader).trim().toLowerCase();
+}
+
+const RATE_LIMIT_RULES = {
+  'POST /api/auth/login': {
+    limit: 15,
+    windowMs: 60_000,
+    error: '登入嘗試過於頻繁，請稍後再試',
+  },
+  'POST /api/auth/register': {
+    limit: 10,
+    windowMs: 3_600_000,
+    error: '註冊過於頻繁，請稍後再試',
+  },
+  'POST /api/auth/change-password': {
+    limit: 10,
+    windowMs: 300_000,
+    error: '變更密碼過於頻繁，請稍後再試',
+  },
+  'PUT /api/save': {
+    limit: 40,
+    windowMs: 10_000,
+    error: '存檔同步過於頻繁，請稍後再試',
+  },
+};
+
+/** bucketKey -> ascending request timestamps (ms). */
+const rateLimitBuckets = new Map();
+
+function pruneBucket(bucketKey, now, windowMs) {
+  const timestamps = rateLimitBuckets.get(bucketKey);
+  if (!timestamps) return null;
+  const cutoff = now - windowMs;
+  let firstFresh = 0;
+  while (firstFresh < timestamps.length && timestamps[firstFresh] <= cutoff) firstFresh += 1;
+  if (firstFresh > 0) timestamps.splice(0, firstFresh);
+  if (timestamps.length === 0) {
+    rateLimitBuckets.delete(bucketKey);
+    return null;
+  }
+  return timestamps;
+}
+
+function consumeRateLimit(bucketKey, limit, windowMs, now = Date.now()) {
+  const timestamps = pruneBucket(bucketKey, now, windowMs) ?? [];
+  if (timestamps.length >= limit) {
+    const retryAfterMs = Math.max(1, timestamps[0] + windowMs - now);
+    return { allowed: false, retryAfterSeconds: Math.ceil(retryAfterMs / 1000) };
+  }
+  timestamps.push(now);
+  rateLimitBuckets.set(bucketKey, timestamps);
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+function sweepRateLimits() {
+  const now = Date.now();
+  for (const [bucketKey, timestamps] of rateLimitBuckets) {
+    const separator = bucketKey.indexOf('|');
+    const ruleKey = separator >= 0 ? bucketKey.slice(0, separator) : '';
+    const windowMs = RATE_LIMIT_RULES[ruleKey]?.windowMs ?? 3_600_000;
+    const cutoff = now - windowMs;
+    let firstFresh = 0;
+    while (firstFresh < timestamps.length && timestamps[firstFresh] <= cutoff) firstFresh += 1;
+    if (firstFresh > 0) timestamps.splice(0, firstFresh);
+    if (timestamps.length === 0) rateLimitBuckets.delete(bucketKey);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // API routes
 // ---------------------------------------------------------------------------
 
@@ -385,6 +501,27 @@ async function handleRequest(req, res) {
     });
     res.end('Not Found');
     return;
+  }
+
+  const isMutation = method === 'POST' || method === 'PUT' || method === 'DELETE';
+  if (isMutation && !isSameOrigin(req)) {
+    sendError(res, 403, '跨來源請求已被拒絕');
+    return;
+  }
+
+  const rateRule = RATE_LIMIT_RULES[`${method} ${pathname}`];
+  if (rateRule) {
+    const bucketKey = `${method} ${pathname}|${getClientIp(req)}`;
+    const limitResult = consumeRateLimit(bucketKey, rateRule.limit, rateRule.windowMs);
+    if (!limitResult.allowed) {
+      sendJson(
+        res,
+        429,
+        { error: rateRule.error },
+        { 'Retry-After': String(limitResult.retryAfterSeconds) }
+      );
+      return;
+    }
   }
 
   // GET /api/health
@@ -540,6 +677,32 @@ async function handleRequest(req, res) {
       sendError(res, 413, '存檔內容過大');
       return;
     }
+
+    const existing = db
+      .prepare('SELECT save_json, updated_at FROM saves WHERE user_id = ?')
+      .get(auth.user.id);
+    if (
+      !body.force &&
+      typeof body.baseUpdatedAt === 'number' &&
+      Number.isFinite(body.baseUpdatedAt) &&
+      existing &&
+      Number(existing.updated_at) > body.baseUpdatedAt
+    ) {
+      let existingSave = null;
+      try {
+        existingSave = JSON.parse(existing.save_json);
+      } catch {
+        existingSave = null;
+      }
+      sendJson(res, 409, {
+        error: '偵測到其他裝置更新了較新的雲端存檔',
+        conflict: true,
+        serverUpdatedAt: Number(existing.updated_at),
+        serverSave: sanitizeSaveForRole(existingSave, auth.user.role),
+      });
+      return;
+    }
+
     const now = Date.now();
     stmts.upsertSave.run(auth.user.id, json, now);
     sendJson(res, 200, { ok: true, updatedAt: now, sandboxForcedOff });
@@ -668,6 +831,7 @@ const BIND_HOSTS = [
 const servers = [];
 let shuttingDown = false;
 let pruneTimer = null;
+let rateLimitSweepTimer = null;
 
 function bindHost(host) {
   return new Promise((resolve, reject) => {
@@ -747,6 +911,7 @@ async function shutdown(code, signal) {
   shuttingDown = true;
   console.log(`[server] Shutting down${signal ? ` (${signal})` : ''}...`);
   if (pruneTimer) clearInterval(pruneTimer);
+  if (rateLimitSweepTimer) clearInterval(rateLimitSweepTimer);
   await Promise.all(servers.map((server) => closeServer(server)));
   try {
     db.close();
@@ -766,6 +931,8 @@ process.on('SIGTERM', () => {
 pruneExpiredSessions();
 pruneTimer = setInterval(pruneExpiredSessions, 15 * 60 * 1000);
 pruneTimer.unref?.();
+rateLimitSweepTimer = setInterval(sweepRateLimits, 5 * 60 * 1000);
+rateLimitSweepTimer.unref();
 
 async function start() {
   if (BIND_HOSTS.length === 0) {

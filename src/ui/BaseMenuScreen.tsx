@@ -11,6 +11,8 @@ import {
   type SaveData,
 } from '../game/saveStore';
 import { AccountModal } from './AccountModal';
+import type { AudioPrefs } from '../engine/audio/soundManager';
+import { soundManager } from '../engine/audio/soundManager';
 import { MedalsModal } from './MedalsModal';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
@@ -113,6 +115,9 @@ export function BaseMenuScreen({
   const [medalsOpen, setMedalsOpen] = useState(false);
   const [flowerUnlockOpen, setFlowerUnlockOpen] = useState(false);
   const [dailyNotice, setDailyNotice] = useState('');
+  const [audioPrefs, setAudioPrefs] = useState<AudioPrefs>(() => soundManager.getPrefs());
+
+  useEffect(() => soundManager.subscribe(setAudioPrefs), []);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -495,6 +500,47 @@ export function BaseMenuScreen({
               >
                 <SpriteCut cut={IMG007_UI.medalBtn} scale={0.94} />
               </button>
+            </div>
+
+            {/* Compact audio quick-toggle bar (kept in sync with the shared soundManager) */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                margin: '6px 8px 4px',
+                padding: '6px 10px',
+                borderRadius: 8,
+                background: 'rgba(0,0,0,0.22)',
+                border: '1px solid rgba(255,255,255,0.14)',
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1 }}>音樂與音效</span>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="bc-gold-btn"
+                  style={{ padding: '3px 10px', fontSize: 12 }}
+                  onClick={() => {
+                    soundManager.unlockFromGesture();
+                    soundManager.setBgmMuted(!audioPrefs.bgmMuted);
+                  }}
+                >
+                  BGM：{audioPrefs.bgmMuted ? '關' : '開'}
+                </button>
+                <button
+                  type="button"
+                  className="bc-gold-btn"
+                  style={{ padding: '3px 10px', fontSize: 12 }}
+                  onClick={() => {
+                    soundManager.unlockFromGesture();
+                    soundManager.setSfxMuted(!audioPrefs.sfxMuted);
+                  }}
+                >
+                  音效：{audioPrefs.sfxMuted ? '關' : '開'}
+                </button>
+              </div>
             </div>
 
             <div className="ponos-menu-popup-grid">

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AccountActions, AuthUser, SyncStatus } from '../game/authStore';
 import type { SaveData } from '../game/saveStore';
 import { createDefaultSave, createSandboxSave } from '../game/saveStore';
+import { soundManager, type AudioPrefs } from '../engine/audio/soundManager';
 import { AccountModal } from './AccountModal';
 import { SpriteCut } from './ponos/SpriteCut';
 import { IMG006, IMG011, IMG011_CHAPTER } from './ponos/cuts';
@@ -42,6 +43,9 @@ export function TitleScreen({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const [audioPrefs, setAudioPrefs] = useState<AudioPrefs>(() => soundManager.getPrefs());
+
+  useEffect(() => soundManager.subscribe(setAudioPrefs), []);
 
   const isAdmin = user?.role === 'admin';
   const accountLabel = !authReady
@@ -129,6 +133,68 @@ export function TitleScreen({
             <p className="ponos-native-desc">
               目前模式：<b>{save.sandboxMode ? '沙盒自由測試模式（全系統解鎖）' : '原版零起步養成模式'}</b>
             </p>
+
+            <div
+              style={{
+                display: 'grid',
+                gap: 8,
+                margin: '10px 0 12px',
+                padding: '10px 12px',
+                borderRadius: 10,
+                background: 'rgba(0,0,0,0.28)',
+                border: '1px solid rgba(255,255,255,0.16)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: 1 }}>音樂與音效</span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="bc-gold-btn"
+                    style={{ padding: '4px 10px', fontSize: 12 }}
+                    onClick={() => soundManager.setBgmMuted(!audioPrefs.bgmMuted)}
+                  >
+                    BGM：{audioPrefs.bgmMuted ? '關' : '開'}
+                  </button>
+                  <button
+                    type="button"
+                    className="bc-gold-btn"
+                    style={{ padding: '4px 10px', fontSize: 12 }}
+                    onClick={() => soundManager.setSfxMuted(!audioPrefs.sfxMuted)}
+                  >
+                    音效：{audioPrefs.sfxMuted ? '關' : '開'}
+                  </button>
+                </div>
+              </div>
+
+              <label style={{ display: 'grid', gridTemplateColumns: '46px 1fr 42px', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 12 }}>BGM</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Math.round(audioPrefs.bgmVolume * 100)}
+                  onChange={(e) => soundManager.setBgmVolume(Number(e.target.value) / 100)}
+                  style={{ width: '100%', accentColor: '#e8c469' }}
+                />
+                <span style={{ fontSize: 12, textAlign: 'right' }}>{Math.round(audioPrefs.bgmVolume * 100)}%</span>
+              </label>
+
+              <label style={{ display: 'grid', gridTemplateColumns: '46px 1fr 42px', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 12 }}>音效</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Math.round(audioPrefs.sfxVolume * 100)}
+                  onChange={(e) => soundManager.setSfxVolume(Number(e.target.value) / 100)}
+                  style={{ width: '100%', accentColor: '#e8c469' }}
+                />
+                <span style={{ fontSize: 12, textAlign: 'right' }}>{Math.round(audioPrefs.sfxVolume * 100)}%</span>
+              </label>
+            </div>
             <div className="ponos-dialog-btns">
               {isAdmin ? (
                 <>
