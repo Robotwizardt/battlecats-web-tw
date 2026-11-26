@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { buyShopItemInSave, type SaveData } from '../game/saveStore';
 import type { ShopItemDef } from '../game/types';
 import { useJson } from '../game/useJson';
+import { ItemIcon } from './ponos/ItemIcon';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
 import { IMG006, IMG008 } from './ponos/cuts';
@@ -115,7 +116,7 @@ export function ItemShopModal({ save, updateSave, onBack }: ItemShopProps) {
               <div key={item.shopId} className={`bc-shop-card ${affordable ? '' : 'locked'}`}>
                 <div className="shop-art">
                   {item.icon ? (
-                    <img src={item.icon} alt={item.name} draggable={false} />
+                    <ItemIcon src={item.icon} alt={item.name} size={46} />
                   ) : (
                     <SpriteCut cut={IMG006.itemShopBtn} scale={0.22} />
                   )}

@@ -4,6 +4,7 @@ import type { SaveData } from '../game/saveStore';
 import type { Enemy, GameItemDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
+import { UnitIcon } from './ponos/UnitIcon';
 import { IMG006 } from './ponos/cuts';
 
 interface Props {
@@ -296,7 +297,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
                         setSelectedFormIdx(0);
                       }}
                     >
-                      {f0?.icon || u.icon ? <img src={(f0?.icon || u.icon)!} alt="" /> : <span>#{u.assetId}</span>}
+                      {f0?.icon || u.icon ? <UnitIcon src={f0?.icon || u.icon} alt={f0?.name ?? ''} width={52} height={40} /> : <span>#{u.assetId}</span>}
                       <div className="bc-guide-item-meta">
                         <b>{f0?.name ?? `#${u.assetId}`}</b>
                         <span>

@@ -16,6 +16,7 @@ import {
 } from '../game/saveStore';
 import type { GameItemDef, OfficialMissionDef } from '../game/types';
 import { useJson } from '../game/useJson';
+import { ItemIcon } from './ponos/ItemIcon';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { IMG008 } from './ponos/cuts';
 
@@ -257,7 +258,7 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
                     className={`ponos-sub-card ${row.claimed ? 'claimed' : row.canClaim ? 'ready' : 'locked'}`}
                   >
                     <div className="sub-card-body">
-                      {rewardItem?.icon ? <img src={rewardItem.icon} alt="" className="sub-card-icon" /> : null}
+                      {rewardItem?.icon ? <ItemIcon src={rewardItem.icon} alt={rewardItem.name} size={40} className="sub-card-icon" /> : null}
                       <div className="sub-card-desc">
                         <b>
                           {row.title}（{row.current}/{row.target}）
@@ -328,7 +329,7 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
                 <div className="bc-shrine-fortune">{lastShrine.fortune}</div>
                 <div className="bc-shrine-drop">
                   {typeof lastShrine.itemId === 'number' && itemById.get(lastShrine.itemId)?.icon ? (
-                    <img src={itemById.get(lastShrine.itemId)!.icon!} alt="" />
+                    <ItemIcon src={itemById.get(lastShrine.itemId)!.icon!} alt={itemById.get(lastShrine.itemId)?.name ?? ''} size={32} />
                   ) : null}
                   <b>獲得：{lastShrine.rewardLabel}</b>
                 </div>

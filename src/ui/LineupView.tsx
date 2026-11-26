@@ -15,6 +15,7 @@ import type { CatCombo, TreasureChapterDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
+import { UnitIcon } from './ponos/UnitIcon';
 import { IMG008, IMG029, IMG060_TRAITS } from './ponos/cuts';
 
 interface Props {
@@ -200,7 +201,6 @@ export function LineupView({ save, updateSave, onBack }: Props) {
 
   return (
     <div className="ponos-cream-page ponos-lineup-page real-1to1">
-      <style>{LINEUP_TRAY_CSS}</style>
       <PonosTopBar
         titleCut={IMG008.titleLineup}
         save={save}
@@ -292,15 +292,6 @@ export function LineupView({ save, updateSave, onBack }: Props) {
             const lv = unit ? getEffectiveCatLevel(save, unit.assetId) : 0;
             const maxForm = unit ? getUnlockedMaxForm(lv, unit.forms.length, save.sandboxMode, unit, save) : 0;
             const isSel = selectedSlot === idx;
-            const frameCut = !unit
-              ? IMG029.slotLocked
-              : fi === 0
-                ? IMG029.slotForm1
-                : fi === 1
-                  ? IMG029.slotForm2
-                  : fi === 2
-                    ? IMG029.slotForm3
-                    : IMG029.slotForm4;
 
             return (
               <div
@@ -308,17 +299,23 @@ export function LineupView({ save, updateSave, onBack }: Props) {
                 className={`ponos-native-slot ${isSel ? 'selected' : ''} ${unit ? 'filled' : 'empty-slot'}`}
                 onClick={() => setSelectedSlot(idx)}
               >
-                <SpriteCut cut={frameCut} scale={1.74} />
-                <span className="ponos-native-slot-num">{idx + 1}</span>
+                {unit && form ? (
+                  <UnitIcon
+                    src={form.icon || unit.icon}
+                    alt={form.name}
+                    width={128}
+                    height={99}
+                    className="ponos-slot-unit-icon"
+                    fallback={<span>#{unit.id}</span>}
+                  />
+                ) : (
+                  <>
+                    <SpriteCut cut={IMG029.slotLocked} scale={1.36} />
+                    <span className="ponos-native-slot-num">{idx + 1}</span>
+                  </>
+                )}
                 {unit && form ? (
                   <>
-                    <div className="ponos-native-slot-art">
-                      {form.icon || unit.icon ? (
-                        <img src={(form.icon || unit.icon)!} alt={form.name} draggable={false} />
-                      ) : (
-                        <span>#{unit.id}</span>
-                      )}
-                    </div>
                     <span className="ponos-native-slot-lv">Lv.{lv}</span>
                     {maxForm > 0 ? (
                       <button
@@ -429,14 +426,17 @@ export function LineupView({ save, updateSave, onBack }: Props) {
                   onClick={() => placeCat(unit.assetId)}
                 >
                   <div className="ribbon-unit-art">
-                    {form.icon || unit.icon ? (
-                      <img src={(form.icon || unit.icon)!} alt={form.name} draggable={false} />
-                    ) : (
-                      <span>#{unit.id}</span>
-                    )}
+                    <UnitIcon
+                      src={form.icon || unit.icon}
+                      alt={form.name}
+                      width={114}
+                      height={88}
+                      className="ribbon-unit-icon"
+                      fallback={<span>#{unit.id}</span>}
+                    />
                     {equippedIdx !== -1 ? (
                       <span className="native-equipped-stamp">
-                        <SpriteCut cut={IMG029.equippedStamp} scale={0.95} />
+                        <SpriteCut cut={IMG029.equippedStamp} scale={0.86} />
                       </span>
                     ) : null}
                   </div>
@@ -495,103 +495,3 @@ export function LineupView({ save, updateSave, onBack }: Props) {
     </div>
   );
 }
-
-/**
- * 1:1 PONOS Tray Toolbar polish: rarity filter + sort mode pills, deck convenience actions,
- * clickable 發動聯組 summary and per-card 生產成本 chip. Scoped to .ponos-lineup-page.
- */
-const LINEUP_TRAY_CSS = `
-.ponos-lineup-page .ponos-tray-toolbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px 14px;
-  flex-wrap: wrap;
-  padding: 6px 10px;
-  border: 2.5px solid #2b1808;
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(255, 253, 240, 0.97), rgba(247, 214, 150, 0.92));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 0 rgba(43, 24, 8, 0.28);
-}
-.ponos-lineup-page .ptb-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.ponos-lineup-page .ptb-group.actions {
-  margin-left: auto;
-  gap: 6px;
-}
-.ponos-lineup-page .ptb-label {
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  color: #6d4a1e;
-}
-.ponos-lineup-page .ptb-pill {
-  height: 26px;
-  min-width: 0;
-  padding: 0 10px;
-  border-width: 2px;
-  border-radius: 999px;
-  font-size: 11px;
-  box-shadow: 0 1px 0 rgba(43, 24, 8, 0.3);
-}
-.ponos-lineup-page .ptb-pill.active {
-  background: linear-gradient(180deg, #ffe066, #f0a92a);
-  color: #3a220a;
-}
-.ponos-lineup-page .ptb-action {
-  height: 28px;
-  padding: 0 12px;
-  border-width: 2.5px;
-  font-weight: 900;
-  box-shadow: 0 2px 0 rgba(43, 24, 8, 0.3);
-}
-.ponos-lineup-page .ptb-action.danger {
-  background: linear-gradient(180deg, #fff3f3, #f6b4b4);
-  border-color: #7f1d1d;
-  color: #7f1d1d;
-}
-.ponos-lineup-page .ptb-action:active {
-  transform: translateY(1px);
-  box-shadow: 0 1px 0 rgba(43, 24, 8, 0.3);
-}
-.ponos-lineup-page button.ponos-combo-inline {
-  font: inherit;
-  font-size: 12px;
-  font-weight: 900;
-  cursor: pointer;
-  max-width: 52%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ponos-lineup-page button.ponos-combo-inline:hover {
-  background: #fde047;
-  border-color: #92400e;
-}
-.ponos-lineup-page .ponos-ribbon-empty {
-  flex: none;
-  align-self: center;
-  padding: 10px 16px;
-  border: 2px dashed #8a602c;
-  border-radius: 10px;
-  background: rgba(255, 253, 240, 0.8);
-  color: #6d4a1e;
-  font-size: 12px;
-  font-weight: 900;
-}
-.ponos-lineup-page .ribbon-unit-foot .cost {
-  flex: none;
-  padding: 0 6px;
-  border: 1.5px solid #b45309;
-  border-radius: 999px;
-  background: #fff7db;
-  color: #7c2d12;
-  font-size: 10px;
-  font-weight: 900;
-  line-height: 1.5;
-}
-`;
-

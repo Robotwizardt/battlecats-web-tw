@@ -478,6 +478,14 @@ def find_unit_icon(units_assets_dir: Path, asset_id: int, form_index: int = 0) -
     return None
 
 
+def form_has_udi(units_assets_dir: Path, asset_id: int, form_index: int) -> bool:
+    """True only when the form's udi PNG exists and is a real (>1x1) image."""
+    if form_index >= len(FORM_LETTERS):
+        return False
+    dims = png_dimensions(units_assets_dir / f"udi{asset_id:03d}_{FORM_LETTERS[form_index]}.png")
+    return dims is not None and dims[0] > 1 and dims[1] > 1
+
+
 def build_units(raw: Path, assets: Path) -> list[dict]:
     unit_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
@@ -486,6 +494,11 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
 
     units_assets_dir = assets / "units"
     merge_asset_dirs([raw / "Server" / "UnitServer", raw / "UnitLocal"], units_assets_dir)
+
+    # UnitLocal ships 1x1 placeholder udi*.png files; never publish them as usable art.
+    for stale_udi in units_assets_dir.glob("udi*.png"):
+        if is_placeholder_png(stale_udi):
+            stale_udi.unlink()
 
     units: list[dict] = []
     for cat_id in range(1, len(buy_rows) + 1):
@@ -538,6 +551,7 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                     "name": name,
                     "description": desc,
                     "icon": find_unit_icon(units_assets_dir, asset_id, form_index),
+                    "hasUdi": form_has_udi(units_assets_dir, asset_id, form_index),
                     "hp": cs.hp,
                     "damage": cs.attack_1.damage if cs.attack_1 else None,
                     "range": cs.range,
@@ -3162,6 +3176,105 @@ def build_stages_zl(raw: Path) -> list[dict]:
     return subchapters
 
 
+# mapCordData*_tw.csv stores 1/0.625 = 1.60x coordinates of the composited
+# 3120x1650 world map; 0.625 maps them 1:1 onto public/data/world_map.json.
+WORLD_MAP_CORD_SCALE = 0.625
+
+
+WORLD_MAP_CANVAS_W = 3120
+WORLD_MAP_CANVAS_H = 1650
+WORLD_MAP_OCEAN_COLORS = {"eoc": "#dcdfd1", "itf": "#7ac5d8"}
+
+# (atlas stem, imgcut index, (eoc_x, eoc_y), (itf_x, itf_y)) in draw order.
+WORLD_MAP_TILES: list[tuple[str, int, tuple[int, int], tuple[int, int]]] = [
+    ("img030", 0, (180, 152), (180, 152)),  # North America + Alaska + Hawaii + Greenland
+    ("img019", 70, (1202, 152), (1202, 152)),  # East Greenland
+    ("img019", 71, (745, 662), (745, 662)),  # South America
+    ("img019", 68, (898, 1116), (898, 1116)),  # Patagonia / Tierra del Fuego
+    ("img019", 72, (246, 1324), (1196, 1322)),  # Moon parchment (EoC / ItF pin)
+    ("img018", 0, (1528, 174), (1528, 174)),  # Europe + Africa + Asia
+    ("img018", 1, (2550, 196), (2550, 196)),  # Siberia
+    ("img018", 14, (2995, 235), (2995, 235)),  # Chukotka
+    ("img018", 2, (2550, 413), (2550, 413)),  # Korea + Japan
+    ("img018", 3, (2550, 603), (2550, 603)),  # Taiwan + Philippines
+    ("img018", 12, (1739, 819), (1739, 819)),  # South Africa
+    ("img018", 11, (1978, 875), (1978, 875)),  # Madagascar
+    ("img018", 13, (2308, 819), (2308, 819)),  # Java / Indonesia
+    ("img018", 4, (2547, 819), (2547, 819)),  # Papua New Guinea / North AU
+    ("img018", 6, (2550, 975), (2550, 975)),  # East Australia
+    ("img018", 5, (2428, 925), (2428, 925)),  # West Australia
+    ("img018", 7, (2428, 1081), (2428, 1081)),  # SW Australia coast
+    ("img018", 9, (2648, 1125), (2648, 1125)),  # South AU
+    ("img018", 10, (2665, 1125), (2665, 1125)),  # Tasmania
+    ("img018", 8, (2742, 977), (2742, 977)),  # Coral Sea / Pacific
+    ("img019", 66, (2796, 1038), (2796, 1038)),  # New Zealand
+]
+
+
+def build_world_map(raw: Path, assets: Path) -> dict:
+    """Build the seamless 3-atlas EoC/ItF world map from pixel-verified jigsaw placements."""
+    ui_dir = assets / "ui"
+    ui_dir.mkdir(parents=True, exist_ok=True)
+
+    atlas_meta: dict[str, dict] = {}
+    for stem in ("img030", "img018", "img019"):
+        for suffix in ("tw", "w"):
+            image_name = f"{stem}_{suffix}.png"
+            src_png = raw / "Server" / "ImageServer" / image_name
+            if not src_png.exists():
+                src_png = raw / "ImageLocal" / image_name
+            dims = png_dimensions(src_png) if src_png.exists() else None
+            dst_png = ui_dir / image_name
+            if src_png.exists() and (not dst_png.exists() or dst_png.stat().st_size != src_png.stat().st_size):
+                shutil.copy2(src_png, dst_png)
+            fallback_h = 512 if stem == "img030" else 1024
+            atlas_meta[f"{stem}_{suffix}"] = {
+                "atlas": f"/assets/ui/{image_name}",
+                "atlasW": dims[0] if dims else 1024,
+                "atlasH": dims[1] if dims else fallback_h,
+            }
+
+    cut_cache: dict[tuple[str, str], list[dict]] = {}
+
+    def cuts_for(stem: str, suffix: str) -> list[dict]:
+        key = (stem, suffix)
+        if key not in cut_cache:
+            parsed = parse_imgcut(raw / "ImageDataLocal" / f"{stem}_{suffix}.imgcut", keep_all=True)
+            cut_cache[key] = parsed[1] if parsed else []
+        return cut_cache[key]
+
+    world: dict[str, Any] = {}
+    for saga, suffix in (("eoc", "tw"), ("itf", "w")):
+        tiles: list[dict] = []
+        for order, (stem, cut_idx, eoc_pos, itf_pos) in enumerate(WORLD_MAP_TILES):
+            cuts = cuts_for(stem, suffix)
+            if cut_idx >= len(cuts):
+                raise ValueError(f"{stem}_{suffix}.imgcut missing cut {cut_idx}")
+            cut = cuts[cut_idx]
+            x, y = eoc_pos if saga == "eoc" else itf_pos
+            meta = atlas_meta[f"{stem}_{suffix}"]
+            tile = {
+                "atlas": meta["atlas"],
+                "atlasW": meta["atlasW"],
+                "atlasH": meta["atlasH"],
+                "cutX": cut["x"],
+                "cutY": cut["y"],
+                "cutW": cut["w"],
+                "cutH": cut["h"],
+                "x": x,
+                "y": y,
+            }
+            if not (x >= 0 and y >= 0 and x + cut["w"] <= WORLD_MAP_CANVAS_W and y + cut["h"] <= WORLD_MAP_CANVAS_H):
+                raise ValueError(f"world map tile {order} ({stem} cut {cut_idx}) out of bounds: {tile}")
+            tiles.append(tile)
+        world[saga] = {
+            "canvas": {"width": WORLD_MAP_CANVAS_W, "height": WORLD_MAP_CANVAS_H},
+            "oceanColor": WORLD_MAP_OCEAN_COLORS[saga],
+            "tiles": tiles,
+        }
+    return world
+
+
 def build_stages_eoc1(raw: Path) -> list[dict]:
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
@@ -3176,7 +3289,7 @@ def build_stages_eoc1(raw: Path) -> list[dict]:
     # stageNormal0.csv: first 2 rows are map headers; row 2 + stageIdx has [energy, xp, bgm1, bossBgmHp%, bgm2, ...]
     normal_rows = read_csv_rows(data_dir / "stageNormal0.csv") if (data_dir / "stageNormal0.csv").exists() else []
 
-    # mapCordData0_tw.csv: 48 city coordinates (4x scale relative to img018_tw 1022x645 world map)
+    # mapCordData0_tw.csv: 48 city coordinates in 1.60x world-map space (SCALE = 0.625).
     cord_rows = read_csv_rows(data_dir / "mapCordData0_tw.csv") if (data_dir / "mapCordData0_tw.csv").exists() else []
 
     stages: list[dict] = []
@@ -3222,12 +3335,12 @@ def build_stages_eoc1(raw: Path) -> list[dict]:
         if 0 <= tw_idx < len(cord_rows):
             cv = [cell_int(c) or 0 for c in cord_rows[tw_idx][:4]]
             if len(cv) >= 4:
-                # Convert 4x coordinates to img018_tw (1022x645) pixel space
+                # Convert 1.60x mapCord coordinates to the 3120x1650 composited world map.
                 map_pos = {
-                    "x": round((cv[0] + cv[2] * 0.5) / 4.0, 1),
-                    "y": round((cv[1] + cv[3] * 0.5) / 4.0, 1),
-                    "w": round(cv[2] / 4.0, 1),
-                    "h": round(cv[3] / 4.0, 1),
+                    "x": round((cv[0] + cv[2] * 0.5) * WORLD_MAP_CORD_SCALE, 1),
+                    "y": round((cv[1] + cv[3] * 0.5) * WORLD_MAP_CORD_SCALE, 1),
+                    "w": round(cv[2] * WORLD_MAP_CORD_SCALE, 1),
+                    "h": round(cv[3] * WORLD_MAP_CORD_SCALE, 1),
                 }
 
         stages.append(
@@ -3517,10 +3630,10 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict], cotc_map: dict | None
                 cv = [cell_int(c) or 0 for c in itf_cords[tw_idx][:4]]
                 if len(cv) >= 4:
                     map_pos = {
-                        "x": round((cv[0] + cv[2] * 0.5) / 4.0, 1),
-                        "y": round((cv[1] + cv[3] * 0.5) / 4.0, 1),
-                        "w": round(cv[2] / 4.0, 1),
-                        "h": round(cv[3] / 4.0, 1),
+                        "x": round((cv[0] + cv[2] * 0.5) * WORLD_MAP_CORD_SCALE, 1),
+                        "y": round((cv[1] + cv[3] * 0.5) * WORLD_MAP_CORD_SCALE, 1),
+                        "w": round(cv[2] * WORLD_MAP_CORD_SCALE, 1),
+                        "h": round(cv[3] * WORLD_MAP_CORD_SCALE, 1),
                     }
             energy, bgm_id, boss_hp, boss_bgm = 30, 48, 0, 33
             if s_idx + 2 < len(norm_rows):
@@ -4498,6 +4611,7 @@ def main() -> None:
 
     units = build_units(raw, assets)
     enemies = build_enemies(raw)
+    world_map_data = build_world_map(raw, assets)
     cotc_map_data = build_cotc_map(raw, assets)
     stages_eoc1 = build_stages_eoc1(raw)
     eoc_chapters = build_eoc_chapters(raw, stages_eoc1, cotc_map_data)
@@ -4596,6 +4710,7 @@ def main() -> None:
     dump("enemies.json", enemies)
     dump("stages_eoc1.json", stages_eoc1)
     dump("stages_eoc.json", eoc_chapters)
+    dump("world_map.json", world_map_data)
     dump("cotc_map.json", cotc_map_data)
     dump("bgs.json", bgs)
     dump("combos.json", combos_data)

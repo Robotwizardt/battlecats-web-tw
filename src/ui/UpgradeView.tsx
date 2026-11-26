@@ -41,6 +41,8 @@ import { TalentOrbModal } from './TalentOrbModal';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
+import { UnitIcon } from './ponos/UnitIcon';
+import { ItemIcon } from './ponos/ItemIcon';
 import { IMG006, IMG008, IMG010, IMG022, IMG023, type CutRect } from './ponos/cuts';
 
 interface Props {
@@ -514,7 +516,6 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
 
   return (
     <div className="ponos-cream-page ponos-upgrade-page real-1to1">
-      <style>{UPGRADE_STORAGE_CSS}</style>
       <PonosTopBar
         titleCut={IMG008.titleUpgrade}
         save={save}
@@ -638,6 +639,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                   const udiLetter = ['f', 'c', 's', 'u'][fi] ?? 'f';
                   const udiUrl = `/assets/units/udi${String(u.assetId).padStart(3, '0')}_${udiLetter}.png`;
                   const fallbackIcon = form.icon || u.icon || '';
+                  const useUdi = form.hasUdi !== false;
 
                   return (
                     <button
@@ -658,20 +660,30 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                         {!owned ? <div className="n23-unowned-window-bg" /> : null}
 
                         {/* Official 512x128 udiXXX portrait locked at exact PONOS coordinates (x=0, y=45) -> 1:1 diagonal lock! */}
-                        <img
-                          src={udiUrl}
-                          alt={form.name}
-                          draggable={false}
-                          className={`n23-udi-img ${!owned ? 'silhouette' : ''}`}
-                          onError={(e) => {
-                            const el = e.currentTarget;
-                            if (fallbackIcon && !el.dataset.fb) {
-                              el.dataset.fb = '1';
-                              el.classList.add('fallback-uni');
-                              el.src = fallbackIcon;
-                            }
-                          }}
-                        />
+                        {useUdi ? (
+                          <img
+                            src={udiUrl}
+                            alt={form.name}
+                            draggable={false}
+                            className={`n23-udi-img ${!owned ? 'silhouette' : ''}`}
+                            onError={(e) => {
+                              const el = e.currentTarget;
+                              if (fallbackIcon && !el.dataset.fb) {
+                                el.dataset.fb = '1';
+                                el.classList.add('fallback-uni');
+                                el.src = fallbackIcon;
+                              }
+                            }}
+                          />
+                        ) : (
+                          <UnitIcon
+                            src={fallbackIcon}
+                            alt={form.name}
+                            width={116}
+                            height={90}
+                            className={`n23-udi-fallback-unit ${!owned ? 'silhouette' : ''}`}
+                          />
+                        )}
 
                         {/* Official 64x64 img028_tw red 出陣 seal */}
                         {owned && isEquipped ? (
@@ -860,7 +872,16 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 return (
                   <div key={`${aid}-${idx}`} className={`bc-storage-card ponos-real rarity-${rarity}`}>
                     <div className="bc-storage-top">
-                      {u?.icon ? <img src={u.icon} alt="" draggable={false} /> : <span>#{aid + 1}</span>}
+                      <div className="storage-art">
+                        <UnitIcon
+                          src={u?.icon}
+                          alt={u?.name ?? ''}
+                          width={78}
+                          height={60}
+                          className="storage-unit-icon"
+                          fallback={<span>#{aid + 1}</span>}
+                        />
+                      </div>
                       <div className="bc-storage-meta">
                         <b>{u?.name ?? `貓咪 #${aid + 1}`}</b>
                         <span className="bc-storage-rarity">{u?.rarityLabel ?? rarity}</span>
@@ -927,7 +948,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               return (
                 <div key={item.id} className={`bc-item-card cat-${item.category}`}>
                   <div className="bc-item-art">
-                    {item.icon ? <img src={item.icon} alt={item.name} draggable={false} /> : <span>#{item.id}</span>}
+                    <ItemIcon src={item.icon} alt={item.name} size={42} />
                   </div>
                   <div className="bc-item-body">
                     <div className="bc-item-name">{item.name}</div>
@@ -1082,7 +1103,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 const ok = save.sandboxMode || have >= m.count;
                 return (
                   <div key={m.itemId} className={`evo-mat-slot ${ok ? 'ok' : 'lack'}`}>
-                    {it?.icon ? <img src={it.icon} alt="" /> : <span>#{m.itemId}</span>}
+                    <ItemIcon src={it?.icon} alt={it?.name ?? ''} size={42} fallback={<span>#{m.itemId}</span>} />
                     <div className="mat-name">{it?.name ?? `素材 #${m.itemId}`}</div>
                     <b>
                       {have} / {m.count}
@@ -1151,7 +1172,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 const ok = save.sandboxMode || have >= m.count;
                 return (
                   <div key={m.itemId} className={`bc-evolve-mat ${ok ? 'ok' : 'short'}`}>
-                    {it?.icon ? <img src={it.icon} alt="" /> : null}
+                    <ItemIcon src={it?.icon} alt={it?.name ?? ''} size={28} />
                     <span>{it?.name ?? `#${m.itemId}`}</span>
                     <b>
                       {have} / {m.count}
@@ -1258,217 +1279,3 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     </div>
   );
 }
-
-/**
- * 1:1 PONOS Storage polish (img010_tw 儲藏庫 hero card + warm cream/wood storage cards).
- * Scoped to .ponos-upgrade-page so it never leaks into other screens.
- */
-const UPGRADE_STORAGE_CSS = `
-.ponos-upgrade-page .ponos-storage-hero {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 18px;
-  padding: 12px 16px;
-  border: 3px solid #2b1808;
-  border-radius: 14px;
-  background:
-    radial-gradient(120% 170% at 0% 0%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 62%),
-    linear-gradient(180deg, #fff8e1 0%, #f8d78c 56%, #e8b05a 100%);
-  box-shadow: 0 4px 0 rgba(43, 24, 8, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.75);
-  color: #2b1808;
-}
-.ponos-upgrade-page .ponos-storage-hero::after {
-  content: '';
-  position: absolute;
-  inset: 5px;
-  border: 1.5px dashed rgba(139, 94, 32, 0.45);
-  border-radius: 10px;
-  pointer-events: none;
-}
-.ponos-upgrade-page .psh-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.ponos-upgrade-page .psh-brand-text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  line-height: 0;
-}
-.ponos-upgrade-page .psh-brand-text small {
-  line-height: 1.25;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  color: #7a4d12;
-}
-.ponos-upgrade-page .psh-stats {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.ponos-upgrade-page .psh-count {
-  padding: 5px 13px;
-  border: 2px solid #2b1808;
-  border-radius: 999px;
-  background: rgba(255, 253, 240, 0.94);
-  font-size: 13px;
-  font-weight: 900;
-  color: #3a220a;
-  white-space: nowrap;
-}
-.ponos-upgrade-page .psh-np {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 11px 3px 4px;
-  border: 2px solid #4c1d95;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #ede9fe, #c4b5fd);
-  line-height: 0;
-}
-.ponos-upgrade-page .psh-np b {
-  line-height: 1.15;
-  font-size: 14px;
-  font-weight: 900;
-  color: #3b0764;
-}
-.ponos-upgrade-page .psh-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.ponos-upgrade-page .psh-actions button {
-  height: 34px;
-  padding: 0 16px;
-  border: 3px solid #4a2c0c;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #fff9e3, #ffd766);
-  box-shadow: 0 3px 0 rgba(74, 44, 12, 0.5);
-  color: #3a220a;
-  font-size: 13px;
-  font-weight: 900;
-  cursor: pointer;
-}
-.ponos-upgrade-page .psh-actions button.primary {
-  background: linear-gradient(180deg, #ffe066, #f5a623);
-}
-.ponos-upgrade-page .psh-actions button:disabled {
-  opacity: 0.45;
-  box-shadow: none;
-  cursor: not-allowed;
-}
-.ponos-upgrade-page .psh-actions button:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 rgba(74, 44, 12, 0.5);
-}
-.ponos-upgrade-page .blueorb-exchange-btn .exchange-count {
-  margin-left: 6px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: rgba(43, 24, 8, 0.72);
-  color: #ffe26a;
-  font-size: 12px;
-  font-weight: 900;
-  line-height: 18px;
-}
-.ponos-upgrade-page .blueorb-exchange-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-.ponos-upgrade-page .blueorb-exchange-btn .exchange-lbl {
-  font-size: 12px;
-  font-weight: 900;
-}
-.ponos-upgrade-page .storage-head-note {
-  font-size: 11px;
-  font-weight: 800;
-  color: #6d4a1e;
-}
-.ponos-upgrade-page .upg-price-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.ponos-upgrade-page .bc-storage-card.ponos-real {
-  position: relative;
-  padding: 10px 10px 9px;
-  border: 3px solid #4a2c0c;
-  border-left: 8px solid var(--rarity, #9aa0a6);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fffdf4 0%, #ffeec4 60%, #f6d79b 100%);
-  box-shadow: 0 3px 0 rgba(74, 44, 12, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  color: #23150a;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
-}
-.ponos-upgrade-page .bc-storage-card.ponos-real:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 0 rgba(74, 44, 12, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-}
-.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-top img {
-  width: 58px;
-  height: 48px;
-  object-fit: contain;
-  border: 2px solid #4a2c0c;
-  border-radius: 8px;
-  background: radial-gradient(circle at 50% 35%, #fffdf3, #f0d9a6 78%);
-}
-.ponos-upgrade-page .bc-storage-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  min-width: 0;
-}
-.ponos-upgrade-page .bc-storage-meta b {
-  font-size: 13px;
-  font-weight: 900;
-  color: #2b1808;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-.ponos-upgrade-page .bc-storage-rarity {
-  padding: 0 6px;
-  border: 1.5px solid #8a602c;
-  border-radius: 999px;
-  background: rgba(255, 253, 240, 0.9);
-  font-size: 10px;
-  font-weight: 900;
-  color: #7a4d12;
-  line-height: 1.5;
-}
-.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-sub {
-  font-size: 10.5px;
-  font-weight: 900;
-  color: #7a4d12;
-}
-.ponos-upgrade-page .storage-status-new {
-  color: #b91c1c;
-  letter-spacing: 0.04em;
-}
-.ponos-upgrade-page .storage-status-plus {
-  color: #166534;
-}
-.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-btns button {
-  height: 31px;
-  border: 2px solid #4a2c0c;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 900;
-  box-shadow: 0 2px 0 rgba(74, 44, 12, 0.38);
-  cursor: pointer;
-}
-.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-btns button:active {
-  transform: translateY(1px);
-  box-shadow: 0 1px 0 rgba(74, 44, 12, 0.38);
-}
-`;

@@ -15,11 +15,12 @@ import type {
   CotcMapData,
   StagePackMap,
   Unit,
+  WorldMapData,
 } from '../game/types';
 import { useJson } from '../game/useJson';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
-import { IMG006, IMG008, IMG011_CHAPTER, IMG031 } from './ponos/cuts';
+import { IMG006, IMG006_EXT, IMG008, IMG011_CHAPTER, IMG019_ITEMS, IMG031 } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -37,12 +38,6 @@ interface Props {
   onOpenUpgrade: () => void;
 }
 
-const MAP_SCALE = 1.95;
-const MAP_BASE_W = 1022;
-const MAP_SRC_W = 1220;
-const MAP_SRC_H = 645;
-const MAP_W = Math.round(MAP_SRC_W * MAP_SCALE);
-const MAP_H = Math.round(MAP_SRC_H * MAP_SCALE);
 const VIEW_W = 1280;
 const VIEW_H = 596;
 
@@ -79,6 +74,7 @@ export function WorldMapScreen({
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const charaGroupsReq = useJson<Record<string, CharaGroupDef>>('/data/charagroups.json');
   const cotcReq = useJson<CotcMapData>('/data/cotc_map.json');
+  const worldMapReq = useJson<WorldMapData>('/data/world_map.json');
   const [outbreakMode, setOutbreakMode] = useState(false);
   const [outbreakPack, setOutbreakPack] = useState<Record<string, StagePackMap> | null>(null);
   const [walkFrame, setWalkFrame] = useState(0);
@@ -119,9 +115,13 @@ export function WorldMapScreen({
   // `EoCChapterData.saga` is typed for EoC/ItF only, so widen it before the CotC check.
   const sagaTag: string | undefined = chapter?.saga;
   const isSpace = sagaTag === 'cotc' || Boolean(chapter?.mapImage?.includes('space'));
-  const mapScale = isSpace ? 1.0 : MAP_SCALE;
-  const mapW = isSpace ? (cotcMap?.canvas?.width ?? 2860) : MAP_W;
-  const mapH = isSpace ? (cotcMap?.canvas?.height ?? 1960) : MAP_H;
+  const isFuture = !isSpace && (sagaTag === 'itf' || Boolean(chapter?.mapImage?.includes('_w')));
+  const worldVariant = isSpace ? null : (isFuture ? worldMapReq.data?.itf : worldMapReq.data?.eoc) ?? null;
+  // All sagas render 1:1 natively: EoC/ItF stage coords are already in 3120x1650 world_map.json space,
+  // CotC coords are in 2860x1960 cotc_map.json space.
+  const mapScale = 1.0;
+  const mapW = isSpace ? (cotcMap?.canvas?.width ?? 2860) : (worldVariant?.canvas?.width ?? 3120);
+  const mapH = isSpace ? (cotcMap?.canvas?.height ?? 1960) : (worldVariant?.canvas?.height ?? 1650);
 
   useEffect(() => {
     if (!selectedStage?.mapPos) return;
@@ -184,6 +184,9 @@ export function WorldMapScreen({
       {/* Interactive World Map Viewport */}
       <div
         className="ponos-map-viewport"
+        style={{
+          background: isSpace ? '#05060f' : (worldVariant?.oceanColor ?? (isFuture ? '#7ac5d8' : '#dcdfd1')),
+        }}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           dragRef.current = { active: true, sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y };
@@ -210,29 +213,11 @@ export function WorldMapScreen({
             width: mapW,
             height: mapH,
             transform: `translate(${-cam.x}px, ${-cam.y}px)`,
-            backgroundColor: isSpace ? '#080d22' : undefined,
-            background: isSpace
-              ? undefined
-              : 'repeating-linear-gradient(0deg, rgba(130,120,90,0.08) 0 1px, transparent 1px 72px), repeating-linear-gradient(90deg, rgba(130,120,90,0.08) 0 1px, transparent 1px 72px), #dce0d1',
+            ...(isSpace
+              ? {}
+              : { background: worldVariant?.oceanColor ?? (isFuture ? '#7ac5d8' : '#dcdfd1') }),
           }}
         >
-          {/* Main continent sheet (img018 cut 0: 1,1,1022,645) — Earth / ItF only, never for CotC */}
-          {!isSpace ? (
-            <div
-              className="bc-map-continent-img"
-              style={{
-                left: 0,
-                top: 0,
-                right: 'auto',
-                bottom: 'auto',
-                width: Math.round(MAP_BASE_W * MAP_SCALE),
-                height: MAP_H,
-                backgroundImage: `url(${chapter.mapImage ?? '/assets/ui/img018_tw.png'})`,
-                backgroundSize: `${Math.round(1024 * MAP_SCALE)}px ${Math.round(1024 * MAP_SCALE)}px`,
-                backgroundPosition: `-${Math.round(1 * MAP_SCALE)}px -${Math.round(1 * MAP_SCALE)}px`,
-              }}
-            />
-          ) : null}
 
           {/* CotC: ALL 37 official cosmic planet / nebula sprites cut 1:1 from img030_space + img018_space atlases */}
           {isSpace && cotcMap ? (
@@ -265,52 +250,31 @@ export function WorldMapScreen({
             </div>
           ) : null}
 
-          {/* Official img018 East Asia / Pacific stitched atlas tiles (Korea+Japan, Taiwan+Philippines, Australia) */}
-          {!isSpace ? (
-            <>
-              <div
-                className="bc-map-continent-img"
-                style={{
-                  left: Math.round(986 * MAP_SCALE),
-                  top: Math.round(106 * MAP_SCALE),
-                  right: 'auto',
-                  bottom: 'auto',
-                  width: Math.round(248 * MAP_SCALE * 0.78),
-                  height: Math.round(190 * MAP_SCALE * 0.78),
-                  backgroundImage: `url(${chapter.mapImage ?? '/assets/ui/img018_tw.png'})`,
-                  backgroundSize: `${Math.round(1024 * MAP_SCALE * 0.78)}px ${Math.round(1024 * MAP_SCALE * 0.78)}px`,
-                  backgroundPosition: `-${Math.round(448 * MAP_SCALE * 0.78)}px -${Math.round(648 * MAP_SCALE * 0.78)}px`,
-                }}
-              />
-              <div
-                className="bc-map-continent-img"
-                style={{
-                  left: Math.round(1004 * MAP_SCALE),
-                  top: Math.round(228 * MAP_SCALE),
-                  right: 'auto',
-                  bottom: 'auto',
-                  width: Math.round(84 * MAP_SCALE * 0.78),
-                  height: Math.round(224 * MAP_SCALE * 0.78),
-                  backgroundImage: `url(${chapter.mapImage ?? '/assets/ui/img018_tw.png'})`,
-                  backgroundSize: `${Math.round(1024 * MAP_SCALE * 0.78)}px ${Math.round(1024 * MAP_SCALE * 0.78)}px`,
-                  backgroundPosition: `-${Math.round(698 * MAP_SCALE * 0.78)}px -${Math.round(648 * MAP_SCALE * 0.78)}px`,
-                }}
-              />
-              <div
-                className="bc-map-continent-img"
-                style={{
-                  left: Math.round(1008 * MAP_SCALE),
-                  top: Math.round(332 * MAP_SCALE),
-                  right: 'auto',
-                  bottom: 'auto',
-                  width: Math.round(192 * MAP_SCALE * 0.8),
-                  height: Math.round(150 * MAP_SCALE * 0.8),
-                  backgroundImage: `url(${chapter.mapImage ?? '/assets/ui/img018_tw.png'})`,
-                  backgroundSize: `${Math.round(1024 * MAP_SCALE * 0.8)}px ${Math.round(1024 * MAP_SCALE * 0.8)}px`,
-                  backgroundPosition: `-${Math.round(448 * MAP_SCALE * 0.8)}px -${Math.round(840 * MAP_SCALE * 0.8)}px`,
-                }}
-              />
-            </>
+          {/* Authentic EoC / ItF map: 21 atlas-cut tiles read 1:1 from world_map.json (seamless, no guessed overlays) */}
+          {!isSpace && worldVariant ? (
+            <div
+              className="bc-world-map-tile-layer"
+              style={{ position: 'absolute', inset: 0, zIndex: 0, pointerEvents: 'none' }}
+            >
+              {worldVariant.tiles.map((tile, ti) => (
+                <div
+                  key={`wm-tile-${ti}`}
+                  className="bc-world-map-tile"
+                  style={{
+                    position: 'absolute',
+                    left: tile.x,
+                    top: tile.y,
+                    width: tile.cutW,
+                    height: tile.cutH,
+                    backgroundImage: `url(${tile.atlas})`,
+                    backgroundPosition: `-${tile.cutX}px -${tile.cutY}px`,
+                    backgroundSize: `${tile.atlasW}px ${tile.atlasH}px`,
+                    backgroundRepeat: 'no-repeat',
+                    pointerEvents: 'none',
+                  }}
+                />
+              ))}
+            </div>
           ) : null}
 
           {/* Official WHITE DOTTED ROUTES between cities (matching appstore_tw_0.jpg & jp_0.jpg!) */}
@@ -395,7 +359,7 @@ export function WorldMapScreen({
               onClick={() => stepStage(-1)}
               title="上一關"
             >
-              ◀
+              <SpriteCut cut={IMG006_EXT.arrowLeft} scale={0.68} />
             </button>
           ) : (
             <span className="map-blue-arrow-spacer" />
@@ -447,7 +411,7 @@ export function WorldMapScreen({
               onClick={() => stepStage(1)}
               title="下一關"
             >
-              ▶
+              <SpriteCut cut={IMG006_EXT.arrowLeft} scale={0.68} />
             </button>
           ) : (
             <span className="map-blue-arrow-spacer" />
@@ -522,21 +486,27 @@ export function WorldMapScreen({
 
           {hasAnyBattleItem ? (
             <div className="map-br-items-row">
-              {BATTLE_ITEM_LIST.map((b) => {
+              {BATTLE_ITEM_LIST.map((b, bi) => {
                 const active = save.activeBattleItems[b.key];
                 const count = save.items[b.itemId] ?? 0;
                 const disabled = !active && !save.sandboxMode && count <= 0;
+                const iconCut = active ? IMG019_ITEMS.on[bi] : IMG019_ITEMS.off[bi];
                 return (
                   <button
                     key={b.key}
                     type="button"
                     disabled={disabled}
-                    className={`map-circle-item-btn ${active ? 'active' : ''}`}
+                    className={`map-circle-item-btn official-sprite ${active ? 'active' : ''}`}
                     onClick={() => onToggleBattleItem(b.key)}
                     title={`${b.name}（${b.short}）`}
                   >
-                    <span className="circle-item-disc">
-                      <img src={`/assets/items/gatyaitemD_${String(b.itemId).padStart(2, '0')}_f.png`} alt={b.name} />
+                    <span className="circle-item-sprite-wrap">
+                      <SpriteCut cut={iconCut} scale={0.96} />
+                      {active ? (
+                        <span className="circle-item-active-ring">
+                          <SpriteCut cut={IMG019_ITEMS.ringYellow} scale={0.96} />
+                        </span>
+                      ) : null}
                     </span>
                     <span className="circle-item-cnt">×{save.sandboxMode ? '∞' : count}</span>
                   </button>

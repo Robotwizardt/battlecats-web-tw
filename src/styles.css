@@ -12301,3 +12301,714 @@ button {
 }
 
 /* ==================== End Milestone D ==================================================== */
+
+/* ==================== Milestone E: First-Principles Alignment & Border Unification ==================== */
+/* Purely additive layer. Every rule below is scoped to the Milestone E screens and is
+   appended after the Milestone D theme so equal-specificity declarations win cleanly. */
+
+/* ---------- 1. ChapterSelectScreen: zero redundant frame, baked-in trough seating ---------- */
+.ponos-chapter-real-card {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.ponos-chapter-real-card.center {
+  border: none;
+  outline: 3px solid #f7d22d;
+  outline-offset: -1px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.58);
+}
+
+.ponos-chapter-real-card.side {
+  border: none;
+  filter: brightness(0.5);
+}
+
+.ponos-chapter-real-card.side.locked {
+  filter: brightness(0.42) grayscale(0.65);
+}
+
+.ponos-card-footer.real-1to1.in-trough {
+  bottom: 24px;
+  padding: 2px 10px;
+  background: rgba(20, 12, 4, 0.78);
+  border: 1.5px solid rgba(0, 0, 0, 0.75);
+  border-radius: 6px;
+  font-size: 15px;
+}
+
+.ponos-chapter-blue-arrow {
+  width: auto;
+  height: auto;
+  padding: 6px;
+  font-size: 0;
+  line-height: 0;
+  -webkit-text-stroke: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+  transition: transform 100ms ease;
+}
+
+.ponos-chapter-blue-arrow.left {
+  left: 74px;
+}
+
+.ponos-chapter-blue-arrow.right {
+  right: 74px;
+}
+
+.ponos-chapter-blue-arrow.right > * {
+  transform: scaleX(-1);
+}
+
+.ponos-chapter-blue-arrow:hover {
+  transform: translateY(-50%) scale(1.08);
+}
+
+.ponos-chapter-bubble.real-1to1 {
+  top: 196px;
+  min-height: 58px;
+  padding: 6px 22px;
+}
+
+/* ---------- 2. WorldMapScreen: sprite arrows, official item discs, HUD tags ---------- */
+.map-blue-arrow {
+  width: auto;
+  height: auto;
+  padding: 4px 6px;
+  font-size: 0;
+  line-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+}
+
+.map-blue-arrow.right > * {
+  transform: scaleX(-1);
+}
+
+.map-circle-item-btn.official-sprite .circle-item-sprite-wrap {
+  position: relative;
+  display: inline-flex;
+  line-height: 0;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.58));
+}
+
+.map-circle-item-btn.official-sprite .circle-item-active-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.map-circle-item-btn.official-sprite:disabled {
+  opacity: 0.72;
+  filter: grayscale(0.4);
+}
+
+.equip-slot-num-tag {
+  top: 14px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.map-real-energy-pill .ponos-plus-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- 3. LineupView: 1:1 native slots, tray toolbar absorbed from LINEUP_TRAY_CSS ---------- */
+.ponos-lineup-page.real-1to1 .ponos-lineup-body {
+  padding: 6px 16px;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-lineup-controls {
+  flex: none;
+  min-height: 38px;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-trait-btn.icon {
+  padding: 0;
+  border: 2px solid transparent;
+  background: transparent;
+  min-width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-trait-btn.icon.active {
+  border-color: #ef4444;
+  background: rgba(253, 224, 71, 0.35);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.4);
+}
+
+.ponos-lineup-page.real-1to1 .ponos-deck-2x5.native-slots {
+  flex: none;
+  padding: 4px 28px;
+  gap: 8px 18px;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-native-slot {
+  line-height: normal;
+  width: 128px;
+  height: 99px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-native-slot.filled {
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.38));
+}
+
+.ponos-lineup-page.real-1to1 .ponos-native-slot.selected {
+  transform: scale(1.04);
+  filter: drop-shadow(0 0 0 3px #ef4444) drop-shadow(0 0 10px rgba(239, 68, 68, 0.72));
+}
+
+.ponos-lineup-page.real-1to1 .ponos-slot-unit-icon {
+  display: block;
+  width: 128px;
+  height: 99px;
+  border-radius: 3px;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-slot-form-btn {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  z-index: 4;
+  height: 20px;
+  padding: 0 6px;
+  line-height: 18px;
+  border: 1.5px solid #1a0d04;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #fef08a, #f59e0b);
+  color: #1a0d04;
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.ponos-lineup-page.real-1to1 .ponos-slot-clear {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  z-index: 4;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  border: 1.5px solid #1a0d04;
+  border-radius: 999px;
+  background: rgba(254, 226, 226, 0.96);
+  color: #991b1b;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-native-slot-lv {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 3;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(18, 10, 4, 0.86);
+  color: #ffe26a;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-tray-wrap.native-tray {
+  padding: 6px 12px 6px;
+  gap: 5px;
+}
+
+/* Absorbed verbatim from LineupView.tsx LINEUP_TRAY_CSS (E2B removes the inline block). */
+.ponos-lineup-page .ponos-tray-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border: 2.5px solid #2b1808;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 253, 240, 0.97), rgba(247, 214, 150, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 0 rgba(43, 24, 8, 0.28);
+}
+
+.ponos-lineup-page .ptb-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ponos-lineup-page .ptb-group.actions {
+  margin-left: auto;
+  gap: 6px;
+}
+
+.ponos-lineup-page .ptb-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #6d4a1e;
+}
+
+.ponos-lineup-page .ptb-pill {
+  height: 26px;
+  min-width: 0;
+  padding: 0 10px;
+  border-width: 2px;
+  border-radius: 999px;
+  font-size: 11px;
+  box-shadow: 0 1px 0 rgba(43, 24, 8, 0.3);
+}
+
+.ponos-lineup-page .ptb-pill.active {
+  background: linear-gradient(180deg, #ffe066, #f0a92a);
+  color: #3a220a;
+}
+
+.ponos-lineup-page .ptb-action {
+  height: 28px;
+  padding: 0 12px;
+  border-width: 2.5px;
+  font-weight: 900;
+  box-shadow: 0 2px 0 rgba(43, 24, 8, 0.3);
+}
+
+.ponos-lineup-page .ptb-action.danger {
+  background: linear-gradient(180deg, #fff3f3, #f6b4b4);
+  border-color: #7f1d1d;
+  color: #7f1d1d;
+}
+
+.ponos-lineup-page .ptb-action:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(43, 24, 8, 0.3);
+}
+
+.ponos-lineup-page button.ponos-combo-inline {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  max-width: 52%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ponos-lineup-page button.ponos-combo-inline:hover {
+  background: #fde047;
+  border-color: #92400e;
+}
+
+.ponos-lineup-page .ponos-ribbon-empty {
+  flex: none;
+  align-self: center;
+  padding: 10px 16px;
+  border: 2px dashed #8a602c;
+  border-radius: 10px;
+  background: rgba(255, 253, 240, 0.8);
+  color: #6d4a1e;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.ponos-lineup-page .ribbon-unit-foot .cost {
+  flex: none;
+  padding: 0 6px;
+  border: 1.5px solid #b45309;
+  border-radius: 999px;
+  background: #fff7db;
+  color: #7c2d12;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.5;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-unit-ribbon {
+  padding: 4px 10px 4px 98px;
+}
+
+.ponos-lineup-page.real-1to1 .ponos-ribbon-unit-card {
+  width: 158px;
+  height: 122px;
+  padding: 5px 6px 4px;
+  gap: 3px;
+}
+
+.ponos-lineup-page.real-1to1 .ribbon-unit-art {
+  position: relative;
+  width: 114px;
+  height: 88px;
+  min-height: 88px;
+  max-height: 88px;
+  margin: 0 auto;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Reset the legacy absolute-crop rule: UnitIcon owns the exact 110:85 crop now. */
+.ponos-lineup-page.real-1to1 .ribbon-unit-art > img {
+  position: static;
+  left: auto;
+  top: auto;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.ponos-lineup-page.real-1to1 .ribbon-unit-art .native-equipped-stamp {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.ponos-lineup-page.real-1to1 .ribbon-unit-foot {
+  gap: 3px;
+  padding: 2px 5px;
+}
+
+.ponos-lineup-page.real-1to1 .ribbon-unit-foot .name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- 4. UpgradeView storage: absorb UPGRADE_STORAGE_CSS + borderless UnitIcon art ---------- */
+.ponos-upgrade-page .ponos-storage-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  border: 3px solid #2b1808;
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 170% at 0% 0%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, #fff8e1 0%, #f8d78c 56%, #e8b05a 100%);
+  box-shadow: 0 4px 0 rgba(43, 24, 8, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.75);
+  color: #2b1808;
+}
+
+.ponos-upgrade-page .ponos-storage-hero::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1.5px dashed rgba(139, 94, 32, 0.45);
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.ponos-upgrade-page .psh-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ponos-upgrade-page .psh-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 0;
+}
+
+.ponos-upgrade-page .psh-brand-text small {
+  line-height: 1.25;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #7a4d12;
+}
+
+.ponos-upgrade-page .psh-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ponos-upgrade-page .psh-count {
+  padding: 5px 13px;
+  border: 2px solid #2b1808;
+  border-radius: 999px;
+  background: rgba(255, 253, 240, 0.94);
+  font-size: 13px;
+  font-weight: 900;
+  color: #3a220a;
+  white-space: nowrap;
+}
+
+.ponos-upgrade-page .psh-np {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px 3px 4px;
+  border: 2px solid #4c1d95;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ede9fe, #c4b5fd);
+  line-height: 0;
+}
+
+.ponos-upgrade-page .psh-np b {
+  line-height: 1.15;
+  font-size: 14px;
+  font-weight: 900;
+  color: #3b0764;
+}
+
+.ponos-upgrade-page .psh-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ponos-upgrade-page .psh-actions button {
+  height: 34px;
+  padding: 0 16px;
+  border: 3px solid #4a2c0c;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff9e3, #ffd766);
+  box-shadow: 0 3px 0 rgba(74, 44, 12, 0.5);
+  color: #3a220a;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ponos-upgrade-page .psh-actions button.primary {
+  background: linear-gradient(180deg, #ffe066, #f5a623);
+}
+
+.ponos-upgrade-page .psh-actions button:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.ponos-upgrade-page .psh-actions button:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(74, 44, 12, 0.5);
+}
+
+.ponos-upgrade-page .blueorb-exchange-btn .exchange-count {
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(43, 24, 8, 0.72);
+  color: #ffe26a;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 18px;
+}
+
+.ponos-upgrade-page .blueorb-exchange-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ponos-upgrade-page .blueorb-exchange-btn .exchange-lbl {
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.ponos-upgrade-page .storage-head-note {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6d4a1e;
+}
+
+.ponos-upgrade-page .upg-price-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ponos-upgrade-page .bc-storage-card.ponos-real {
+  position: relative;
+  padding: 10px 10px 9px;
+  border: 3px solid #4a2c0c;
+  border-left: 8px solid var(--rarity, #9aa0a6);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdf4 0%, #ffeec4 60%, #f6d79b 100%);
+  box-shadow: 0 3px 0 rgba(74, 44, 12, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: #23150a;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ponos-upgrade-page .bc-storage-card.ponos-real:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 rgba(74, 44, 12, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-top img {
+  width: 58px;
+  height: 48px;
+  object-fit: contain;
+  border: 2px solid #4a2c0c;
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 35%, #fffdf3, #f0d9a6 78%);
+}
+
+/* UnitIcon already renders the exact 110:85 crop - keep the wrapper borderless. */
+.bc-storage-card.ponos-real .storage-art {
+  width: 78px;
+  height: 60px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
+}
+
+/* The legacy `bc-storage-top img` frame targeted a raw <img>; UnitIcon owns its
+   own crop, so its inner <img> must stay border/background-free. */
+.bc-storage-card.ponos-real .storage-art img,
+.ponos-upgrade-page .bc-storage-card.ponos-real .storage-art img {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ponos-upgrade-page .bc-storage-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ponos-upgrade-page .bc-storage-meta b {
+  font-size: 13px;
+  font-weight: 900;
+  color: #2b1808;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.ponos-upgrade-page .bc-storage-rarity {
+  padding: 0 6px;
+  border: 1.5px solid #8a602c;
+  border-radius: 999px;
+  background: rgba(255, 253, 240, 0.9);
+  font-size: 10px;
+  font-weight: 900;
+  color: #7a4d12;
+  line-height: 1.5;
+}
+
+.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-sub {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #7a4d12;
+}
+
+.ponos-upgrade-page .storage-status-new {
+  color: #b91c1c;
+  letter-spacing: 0.04em;
+}
+
+.ponos-upgrade-page .storage-status-plus {
+  color: #166534;
+}
+
+.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-btns button {
+  height: 31px;
+  border: 2px solid #4a2c0c;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 2px 0 rgba(74, 44, 12, 0.38);
+  cursor: pointer;
+}
+
+.ponos-upgrade-page .bc-storage-card.ponos-real .bc-storage-btns button:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(74, 44, 12, 0.38);
+}
+
+/* 1x1 udi portrait fallback: seat inside the native 328x263 upgrade card art window. */
+.n23-udi-fallback-unit {
+  position: absolute;
+  left: 26px;
+  top: 56px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.n23-udi-fallback-unit.silhouette {
+  filter: brightness(0) contrast(1.2);
+}
+
+/* ---------- 5. BattleView: speed-up multiplier badge & cannon label line-height fix ---------- */
+.bc-real-speedup-btn {
+  position: relative;
+  line-height: 0;
+}
+
+.bc-cannon-name-tag {
+  line-height: 1.25;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fde68a;
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  background: rgba(15, 10, 5, 0.86);
+  bottom: 6px;
+  top: auto;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.bc-speed-mult-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1.5px solid #000;
+  background: #facc15;
+  color: #1a0d04;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+/* ---------- 6. Global PonosBottomBar back-button safe clearance ---------- */
+.ponos-sub-scroll,
+.ponos-upgrade-subview,
+.gama-real-body,
+.bc-ototo-scroll,
+.bc-missions-scroll {
+  padding-bottom: 56px;
+}
+
+/* ==================== End Milestone E ==================== */

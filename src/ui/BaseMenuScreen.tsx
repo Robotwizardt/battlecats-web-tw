@@ -10,6 +10,7 @@ import {
 import { MedalsModal } from './MedalsModal';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
+import { UnitIcon } from './ponos/UnitIcon';
 import { IMG006, IMG007, IMG007_UI, IMG008, IMG009, IMG010 } from './ponos/cuts';
 
 interface Props {
@@ -380,7 +381,7 @@ export function BaseMenuScreen({
         <div className="bc-modal-backdrop" onClick={() => setMenuOpen(false)}>
           <div className="ponos-menu-popup real-1to1" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="ponos-menu-x-circle" onClick={() => setMenuOpen(false)} title="關閉">
-              ✕
+              ×
             </button>
             <div className="ponos-menu-silver-head">
               <SpriteCut cut={IMG007_UI.menuTitleText} scale={0.98} />
@@ -562,7 +563,7 @@ export function BaseMenuScreen({
       {flowerUnlockOpen ? (
         <div className="bc-modal-backdrop" onClick={() => setFlowerUnlockOpen(false)}>
           <div className="bc-flower-unlock-modal" onClick={(e) => e.stopPropagation()}>
-            <img src="/assets/units/uni127_f00.png" alt="花盆貓" draggable={false} />
+            <UnitIcon src="/assets/units/uni127_f00.png" alt="花盆貓" width={110} height={85} />
             <h2>獲得 EX 角色：花盆貓！</h2>
             <p>已加入貓咪軍團！</p>
             <button type="button" className="bc-gold-btn primary" onClick={() => setFlowerUnlockOpen(false)}>

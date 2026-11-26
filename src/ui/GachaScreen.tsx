@@ -7,6 +7,7 @@ import type { GachaPoolDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
+import { UnitIcon } from './ponos/UnitIcon';
 import { GATYA001, IMG006, IMG007_UI, IMG010, IMG050, type CutRect } from './ponos/cuts';
 
 interface Props {
@@ -413,7 +414,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
                       title={u.forms?.[0]?.description ?? u.name}
                     >
                       <div className="gacha-featured-art">
-                        {u.icon ? <img src={u.icon} alt={u.name} draggable={false} /> : <span>#{u.assetId}</span>}
+                        {u.icon ? <UnitIcon src={u.icon} alt={u.name} width={76} height={59} /> : <span>#{u.assetId}</span>}
                       </div>
                       <div className="gacha-featured-name">{u.name}</div>
                       <div className="gacha-featured-rarity">{u.rarityLabel}</div>
@@ -446,7 +447,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
                     {item.blueOrbTechKey ? (
                       <span className="blue-orb-glyph">藍球</span>
                     ) : item.icon ? (
-                      <img src={item.icon} alt="" draggable={false} />
+                      <UnitIcon src={item.icon} alt={item.name} width={76} height={59} />
                     ) : (
                       <span>#{item.unitId}</span>
                     )}

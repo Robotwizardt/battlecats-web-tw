@@ -93,6 +93,8 @@ export interface UnitForm {
   name: string;
   description: string;
   icon: string | null;
+  /** True when this form has a PONOS udi* ( Ultra / 4th form ) sprite set. */
+  hasUdi?: boolean;
   hp: number | null;
   damage: number | null;
   range: number | null;
@@ -685,4 +687,34 @@ export interface CotcMapData {
   rootPivot: { x: number; y: number };
   parts: CotcMapPartDef[];
   stagePins: { x: number; y: number }[];
+}
+
+// ---------------------------------------------------------------------------
+// Milestone E additions
+// ---------------------------------------------------------------------------
+
+/** One atlas-cut map tile of the authentic EoC / ItF world map. */
+export interface WorldMapTileDef {
+  atlas: string;
+  atlasW: number;
+  atlasH: number;
+  cutX: number;
+  cutY: number;
+  cutW: number;
+  cutH: number;
+  x: number;
+  y: number;
+}
+
+/** A complete world-map variant built from tiled atlas cuts. */
+export interface WorldMapVariantDef {
+  canvas: { width: number; height: number };
+  oceanColor: string;
+  tiles: WorldMapTileDef[];
+}
+
+/** Authentic EoC / ItF world-map backgrounds. */
+export interface WorldMapData {
+  eoc: WorldMapVariantDef;
+  itf: WorldMapVariantDef;
 }

@@ -9,6 +9,7 @@ import {
 } from '../game/saveStore';
 import type { GameItemDef, GamatotoAreaDef, GamatotoData } from '../game/types';
 import { useJson } from '../game/useJson';
+import { ItemIcon } from './ponos/ItemIcon';
 import { PonosBottomBar } from './ponos/PonosChrome';
 
 interface Props {
@@ -229,7 +230,7 @@ export function GamatotoScreen({ save, onUpdateSave, onBack }: Props) {
                       onClick={() => spendCatamin(row.id)}
                       title={`使用${it?.name ?? `喵力達${row.letter}`}，探險剩餘時間縮短 ${hrs} 小時`}
                     >
-                      {it?.icon ? <img src={it.icon} alt={it.name} /> : null}
+                      {it?.icon ? <ItemIcon src={it.icon} alt={it?.name ?? ''} size={30} /> : null}
                       <span>{it?.name ?? `喵力達${row.letter}`}</span>
                       <span className="catamin-stock">×{stock}</span>
                       <span className="catamin-hours">-{hrs}小時</span>
@@ -264,7 +265,7 @@ export function GamatotoScreen({ save, onUpdateSave, onBack }: Props) {
                 const it = itemById.get(d.itemId);
                 return (
                   <span key={d.itemId} className="bc-gama-drop-chip">
-                    {it?.icon ? <img src={it.icon} alt="" /> : null}
+                    {it?.icon ? <ItemIcon src={it.icon} alt={it?.name ?? ''} size={20} /> : null}
                     {it?.name ?? `道具 #${d.itemId}`} ×{d.count}
                   </span>
                 );
@@ -302,7 +303,7 @@ export function GamatotoScreen({ save, onUpdateSave, onBack }: Props) {
                       const it = itemById.get(iid);
                       return (
                         <span key={iid} className="bc-gama-drop-mini" title={it?.name ?? ''}>
-                          {it?.icon ? <img src={it.icon} alt="" /> : null}
+                          {it?.icon ? <ItemIcon src={it.icon} alt={it?.name ?? ''} size={18} /> : null}
                           {it?.name ?? `#${iid}`}
                         </span>
                       );

@@ -9,6 +9,7 @@ import {
 } from '../game/saveStore';
 import type { CannonDef, CannonLevelRecipe, CastleMixRecipeDef, GameItemDef } from '../game/types';
 import { useJson } from '../game/useJson';
+import { ItemIcon } from './ponos/ItemIcon';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { IMG008 } from './ponos/cuts';
 
@@ -162,7 +163,7 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
           className={`bc-ototo-mat-pill ${enough ? 'ok' : 'lack'}`}
           title={`${it?.name ?? `#${m.itemId}`}（持有 ${have}）`}
         >
-          {it?.icon ? <img src={it.icon} alt="" /> : null}
+          {it?.icon ? <ItemIcon src={it.icon} alt={it?.name ?? ''} size={26} /> : null}
           <em>{it?.name ?? `#${m.itemId}`}</em>
           <b>
             {have}/{m.count}
@@ -331,7 +332,7 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
             const item = itemById.get(mid);
             return (
               <div key={mid} className="bc-ototo-mat-chip" title={item?.description ?? ''}>
-                {item?.icon ? <img src={item.icon} alt="" /> : null}
+                {item?.icon ? <ItemIcon src={item.icon} alt={item?.name ?? ''} size={22} /> : null}
                 <span>{item?.name ?? `#${mid}`}</span>
                 <b>×{save.items[mid] ?? 0}</b>
               </div>
@@ -353,7 +354,7 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
               const item = itemById.get(mid);
               return (
                 <div key={mid} className="bc-ototo-mat-chip z" title={item?.description ?? ''}>
-                  {item?.icon ? <img src={item.icon} alt="" /> : null}
+                  {item?.icon ? <ItemIcon src={item.icon} alt={item?.name ?? ''} size={22} /> : null}
                   <span>{item?.name ?? `#${mid}`}</span>
                   <b>×{save.items[mid] ?? 0}</b>
                 </div>
@@ -434,7 +435,7 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
                     <div className="bc-ototo-mix-flow">
                       <div className="bc-ototo-mix-side">
                         <div className="bc-ototo-mix-icon">
-                          {src?.icon ? <img src={src.icon} alt="" /> : null}
+                          {src?.icon ? <ItemIcon src={src.icon} alt={src?.name ?? ''} size={46} /> : null}
                         </div>
                         <span className="bc-ototo-mix-name">{src?.name ?? recipe.sourceName}</span>
                         <span className={`bc-ototo-mix-stock ${can1 ? 'ok' : 'lack'}`}>
@@ -444,7 +445,7 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
                       <span className="bc-ototo-mix-arrow">→</span>
                       <div className="bc-ototo-mix-side">
                         <div className="bc-ototo-mix-icon z">
-                          {dst?.icon ? <img src={dst.icon} alt="" /> : null}
+                          {dst?.icon ? <ItemIcon src={dst.icon} alt={dst?.name ?? ''} size={46} /> : null}
                         </div>
                         <span className="bc-ototo-mix-name">{dst?.name ?? recipe.resultName}</span>
                         <span className="bc-ototo-mix-stock have">持有 {stock}</span>

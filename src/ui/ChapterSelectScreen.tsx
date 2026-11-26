@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getFeatureUnlocks } from '../game/progression';
 import { getChapterOutbreakClearedCount, isStageUnlocked, type SaveData } from '../game/saveStore';
 import { SpriteCut } from './ponos/SpriteCut';
-import { IMG011, IMG011_CHAPTER, IMG011_FUTURE, IMG011_SPACE, type CutRect } from './ponos/cuts';
+import { IMG006_EXT, IMG011, IMG011_CHAPTER, IMG011_FUTURE, IMG011_SPACE, type CutRect } from './ponos/cuts';
 
 interface Props {
   save: SaveData;
@@ -268,7 +268,7 @@ export function ChapterSelectScreen({
       {/* 1:1 Single-Row Chapter Card Carousel directly inside the dark band */}
       <div className="ponos-chapter-band-carousel">
         <button type="button" className="ponos-chapter-blue-arrow left" onClick={() => step(-1)} title="左切換">
-          ◀
+          <SpriteCut cut={IMG006_EXT.arrowLeft} scale={0.92} />
         </button>
 
         <div className="ponos-chapter-cards-track">
@@ -296,8 +296,8 @@ export function ChapterSelectScreen({
                 <SpriteCut cut={s.cut} scale={isCenter ? 1.1 : 0.78} />
 
                 {isCenter && s.footerText ? (
-                  <div className="ponos-card-footer real-1to1">
-                    {s.showTreasureLabel ? <SpriteCut cut={IMG011_CHAPTER.bestTreasureText} scale={0.62} /> : null}
+                  <div className="ponos-card-footer real-1to1 in-trough">
+                    {s.showTreasureLabel ? <SpriteCut cut={IMG011_CHAPTER.bestTreasureText} scale={0.58} /> : null}
                     <span>{s.footerText}</span>
                   </div>
                 ) : null}
@@ -313,7 +313,7 @@ export function ChapterSelectScreen({
         </div>
 
         <button type="button" className="ponos-chapter-blue-arrow right" onClick={() => step(1)} title="右切換">
-          ▶
+          <SpriteCut cut={IMG006_EXT.arrowLeft} scale={0.92} />
         </button>
       </div>
 

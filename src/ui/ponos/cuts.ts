@@ -31,6 +31,7 @@ const A11F = { atlas: '/assets/ui/img011_01_chapter_future.png', atlasW: 1024, a
 const A11S = { atlas: '/assets/ui/img011_01_chapter_space.png', atlasW: 1024, atlasH: 512 };
 const A15 = { atlas: '/assets/ui/img015.png', atlasW: 1024, atlasH: 1178 };
 const A17 = { atlas: '/assets/ui/img017_tw.png', atlasW: 1024, atlasH: 1024 };
+const A19 = { atlas: '/assets/ui/img019_tw.png', atlasW: 1024, atlasH: 1024 };
 const A22 = { atlas: '/assets/ui/img022_tw.png', atlasW: 1024, atlasH: 971 };
 const A23 = { atlas: '/assets/ui/img023_tw.png', atlasW: 1024, atlasH: 512 };
 const A29 = { atlas: '/assets/ui/img029_tw.png', atlasW: 1053, atlasH: 492 };
@@ -219,7 +220,7 @@ export const IMG006_EXT = {
 export const IMG007 = {
   catNormal: r(A7, 1, 1, 254, 254),
   catBlink: r(A7, 420, 2, 90, 22),
-  creepyDoorCats: r(A7, 445, 28, 67, 228),
+  creepyDoorCats: r(A7, 447, 28, 64, 227),
 };
 
 export const IMG007_UI = {
@@ -263,8 +264,8 @@ export const IMG008 = {
 export const IMG009 = {
   speechBubble: r(A9, 1, 1, 256, 140),
   treasureFestBanner: r(A9, 234, 139, 277, 174),
-  fusumaLeft: r(A9F, 0, 0, 460, 512),
-  fusumaRight: r(A9F, 460, 0, 460, 512),
+  fusumaLeft: r(A9F, 1, 1, 458, 510),
+  fusumaRight: r(A9F, 459, 1, 458, 510),
 };
 
 export const IMG010 = {
@@ -325,6 +326,29 @@ export const IMG017 = {
   treasureBronze: r(A17, 116, 643, 113, 75),
   treasureSilver: r(A17, 231, 643, 113, 75),
   treasureGold: r(A17, 346, 643, 113, 75),
+};
+
+// Exact img019_tw.imgcut cuts 50..64: battle item icons (on/off), selection rings and count plate.
+export const IMG019_ITEMS = {
+  on: [
+    r(A19, 905, 1, 58, 58),
+    r(A19, 905, 61, 58, 58),
+    r(A19, 905, 121, 58, 58),
+    r(A19, 905, 181, 58, 58),
+    r(A19, 905, 241, 58, 58),
+    r(A19, 905, 301, 58, 58),
+  ],
+  off: [
+    r(A19, 965, 1, 58, 58),
+    r(A19, 965, 61, 58, 58),
+    r(A19, 965, 121, 58, 58),
+    r(A19, 965, 181, 58, 58),
+    r(A19, 965, 241, 58, 58),
+    r(A19, 965, 301, 58, 58),
+  ],
+  ringPink: r(A19, 905, 361, 58, 58),
+  ringYellow: r(A19, 965, 361, 58, 58),
+  countBg: r(A19, 905, 439, 80, 22),
 };
 
 export const IMG022 = {

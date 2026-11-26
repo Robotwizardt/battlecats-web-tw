@@ -37,7 +37,7 @@ import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, Catfruit
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
-import { IMG001, IMG002, IMG004 } from './ponos/cuts';
+import { IMG001, IMG002, IMG004, IMG019_ITEMS } from './ponos/cuts';
 
 const STEP_MS = 1000 / 30;
 const CANVAS_W = 1280;
@@ -654,7 +654,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               syncHud(engine);
             }}
           >
-            <img src="/assets/items/gatyaitemD_03_f.png" alt="CPU" />
+            <SpriteCut cut={snapshot.catCpuEnabled ? IMG019_ITEMS.on[3] : IMG019_ITEMS.off[3]} scale={0.44} />
             <span>{snapshot.catCpuEnabled ? 'CPU ON' : 'CPU OFF'}</span>
           </button>
         ) : null}
@@ -671,7 +671,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               syncHud(engine);
             }}
           >
-            <img src="/assets/items/gatyaitemD_05_f.png" alt="Sniper" />
+            <SpriteCut cut={snapshot.sniperEnabled ? IMG019_ITEMS.on[5] : IMG019_ITEMS.off[5]} scale={0.44} />
             <span>{snapshot.sniperEnabled ? `${Math.ceil(snapshot.sniperCooldown / 30)}s` : 'OFF'}</span>
           </button>
         ) : null}
@@ -715,7 +715,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               setSpeedMult((s) => (s === 1 ? 2 : s === 2 && allow3x ? 3 : 1));
             }}
           >
-            <img src="/assets/items/gatyaitemD_00_f.png" alt="SPEED UP" draggable={false} />
+            <SpriteCut cut={speedMult > 1 ? IMG019_ITEMS.on[0] : IMG019_ITEMS.off[0]} scale={1.04} />
+            {speedMult > 1 ? <span className="bc-speed-mult-badge">{speedMult}×</span> : null}
           </button>
 
           {!dojoStage && !towerFloor && !akuStage && !eventStage && !solRun && !catfruitStage && (save.clearedStages['eoc1-02'] || save.sandboxMode) ? (
