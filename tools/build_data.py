@@ -1591,15 +1591,20 @@ ORB_CONTENT_NAMES = {
 }
 
 
+def _fmt_num(x: float) -> str:
+    text = f"{x:.4f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
 def _orb_description(content: int, values: list[int]) -> str:
     v = values or [0]
     v0 = int(v[0])
     v1 = int(v[1]) if len(v) > 1 else 0
     templates = {
-        0: f"攻擊力上升 {v0}%",
+        0: f"攻擊力上升 {_fmt_num(v0 / 25)}%",
         1: f"受到的傷害減輕 {v0}%",
-        2: f"對屬性敵人善於攻擊（攻擊力上升 {v0}%）",
-        3: f"對屬性敵人超大傷害（傷害增加 {v0}%）",
+        2: f"善於攻擊強化（攻擊倍率 +{_fmt_num(v0 / 1000)}、減傷 +{v1}%）",
+        3: f"超大傷害強化（傷害倍率 +{_fmt_num(v0 / 300)}）",
         4: f"很耐打（受到的傷害減少 {v0}%）",
         5: f"生產金額減少 {v0}%",
         6: f"抵抗擊退 {v0}%",

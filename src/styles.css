@@ -2910,6 +2910,11 @@ button {
   padding: 4px;
 }
 
+.bc-gacha-result-modal .bc-gacha-result-grid {
+  gap: 8px;
+  padding: 4px 0;
+}
+
 .bc-pull-card {
   position: relative;
   width: 142px;
@@ -2922,6 +2927,11 @@ button {
   flex-direction: column;
   align-items: center;
   gap: 4px;
+}
+
+.bc-gacha-result-modal .bc-pull-card {
+  width: 144px;
+  padding: 7px 6px;
 }
 
 .bc-pull-card.rarity-rare { box-shadow: 0 0 0 2px #3b82f6 inset; }
@@ -2953,6 +2963,16 @@ button {
 .pull-badge.plus {
   background: #2b2118;
   color: #ffd54f;
+}
+
+.pull-badge.storage {
+  background: #1e3a5f;
+  color: #e0f2fe;
+}
+
+.pull-badge.orb {
+  background: #0369a1;
+  color: #e0f2fe;
 }
 
 .pull-art {
@@ -6560,11 +6580,11 @@ button {
   align-items: center;
   gap: 6px;
   height: 40px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 2.5px solid #1a0d04;
   border-radius: 8px;
   background: rgba(18, 11, 5, 0.9);
-  color: #f472b6;
+  color: #ffd1ef;
   font-size: 15px;
   font-weight: 900;
 }
@@ -8531,6 +8551,10 @@ button {
   padding: 0;
 }
 
+.ponos-wood-topbar.real-1to1 .ponos-wood-resources > :not(.ponos-res-capsule) {
+  margin-right: 68px;
+}
+
 /* Official warm-tan rounded-left resource capsule flush to right edge (x=955..1280) */
 .ponos-res-capsule {
   position: relative;
@@ -8610,6 +8634,14 @@ button {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.ponos-native-dialog.bc-gacha-result-modal {
+  width: 960px;
+  max-width: 94%;
+  max-height: 650px;
+  padding: 18px 22px 20px;
+  gap: 12px;
 }
 
 .ponos-native-dialog h2 {
@@ -9473,7 +9505,7 @@ button {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 68px;
+  width: 52px;
   height: 92px;
   border: none;
   background: transparent;
@@ -9487,11 +9519,11 @@ button {
 }
 
 .ponos-upg-blue-arrow.left {
-  left: 34px;
+  left: 6px;
 }
 
 .ponos-upg-blue-arrow.right {
-  right: 34px;
+  right: 6px;
 }
 
 /* LOWER DIAGONAL-NOTCHED SHELF (21_upgrade.png black+brown, 36_upgrade_tank.png teal+dark-teal!) */
@@ -9532,9 +9564,10 @@ button {
 }
 
 .ponos-upg-notch-left {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .ponos-real-powerup-btn {
@@ -9563,12 +9596,18 @@ button {
 }
 
 .ponos-upg-mini-pill {
-  height: 44px;
-  padding: 0 16px;
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
   border-radius: 10px;
   border: 3px solid #000000;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: #ffffff;
   cursor: pointer;
 }
@@ -9953,10 +9992,16 @@ button {
 
 /* Mask img023_tw's baked 等級 word behind 新角色!! on unowned cards */
 .n23-new-stamp {
-  background: #000000;
-  padding: 2px 4px 2px 14px;
+  left: 164px;
   right: 8px;
-  top: 120px;
+  top: 118px;
+  height: 36px;
+  padding: 2px 6px 2px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: #000000;
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%);
 }
 
 /* Fix Lineup slot & tray height overrides so uniXXX fills 100% cleanly without vertical squish */
@@ -10768,7 +10813,7 @@ button {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 20px 14px;
+  padding: 8px 20px 60px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -10781,6 +10826,15 @@ button {
   outline: 3px solid #000000;
   border-radius: 0;
   color: #ffffff;
+}
+
+.bc-gama-report.real-1to1 {
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.bc-gama-grid.real-1to1 {
+  padding: 6px 0 36px;
 }
 
 .bc-gama-card.real-1to1 {
@@ -11364,9 +11418,9 @@ button {
 .bc-orb-grade-S { background: linear-gradient(180deg, #fecdd3 0%, #fb7185 100%); }
 
 .ponos-upg-mini-pill.orb {
-  border-color: #7c3aed;
-  background: rgba(124, 58, 237, 0.28);
-  color: #ede9fe;
+  border-color: #000000;
+  background: linear-gradient(180deg, #5eead4 0%, #0f766e 100%);
+  color: #ffffff;
 }
 
 /* ---------- 3. 開發隊 (Ototo) 基座 / 裝飾 tabs ---------- */
@@ -13005,7 +13059,6 @@ button {
 /* ---------- 6. Global PonosBottomBar back-button safe clearance ---------- */
 .ponos-sub-scroll,
 .ponos-upgrade-subview,
-.gama-real-body,
 .bc-ototo-scroll,
 .bc-missions-scroll {
   padding-bottom: 56px;

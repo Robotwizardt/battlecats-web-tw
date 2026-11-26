@@ -533,8 +533,18 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
             <div className="bc-gacha-result-grid">
               {results.map((item, idx) => (
                 <div key={`${item.assetId}-${idx}`} className={`bc-pull-card rarity-${item.rarity}`}>
-                  <span className={`pull-badge ${item.isNew ? 'new' : 'plus'}`}>
-                    {item.isNew ? 'NEW!' : `+${item.newPlusLevel}`}
+                  <span
+                    className={`pull-badge ${
+                      item.blueOrbTechKey ? 'orb' : item.isNew ? 'new' : item.sentToStorage ? 'storage' : 'plus'
+                    }`}
+                  >
+                    {item.blueOrbTechKey
+                      ? '藍球'
+                      : item.isNew
+                        ? 'NEW!'
+                        : item.sentToStorage
+                          ? '儲藏庫'
+                          : `+${item.newPlusLevel}`}
                   </span>
                   <div className="pull-art">
                     {item.blueOrbTechKey ? (

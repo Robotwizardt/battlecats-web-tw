@@ -55,7 +55,7 @@ interface Props {
 }
 
 type DockView = 'upgrade' | 'storage' | 'catfruit' | 'save';
-type FilterMode = 'all' | 'shop' | 'tech' | 'normal' | 'ex' | 'rare' | 'super_rare' | 'uber_rare' | 'legend_rare';
+type FilterMode = 'all' | 'shop' | 'tech' | 'normal' | 'special' | 'rare' | 'super_rare' | 'uber_rare' | 'legend_rare';
 
 type CarouselItem =
   | { kind: 'cat'; key: string; unit: Unit; isShopOnly: boolean }
@@ -66,7 +66,7 @@ const FORM_LABELS = ['一階', '二階', '三階', '四階'];
 const RARITY_FILTERS: { id: FilterMode; label: string; bannerCut?: CutRect }[] = [
   { id: 'all', label: '全角色', bannerCut: IMG023.rarityAll },
   { id: 'normal', label: '基本貓' },
-  { id: 'ex', label: 'EX角色', bannerCut: IMG023.rarityEx },
+  { id: 'special', label: 'EX角色', bannerCut: IMG023.rarityEx },
   { id: 'rare', label: '稀有角色', bannerCut: IMG023.rarityRare },
   { id: 'super_rare', label: '激稀有', bannerCut: IMG023.raritySuper },
   { id: 'uber_rare', label: '超激稀有', bannerCut: IMG023.rarityUber },

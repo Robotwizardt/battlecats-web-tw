@@ -399,6 +399,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     setDefeatXpEarned(0);
     setLastReward(null);
     setMenuOpen(false);
+    setGodOpen(false);
     syncHud(engine);
 
     soundManager.playBgm(cur.currentStage.bgmId || 3);
@@ -1049,7 +1050,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       {godToast || battleError ? <div className="bc-toast">{godToast ?? battleError}</div> : null}
 
       {godOpen && snapshot.outcome === 'playing' ? (
-        <div className="bc-battle-overlay" onClick={() => setGodOpen(false)}>
+        <div className="bc-modal-backdrop" onClick={() => setGodOpen(false)}>
           <div className="bc-god-modal" onClick={(e) => e.stopPropagation()}>
             <h2>貓咪神（CAT GOD）· 奇蹟召喚</h2>
             <p className="bc-god-sub">

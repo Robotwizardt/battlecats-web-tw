@@ -227,16 +227,11 @@ export class BattleEngine {
     this.styleEffect = config.styleEffect ?? null;
     const rawCatBaseHp = b.baseHpFlat !== undefined ? b.baseHpFlat + (config.catBaseHp ?? 0) : (config.catBaseHp ?? 1000);
     const baseCatBaseHp = Math.max(1, Math.round(rawCatBaseHp * this.bonuses.baseHpMult));
-    let ototoHpBonus = 0;
-    if (
-      (this.foundationLevel > 0 && (this.foundationType > 0 || this.foundationLevel > 1)) ||
-      this.styleLevel > 0
-    ) {
-      ototoHpBonus =
-        (this.foundationLevel > 0 && (this.foundationType > 0 || this.foundationLevel > 1)
-          ? this.foundationLevel * 2000
-          : 0) + (this.styleLevel > 0 ? this.styleLevel * 1000 : 0);
-    }
+    const hasFoundationBonus = this.foundationLevel > 0 && (this.foundationType > 0 || this.foundationLevel > 1);
+    const hasStyleBonus = this.styleLevel > 0 && (this.styleType > 0 || this.styleLevel > 1);
+    const ototoHpBonus =
+      (hasFoundationBonus ? this.foundationLevel * 2000 : 0) +
+      (hasStyleBonus ? this.styleLevel * 1000 : 0);
     this.catBaseMaxHp = Math.max(1, baseCatBaseHp + ototoHpBonus);
     this.catBaseHp = this.catBaseMaxHp;
 
