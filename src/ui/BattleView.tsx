@@ -402,7 +402,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     setGodOpen(false);
     syncHud(engine);
 
-    soundManager.playBgm(cur.currentStage.bgmId || 3);
+    soundManager.playBgm(typeof cur.currentStage.bgmId === 'number' && cur.currentStage.bgmId >= 0 ? cur.currentStage.bgmId : 3);
     if (cur.activeCombos.length > 0) {
       soundManager.playSfxId(UI_SFX.combo, 0.85);
     }
@@ -528,6 +528,13 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       const engine = engineRef.current;
       if (!engine) return;
 
+      if (godOpen) {
+        if (e.key === 'Escape') {
+          setGodOpen(false);
+          soundManager.playSfxId(UI_SFX.cancel);
+        }
+        return;
+      }
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         setMenuOpen((v) => !v);
         soundManager.playSfxId(UI_SFX.tap);
@@ -559,7 +566,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [menuOpen, onRetryBattle, syncHud]);
+  }, [menuOpen, godOpen, onRetryBattle, syncHud]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     soundManager.unlockFromGesture();

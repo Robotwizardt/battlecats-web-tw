@@ -1226,11 +1226,11 @@ export class BattleEngine {
         }
         this.applyDirectDamage(ent, Math.round(baseDmg * 0.8), false, false, 'hit', false, false, false, false);
       } else if (cType === 4) {
-        // 4 Waterblast: % Max HP damage — massive bonus vs Metal (bypasses metal 1-dmg cap via crit=true!)
+        // 4 Waterblast: % Max HP damage — massive bonus vs Metal (triggers crit fx/sfx, never extraMoney!)
         const isMetal = ent.traits.includes('钢') || ent.traits.includes('Metal');
         const pct = isMetal ? 0.15 + lv * 0.015 : 0.02 + lv * 0.004;
         const dmg = Math.max(1, Math.round(ent.maxHp * pct));
-        this.applyDirectDamage(ent, dmg, false, isMetal, 'hit', false, false, false, false);
+        this.applyDirectDamage(ent, dmg, false, false, isMetal ? 'crit' : 'hit', isMetal, false, false, false);
       } else if (cType === 5) {
         // 5 Holy Blast: Unburrows Zombies + % max HP damage + Freeze vs Zombie!
         const isZombie = ent.traits.includes('僵尸') || ent.traits.includes('Zombie');

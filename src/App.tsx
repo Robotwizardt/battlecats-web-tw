@@ -219,15 +219,20 @@ export default function App() {
     arStage: ArchiveStageDef | null = null,
     returnTo: 'allstages' | 'map' | 'admin' = 'allstages',
   ) => {
-    const res = spendEnergyAndItemsForStage(save, energyCost, Date.now(), treasureEnergyBonus, energyRecoveryMs);
-    if (!res.ok) {
-      soundManager.playSfxId(UI_SFX.cancel);
-      flashBattleError(res.error ?? '統率力不足');
-      return;
+    if (returnTo === 'admin') {
+      setActiveBattleLoadout({ ...EMPTY_BATTLE_LOADOUT });
+      setActiveBattleEnergyCost(0);
+    } else {
+      const res = spendEnergyAndItemsForStage(save, energyCost, Date.now(), treasureEnergyBonus, energyRecoveryMs);
+      if (!res.ok) {
+        soundManager.playSfxId(UI_SFX.cancel);
+        flashBattleError(res.error ?? '統率力不足');
+        return;
+      }
+      updateSave(() => res.next);
+      setActiveBattleLoadout(res.loadout);
+      setActiveBattleEnergyCost(Math.max(0, Math.floor(energyCost)));
     }
-    updateSave(() => res.next);
-    setActiveBattleLoadout(res.loadout);
-    setActiveBattleEnergyCost(Math.max(0, Math.floor(energyCost)));
     setBattleRunToken((n) => n + 1);
     setActiveCatfruitStage(cfStage);
     setActiveSolRun(solRun);
@@ -241,6 +246,11 @@ export default function App() {
   };
 
   const handleRetryBattle = () => {
+    if (activeArchiveStage && archiveReturnScreen === 'admin') {
+      setActiveBattleLoadout({ ...EMPTY_BATTLE_LOADOUT });
+      setBattleRunToken((n) => n + 1);
+      return;
+    }
     const res = spendEnergyAndItemsForStage(
       save,
       activeBattleEnergyCost,

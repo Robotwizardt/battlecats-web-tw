@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+
+const scryptAsync = promisify(crypto.scrypt);
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +62,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS saves (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     save_json TEXT NOT NULL,
-    version INTEGER NOT NULL DEFAULT 11,
+    version INTEGER NOT NULL DEFAULT 12,
     updated_at INTEGER NOT NULL
   );
 
@@ -87,13 +90,19 @@ db.exec(`
 // Crypto / validation helpers
 // ---------------------------------------------------------------------------
 
-function hashPassword(password) {
-  const saltHex = crypto.randomBytes(16).toString('hex');
-  const hashHex = crypto.scryptSync(password, saltHex, 64).toString('hex');
+const DUMMY_PASSWORD_HASH = (() => {
+  const saltHex = '00112233445566778899aabbccddeeff';
+  const hashHex = crypto.scryptSync('dummy-constant-time-probe', saltHex, 64).toString('hex');
   return `scrypt:${saltHex}:${hashHex}`;
+})();
+
+async function hashPassword(password) {
+  const saltHex = crypto.randomBytes(16).toString('hex');
+  const derived = await scryptAsync(password, saltHex, 64);
+  return `scrypt:${saltHex}:${Buffer.from(derived).toString('hex')}`;
 }
 
-function verifyPassword(password, stored) {
+async function verifyPassword(password, stored) {
   if (typeof password !== 'string' || typeof stored !== 'string') return false;
   const parts = stored.split(':');
   if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
@@ -101,11 +110,16 @@ function verifyPassword(password, stored) {
   if (!/^[0-9a-f]+$/i.test(saltHex) || !/^[0-9a-f]{128}$/i.test(hashHex)) return false;
   try {
     const expected = Buffer.from(hashHex, 'hex');
-    const actual = crypto.scryptSync(password, saltHex, 64);
+    const actual = Buffer.from(await scryptAsync(password, saltHex, 64));
     return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
   } catch {
     return false;
   }
+}
+
+function extractSaveVersion(saveObj) {
+  const v = saveObj && typeof saveObj.version === 'number' ? Math.trunc(saveObj.version) : 12;
+  return Number.isFinite(v) && v >= 1 && v <= 999 ? v : 12;
 }
 
 function sha256(value) {
@@ -605,28 +619,63 @@ function getClientIp(req) {
   return req.socket?.remoteAddress || 'unknown';
 }
 
-function isSameOrigin(req) {
-  const rawOrigin = req.headers.origin;
-  if (rawOrigin === undefined) return true;
-  const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
-  if (typeof origin !== 'string' || !origin) return false;
-
-  let originHost;
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    return false;
-  }
-  if (!originHost) return false;
-
+function getExpectedHost(req) {
   const forwardedHost = req.headers['x-forwarded-host'];
   const hostHeader =
     typeof forwardedHost === 'string' && forwardedHost.trim()
       ? forwardedHost.split(',')[0].trim()
       : req.headers.host;
-  if (!hostHeader) return false;
+  return typeof hostHeader === 'string' && hostHeader.trim()
+    ? hostHeader.trim().toLowerCase()
+    : null;
+}
 
-  return originHost.toLowerCase() === String(hostHeader).trim().toLowerCase();
+function isSameOrigin(req) {
+  const expectedHost = getExpectedHost(req);
+  if (!expectedHost) return false;
+
+  const rawSecFetchSite = req.headers['sec-fetch-site'];
+  const secFetchSite = Array.isArray(rawSecFetchSite) ? rawSecFetchSite[0] : rawSecFetchSite;
+  if (typeof secFetchSite === 'string' && secFetchSite.trim()) {
+    const val = secFetchSite.trim().toLowerCase();
+    if (val !== 'same-origin' && val !== 'none') return false;
+  }
+
+  const rawOrigin = req.headers.origin;
+  if (rawOrigin !== undefined) {
+    const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
+    if (typeof origin !== 'string' || !origin) return false;
+    let originHost;
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      return false;
+    }
+    return Boolean(originHost) && originHost.toLowerCase() === expectedHost;
+  }
+
+  const rawReferer = req.headers.referer;
+  if (rawReferer !== undefined) {
+    const referer = Array.isArray(rawReferer) ? rawReferer[0] : rawReferer;
+    if (typeof referer !== 'string' || !referer) return false;
+    let refHost;
+    try {
+      refHost = new URL(referer).host;
+    } catch {
+      return false;
+    }
+    return Boolean(refHost) && refHost.toLowerCase() === expectedHost;
+  }
+
+  // No Origin and no Referer: allow if browser explicitly marked same-origin, or non-form JSON API client.
+  if (typeof secFetchSite === 'string' && secFetchSite.trim().toLowerCase() === 'same-origin') {
+    return true;
+  }
+  const ct = String(req.headers['content-type'] || '').toLowerCase();
+  if (ct.startsWith('application/json')) return true;
+  // Reject cookie-bearing non-JSON mutations with no Origin/Referer/Sec-Fetch-Site.
+  if (parseCookies(req)[SESSION_COOKIE]) return false;
+  return true;
 }
 
 const RATE_LIMIT_RULES = {
@@ -649,6 +698,16 @@ const RATE_LIMIT_RULES = {
     limit: 40,
     windowMs: 10_000,
     error: '存檔同步過於頻繁，請稍後再試',
+  },
+  'LOGIN_USER': {
+    limit: 10,
+    windowMs: 60_000,
+    error: '此帳號登入嘗試過於頻繁，請稍後再試',
+  },
+  'ADMIN_MUTATION': {
+    limit: 60,
+    windowMs: 60_000,
+    error: '管理操作過於頻繁，請稍後再試',
   },
 };
 
@@ -707,10 +766,10 @@ const stmts = {
     'INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)'
   ),
   insertSave: db.prepare(
-    'INSERT INTO saves (user_id, save_json, version, updated_at) VALUES (?, ?, 11, ?)'
+    'INSERT INTO saves (user_id, save_json, version, updated_at) VALUES (?, ?, ?, ?)'
   ),
   upsertSave: db.prepare(
-    `INSERT INTO saves (user_id, save_json, version, updated_at) VALUES (?, ?, 11, ?)
+    `INSERT INTO saves (user_id, save_json, version, updated_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        save_json = excluded.save_json,
        version = excluded.version,
@@ -797,6 +856,20 @@ async function handleRequest(req, res) {
       return;
     }
   }
+  if (isMutation && pathname.startsWith('/api/admin/')) {
+    const adminRule = RATE_LIMIT_RULES.ADMIN_MUTATION;
+    const bucketKey = `ADMIN_MUTATION|${getClientIp(req)}`;
+    const limitResult = consumeRateLimit(bucketKey, adminRule.limit, adminRule.windowMs);
+    if (!limitResult.allowed) {
+      sendJson(
+        res,
+        429,
+        { error: adminRule.error },
+        { 'Retry-After': String(limitResult.retryAfterSeconds) }
+      );
+      return;
+    }
+  }
 
   // GET /api/health
   if (pathname === '/api/health' && method === 'GET') {
@@ -844,15 +917,21 @@ async function handleRequest(req, res) {
     const initialSave = isPlainObject(body.initialSave)
       ? sanitizeSaveForRole(body.initialSave, 'user')
       : null;
+    const initialSaveJson = initialSave ? JSON.stringify(initialSave) : null;
+    if (initialSaveJson && Buffer.byteLength(initialSaveJson, 'utf8') > MAX_SAVE_BYTES) {
+      sendError(res, 413, '存檔內容過大');
+      return;
+    }
+    const passwordHash = await hashPassword(password);
     const now = Date.now();
     let userId;
     let token;
     try {
       db.exec('BEGIN IMMEDIATE');
-      const info = stmts.insertUser.run(username, hashPassword(password), 'user', now);
+      const info = stmts.insertUser.run(username, passwordHash, 'user', now);
       userId = Number(info.lastInsertRowid);
-      if (initialSave) {
-        stmts.insertSave.run(userId, JSON.stringify(initialSave), now);
+      if (initialSave && initialSaveJson) {
+        stmts.insertSave.run(userId, initialSaveJson, extractSaveVersion(initialSave), now);
       }
       token = createSession(userId);
       db.exec('COMMIT');
@@ -887,8 +966,26 @@ async function handleRequest(req, res) {
     const body = await readJsonBody(req);
     const username = normalizeUsername(body.username);
     const password = body.password;
+    if (username) {
+      const userRule = RATE_LIMIT_RULES.LOGIN_USER;
+      const userBucket = `LOGIN_USER|${username.toLowerCase()}`;
+      const userLimit = consumeRateLimit(userBucket, userRule.limit, userRule.windowMs);
+      if (!userLimit.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: userRule.error },
+          { 'Retry-After': String(userLimit.retryAfterSeconds) }
+        );
+        return;
+      }
+    }
     const row = username ? stmts.userByName.get(username) : null;
-    if (!row || !verifyPassword(password, row.password_hash)) {
+    const candidatePassword = typeof password === 'string' ? password : '';
+    const passwordOk = row
+      ? await verifyPassword(candidatePassword, row.password_hash)
+      : (await verifyPassword(candidatePassword, DUMMY_PASSWORD_HASH), false);
+    if (!row || !passwordOk) {
       sendError(res, 401, '帳號或密碼錯誤');
       return;
     }
@@ -922,7 +1019,7 @@ async function handleRequest(req, res) {
     const auth = requireAuth(req);
     const body = await readJsonBody(req);
     const row = stmts.userByName.get(auth.user.username);
-    if (!row || !verifyPassword(body.currentPassword, row.password_hash)) {
+    if (!row || !(await verifyPassword(body.currentPassword, row.password_hash))) {
       sendError(res, 401, '目前密碼不正確');
       return;
     }
@@ -930,7 +1027,9 @@ async function handleRequest(req, res) {
       sendError(res, 400, '新密碼長度必須為 6 至 128 個字元');
       return;
     }
-    stmts.updatePassword.run(hashPassword(body.newPassword), auth.user.id);
+    const nextHash = await hashPassword(body.newPassword);
+    stmts.updatePassword.run(nextHash, auth.user.id);
+    stmts.deleteOtherSessionsForUser.run(auth.user.id, auth.tokenHash);
     sendJson(res, 200, { ok: true });
     return;
   }
@@ -962,12 +1061,11 @@ async function handleRequest(req, res) {
     const existing = db
       .prepare('SELECT save_json, updated_at FROM saves WHERE user_id = ?')
       .get(auth.user.id);
+    const hasValidBase = typeof body.baseUpdatedAt === 'number' && Number.isFinite(body.baseUpdatedAt);
     if (
       !body.force &&
-      typeof body.baseUpdatedAt === 'number' &&
-      Number.isFinite(body.baseUpdatedAt) &&
       existing &&
-      Number(existing.updated_at) > body.baseUpdatedAt
+      (!hasValidBase || Number(existing.updated_at) > body.baseUpdatedAt)
     ) {
       let existingSave = null;
       try {
@@ -985,7 +1083,7 @@ async function handleRequest(req, res) {
     }
 
     const now = Date.now();
-    stmts.upsertSave.run(auth.user.id, json, now);
+    stmts.upsertSave.run(auth.user.id, json, extractSaveVersion(save), now);
     sendJson(res, 200, { ok: true, updatedAt: now, sandboxForcedOff });
     return;
   }
@@ -1030,10 +1128,11 @@ async function handleRequest(req, res) {
       return;
     }
 
+    const passwordHash = await hashPassword(password);
     const now = Date.now();
     let userId;
     try {
-      const info = stmts.insertUser.run(username, hashPassword(password), role, now);
+      const info = stmts.insertUser.run(username, passwordHash, role, now);
       userId = Number(info.lastInsertRowid);
     } catch (err) {
       if (String(err && err.message).includes('UNIQUE constraint failed')) {
@@ -1231,7 +1330,7 @@ async function handleRequest(req, res) {
       return;
     }
     const now = Date.now();
-    stmts.upsertSave.run(targetId, json, now);
+    stmts.upsertSave.run(targetId, json, extractSaveVersion(sanitized), now);
     sendJson(res, 200, { ok: true, save: sanitized, updatedAt: now });
     return;
   }
@@ -1252,7 +1351,7 @@ async function handleRequest(req, res) {
       return;
     }
 
-    stmts.updatePassword.run(hashPassword(body.newPassword), targetId);
+    stmts.updatePassword.run(await hashPassword(body.newPassword), targetId);
     if (targetId === auth.user.id) {
       stmts.deleteOtherSessionsForUser.run(targetId, auth.tokenHash);
     } else {
@@ -1324,7 +1423,7 @@ async function handleRequest(req, res) {
 // Admin bootstrap
 // ---------------------------------------------------------------------------
 
-function bootstrapAdmin() {
+async function bootstrapAdmin() {
   const count = Number(stmts.adminCount.get().count);
   if (count > 0) return;
 
@@ -1334,7 +1433,8 @@ function bootstrapAdmin() {
   const password = autoGenerated ? crypto.randomBytes(12).toString('base64url') : envPassword;
 
   try {
-    stmts.insertUser.run(username, hashPassword(password), 'admin', Date.now());
+    const passwordHash = await hashPassword(password);
+    stmts.insertUser.run(username, passwordHash, 'admin', Date.now());
   } catch (err) {
     console.error(`[bootstrap] Could not create initial admin "${username}": ${err.message}`);
     return;
@@ -1360,7 +1460,7 @@ function bootstrapAdmin() {
   }
 }
 
-bootstrapAdmin();
+// bootstrapAdmin() is awaited inside start() before listening.
 
 // ---------------------------------------------------------------------------
 // HTTP server lifecycle
@@ -1483,6 +1583,7 @@ rateLimitSweepTimer = setInterval(sweepRateLimits, 5 * 60 * 1000);
 rateLimitSweepTimer.unref();
 
 async function start() {
+  await bootstrapAdmin();
   if (BIND_HOSTS.length === 0) {
     console.error('[server] BC_BIND_HOSTS is empty; nothing to bind.');
     await shutdown(1);

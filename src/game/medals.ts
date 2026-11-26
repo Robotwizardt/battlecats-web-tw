@@ -222,8 +222,8 @@ function evaluateSpecialMedal(save: SaveData, medal: MedalDef): boolean {
       return computeUserRank(save) >= 1000;
     case 62: // 精英夥伴Ⅰ：發現精英隊員 1 人
       return (save.gamatoto.helpers ?? 0) >= 1;
-    case 84: // 春夏秋冬：通過全部的季節大集合（春/夏/秋/冬 大集合 4 個活動）
-      return [80, 81, 82, 83].every((id) => evaluateMedalUnlocked(save, { ...medal, id, category: 'event' }));
+    case 84: // 春夏秋冬：通過全部的季節大集合（春/夏/秋/冬 大集合 4 個活動：mapIds 1234..1237）
+      return [1234, 1235, 1236, 1237].every((mapId) => isPackMapCleared(save, mapId));
     default:
       return false;
   }

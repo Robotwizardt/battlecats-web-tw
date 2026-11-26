@@ -1197,7 +1197,7 @@ export function syncEnergyInSave(
 ): SaveData {
   const maxE = getMaxEnergy(save, treasureEnergyBonus);
   if (save.energy >= maxE) {
-    return nowMs > save.energyUpdatedAt ? { ...save, energyUpdatedAt: nowMs } : save;
+    return save;
   }
   const stepMs = Math.max(10_000, recoveryMs);
   const elapsed = Math.max(0, nowMs - save.energyUpdatedAt);

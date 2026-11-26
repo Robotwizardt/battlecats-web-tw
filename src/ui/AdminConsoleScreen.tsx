@@ -2109,8 +2109,8 @@ function AccountsTab({
 
   const handleResetPassword = async () => {
     if (!selectedUser) return;
-    if (resetPassword.trim().length < 4) {
-      notify('密碼至少需 4 個字元', 'err');
+    if (resetPassword.length < 6 || resetPassword.length > 128) {
+      notify('密碼長度必須為 6 至 128 個字元', 'err');
       return;
     }
     setBusy('reset-password');
@@ -2160,8 +2160,8 @@ function AccountsTab({
   };
 
   const handleCreateUser = async () => {
-    if (!createUsername.trim() || createPassword.trim().length < 4) {
-      notify('請輸入使用者名稱，密碼至少需 4 個字元', 'err');
+    if (!createUsername.trim() || createPassword.length < 6 || createPassword.length > 128) {
+      notify('請輸入使用者名稱，密碼長度必須為 6 至 128 個字元', 'err');
       return;
     }
     setBusy('create-user');
@@ -2193,7 +2193,9 @@ function AccountsTab({
       const codes: string[] = [...extraCodes];
       for (const prefix of prefixes) {
         for (let index = 0; index < 48; index++) {
-          codes.push(`${prefix}-${String(index).padStart(2, '0')}`);
+          if (prefix === 'eoc2' && index === 47) codes.push('stage49');
+          else if (prefix === 'eoc3' && index === 47) codes.push('stage50');
+          else codes.push(`${prefix}-${String(index).padStart(2, '0')}`);
         }
       }
       for (const code of codes) {
@@ -3180,7 +3182,7 @@ function AccountsTab({
                 onChange={(event) => setCreateUsername(event.target.value)}
               />
             </Field>
-            <Field label="密碼" hint="至少 4 個字元">
+            <Field label="密碼" hint="6 至 128 個字元">
               <input
                 type="password"
                 className="bc-admin-input"
@@ -3222,7 +3224,7 @@ function AccountsTab({
           width={440}
         >
           <div className="bc-admin-form-stack">
-            <Field label="新密碼" hint="至少 4 個字元">
+            <Field label="新密碼" hint="6 至 128 個字元">
               <input
                 type="password"
                 className="bc-admin-input"

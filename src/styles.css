@@ -13405,9 +13405,11 @@ button {
   color: #1a0d04 !important;
   opacity: 1;
 }
-/* Let tall chapter lists (9 treasure chapters / 12 towers) scroll instead of clipping */
+/* Let tall lists (treasures / towers / aku realms / event stages) scroll instead of clipping */
 .bc-treasure-page .bc-ponos-content,
-.bc-tower-page .bc-ponos-content {
+.bc-tower-page .bc-ponos-content,
+.bc-aku-page .bc-ponos-content,
+.bc-event-page .bc-ponos-content {
   overflow-y: auto;
 }
 
