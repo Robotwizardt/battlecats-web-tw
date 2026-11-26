@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoundManager, UI_SFX } from './engine/audio/soundManager';
+import { useAccountSaveStore } from './game/authStore';
 import { computeTreasureSetBonuses } from './game/progression';
 import {
   EMPTY_BATTLE_LOADOUT,
@@ -9,7 +10,6 @@ import {
   syncEnergyInSave,
   toggleBattleItemInSave,
   useLeadershipInSave,
-  useSaveStore,
 } from './game/saveStore';
 import type {
   ArchiveStageDef,
@@ -133,7 +133,19 @@ export default function App() {
   const [activeBattleEnergyCost, setActiveBattleEnergyCost] = useState(0);
   const [battleRunToken, setBattleRunToken] = useState(0);
   const [battleError, setBattleError] = useState<string | null>(null);
-  const { save, updateSave } = useSaveStore();
+  const {
+    save,
+    updateSave,
+    user,
+    authReady,
+    syncStatus,
+    lastSyncedAt,
+    register,
+    login,
+    logout,
+    manualSyncNow,
+  } = useAccountSaveStore();
+  const isAdmin = user?.role === 'admin';
   const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
   const menuSndRef = useRef<SoundManager | null>(null);
 
@@ -338,18 +350,37 @@ export default function App() {
     window.location.hash = next === 'title' ? '' : next;
   };
 
+  const openDevTools = () => {
+    if (!isAdmin) return;
+    go('data', UI_SFX.tap);
+  };
+
+  // Dev data / atlas / animation viewers are strictly admin-only.
+  useEffect(() => {
+    if (!authReady || isAdmin) return;
+    if (screen === 'data' || screen === 'atlas' || screen === 'anim') {
+      setScreen('title');
+      window.location.hash = '';
+    }
+  }, [authReady, isAdmin, screen]);
+
   if (screen === 'title') {
     return (
       <Stage>
         <TitleScreen
           save={save}
           updateSave={updateSave}
+          user={user}
+          authReady={authReady}
+          syncStatus={syncStatus}
+          lastSyncedAt={lastSyncedAt}
+          account={{ register, login, logout, manualSyncNow }}
           onStart={() => {
             menuSndRef.current?.unlockFromGesture();
             menuSndRef.current?.playBgm(0);
             go('chapters', UI_SFX.confirm);
           }}
-          onOpenDev={() => go('data', UI_SFX.tap)}
+          onOpenDev={openDevTools}
         />
       </Stage>
     );
@@ -384,6 +415,10 @@ export default function App() {
       <Stage>
         <BaseMenuScreen
           save={save}
+          user={user}
+          syncStatus={syncStatus}
+          lastSyncedAt={lastSyncedAt}
+          account={{ register, login, logout, manualSyncNow }}
           chapterIdx={chapterIdx}
           onEnterMap={() => {
             setActiveCatfruitStage(null);
@@ -423,11 +458,12 @@ export default function App() {
             go(target, UI_SFX.confirm);
           }}
           onToggleSandbox={() => {
+            if (!isAdmin) return;
             menuSndRef.current?.playSfxId(UI_SFX.tap);
             updateSave((prev) => ({ ...prev, sandboxMode: !prev.sandboxMode }));
           }}
           onUseLeadership={handleUseLeadership}
-          onOpenDev={() => go('data', UI_SFX.tap)}
+          onOpenDev={openDevTools}
           onBackChapters={() => go('chapters', UI_SFX.cancel)}
           updateSave={updateSave}
           onOpenItemShop={() => go('itemshop', UI_SFX.confirm)}
@@ -727,6 +763,16 @@ export default function App() {
           onExitToMap={() => go(exitBattleTarget(), UI_SFX.cancel)}
           onNavigate={(next) => go(next, UI_SFX.tap)}
         />
+      </Stage>
+    );
+  }
+
+  if ((screen === 'data' || screen === 'atlas' || screen === 'anim') && (!authReady || !isAdmin)) {
+    return (
+      <Stage>
+        <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%', color: '#f5e6bd', fontSize: 18, fontWeight: 800 }}>
+          開發者工具僅限管理員使用，正在返回標題畫面…
+        </div>
       </Stage>
     );
   }

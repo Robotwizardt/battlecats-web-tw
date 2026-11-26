@@ -4,8 +4,6 @@ import {
   validateLineupForRestriction,
 } from '../game/restrictions';
 import {
-  BATTLE_ITEM_LIST,
-  getMaxEnergy,
   getSolCrownClearedCount,
   getSolStageClearKey,
   isSolCrownUnlocked,
@@ -14,6 +12,7 @@ import {
 import type { BattleItemsLoadout, SolSubChapterDef, StageDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
+import { BattlePrepBar } from './ponos/BattlePrepBar';
 import { IMG006 } from './ponos/cuts';
 
 interface Props {
@@ -122,42 +121,7 @@ export function SolStagesScreen({
 
       {battleError ? <div className="bc-toast">{battleError}</div> : null}
 
-      <div className="bc-cf-prep-row">
-        <div className="bc-energy-pill">
-          <span>統率力 {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
-          <button
-            type="button"
-            className="bc-flag-btn"
-            disabled={!save.sandboxMode && save.leadership < 1}
-            onClick={onUseLeadership}
-            title="使用首領旗回復統率力"
-          >
-            首領旗 {save.leadership}
-          </button>
-        </div>
-
-        <div className="bc-battle-items-bar">
-          {BATTLE_ITEM_LIST.map((b) => {
-            const active = save.activeBattleItems[b.key];
-            const count = save.items[b.itemId] ?? 0;
-            const disabled = !active && !save.sandboxMode && count <= 0;
-            return (
-              <button
-                key={b.key}
-                type="button"
-                disabled={disabled}
-                className={`bc-bitem-btn ${active ? 'active' : ''}`}
-                onClick={() => onToggleBattleItem(b.key)}
-                title={`${b.name}（${b.short}）`}
-              >
-                <img src={`/assets/items/gatyaitemD_${String(b.itemId).padStart(2, '0')}_f.png`} alt={b.name} />
-                <span className="bc-bitem-name">{b.name}</span>
-                <span className="bc-bitem-cnt">{save.sandboxMode ? '∞' : `×${count}`}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <BattlePrepBar save={save} maxEnergy={maxEnergy} onToggleBattleItem={onToggleBattleItem} onUseLeadership={onUseLeadership} />
 
       <div className="bc-sol-split">
         {/* Left: 49 Official SoL Sub-Chapters */}

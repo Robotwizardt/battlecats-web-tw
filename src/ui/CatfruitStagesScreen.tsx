@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
-import { BATTLE_ITEM_LIST, getMaxEnergy, type SaveData } from '../game/saveStore';
+import type { SaveData } from '../game/saveStore';
 import type { BattleItemsLoadout, CatfruitStageDef, GameItemDef } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
+import { BattlePrepBar } from './ponos/BattlePrepBar';
+import { ItemIcon } from './ponos/ItemIcon';
 import { IMG006 } from './ponos/cuts';
 
 interface Props {
@@ -46,42 +48,7 @@ export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleB
 
       {battleError ? <div className="bc-toast">{battleError}</div> : null}
 
-      <div className="bc-cf-prep-row">
-        <div className="bc-energy-pill">
-          <span>統率力 {save.energy}/{maxEnergy ?? getMaxEnergy(save)}</span>
-          <button
-            type="button"
-            className="bc-flag-btn"
-            disabled={!save.sandboxMode && save.leadership < 1}
-            onClick={onUseLeadership}
-            title="使用首領旗回復統率力"
-          >
-            首領旗 {save.leadership}
-          </button>
-        </div>
-
-        <div className="bc-battle-items-bar">
-          {BATTLE_ITEM_LIST.map((b) => {
-            const active = save.activeBattleItems[b.key];
-            const count = save.items[b.itemId] ?? 0;
-            const disabled = !active && !save.sandboxMode && count <= 0;
-            return (
-              <button
-                key={b.key}
-                type="button"
-                disabled={disabled}
-                className={`bc-bitem-btn ${active ? 'active' : ''}`}
-                onClick={() => onToggleBattleItem(b.key)}
-                title={`${b.name}（${b.short}）`}
-              >
-                <img src={`/assets/items/gatyaitemD_${String(b.itemId).padStart(2, '0')}_f.png`} alt={b.name} />
-                <span className="bc-bitem-name">{b.name}</span>
-                <span className="bc-bitem-cnt">{save.sandboxMode ? '∞' : `×${count}`}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <BattlePrepBar save={save} maxEnergy={maxEnergy} onToggleBattleItem={onToggleBattleItem} onUseLeadership={onUseLeadership} />
 
       <div className="bc-ponos-content">
         <div className="bc-section-tag">通關必掉對應色貓薄荷種子或果實，高難度高機率追加彩虹貓薄荷！</div>
@@ -105,9 +72,21 @@ export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleB
                   <span className="cf-diff">{st.difficulty}</span>
                 </div>
                 <div className="cf-card-drops">
-                  {seed?.icon ? <img src={seed.icon} alt="" title={seed.name} /> : null}
-                  {fruit?.icon ? <img src={fruit.icon} alt="" title={fruit.name} /> : null}
-                  {epic?.icon ? <img src={epic.icon} alt="" title={epic.name} /> : null}
+                  {seed?.icon ? (
+                    <span className="cf-drop-icon-wrap" title={seed.name}>
+                      <ItemIcon src={seed.icon} alt={seed.name} size={32} />
+                    </span>
+                  ) : null}
+                  {fruit?.icon ? (
+                    <span className="cf-drop-icon-wrap" title={fruit.name}>
+                      <ItemIcon src={fruit.icon} alt={fruit.name} size={32} />
+                    </span>
+                  ) : null}
+                  {epic?.icon ? (
+                    <span className="cf-drop-icon-wrap" title={epic.name}>
+                      <ItemIcon src={epic.icon} alt={epic.name} size={32} />
+                    </span>
+                  ) : null}
                   <span>
                     果實 {Math.round(st.fruitChance * 100)}% · 彩虹 {Math.round(st.epicChance * 100)}%
                   </span>

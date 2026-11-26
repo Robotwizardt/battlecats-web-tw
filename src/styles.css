@@ -13012,3 +13012,462 @@ button {
 }
 
 /* ==================== End Milestone E ==================== */
+
+/* ==================== Milestone F: Secondary Screens & BattlePrepBar Polish ==================== */
+
+/* ---- Shared PONOS wood topbar, back button & resource pills ---- */
+.bc-back-circle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6));
+}
+.bc-back-circle > span:first-child {
+  flex: none;
+}
+.bc-back-arrow {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: none;
+  pointer-events: none;
+}
+.bc-back-arrow > span:first-child {
+  flex: none;
+}
+
+.bc-ponos-topbar {
+  flex: none;
+  height: 64px;
+  padding: 8px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(180deg, #6e451e 0%, #4d2c10 55%, #371d08 100%);
+  border-bottom: 3px solid #1a0d04;
+  color: #fff8e6;
+  box-shadow: inset 0 1px 0 rgba(255, 226, 150, 0.22), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.bc-ponos-topbar .bc-resource-pills {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+}
+.bc-ponos-topbar .pill-gold,
+.bc-ponos-topbar .pill-dark,
+.bc-ponos-topbar .pill-aku {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  background: rgba(20, 11, 4, 0.72);
+  color: #fef3c7;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-shadow: none;
+}
+.bc-ponos-topbar .pill-aku {
+  border-color: rgba(216, 180, 254, 0.55);
+  color: #f3e8ff;
+}
+.bc-ponos-topbar .bc-guide-search {
+  margin-left: auto;
+  flex: none;
+}
+
+/* PONOS segmented pill tabs (SoL / Events / Guide topbar — previously raw HTML buttons) */
+.bc-upgrade-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.bc-upgrade-tabs button {
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 2px solid #1a0d04;
+  background: #fff7df;
+  color: #3a1f08;
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(26, 13, 4, 0.5);
+  transition: background 0.15s, transform 0.1s, box-shadow 0.1s;
+}
+.bc-upgrade-tabs button:hover {
+  background: #ffefc2;
+}
+.bc-upgrade-tabs button:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(26, 13, 4, 0.5);
+}
+.bc-upgrade-tabs button.active {
+  background: linear-gradient(180deg, #ffe26a, #f59e0b);
+  color: #1a0d04;
+  box-shadow: 0 2px 0 #1a0d04;
+}
+.bc-upgrade-tabs button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---- BattlePrepBar (all 7 stage screens) ---- */
+.ponos-prep-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 18px;
+  background: linear-gradient(180deg, #3c2714, #28190b);
+  border-bottom: 2px solid #1a0d04;
+  color: #f5ebd6;
+}
+.ponos-prep-bar .bc-energy-pill {
+  padding: 3px 10px;
+  background: rgba(15, 9, 4, 0.7);
+  border: 2px solid rgba(255, 224, 150, 0.28);
+  color: #fef3c7;
+  font-size: 12px;
+  flex: none;
+}
+.ponos-prep-items {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.ponos-prep-item-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 4px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 224, 150, 0.25);
+  background: rgba(15, 9, 4, 0.65);
+  color: #f5ebd6;
+  cursor: pointer;
+  line-height: 1;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.ponos-prep-item-btn:hover:not(:disabled) {
+  border-color: rgba(255, 224, 150, 0.5);
+  background: rgba(35, 20, 8, 0.8);
+}
+.ponos-prep-item-btn.active {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, rgba(88, 48, 10, 0.92), rgba(58, 31, 8, 0.92));
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35), 0 0 10px rgba(251, 191, 36, 0.3);
+}
+.ponos-prep-item-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.ponos-prep-item-sprite {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  flex: none;
+}
+.ponos-prep-item-ring {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.ponos-prep-item-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1.1;
+}
+.ponos-prep-item-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fef3c7;
+}
+.ponos-prep-item-cnt {
+  font-size: 11px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+/* ---- Section banners: readable dark brown on warm cream ---- */
+.bc-section-tag {
+  margin: 4px 0 10px;
+  padding: 7px 12px;
+  border-left: 5px solid #d97706;
+  border-radius: 0 8px 8px 0;
+  background: rgba(65, 36, 10, 0.1);
+  color: #3a1f08;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.45;
+  text-shadow: none;
+}
+
+/* ---- Catfruit page: warm PONOS cream ---- */
+.bc-catfruit-page {
+  background: linear-gradient(180deg, #fdf3cf 0%, #f3df9e 100%) !important;
+  color: #2b1808;
+}
+.cf-drop-icon-wrap {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: #26170b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #5c3a1d;
+  box-sizing: border-box;
+  flex: none;
+  overflow: hidden;
+}
+.bc-catfruit-page .cf-card-drops img {
+  border: 0 !important;
+  background: transparent !important;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+/* ---- SoL: readable headers + warm stage cards ---- */
+.bc-sol-page .bc-sol-head h2,
+.bc-sol-page .bc-sol-detail-head h2 {
+  color: #3a1f08 !important;
+  text-shadow: none;
+}
+.bc-sol-page .bc-sol-head p,
+.bc-sol-page .bc-sol-submeta {
+  color: #5c3a1d !important;
+}
+.bc-sol-page .bc-sol-stage-row,
+.bc-sol-page .bc-sol-row {
+  background: #fffdf5;
+  border: 2px solid #2b1808;
+  color: #2b1808;
+  box-shadow: 0 2px 0 rgba(43, 24, 8, 0.18);
+}
+.bc-sol-page .bc-sol-stage-row.cleared {
+  background: #f3fbf4;
+  border-color: #15803d;
+}
+.bc-sol-page .bc-sol-stage-row b,
+.bc-sol-page .bc-sol-row b {
+  color: #2b1808;
+}
+.bc-sol-page .bc-sol-stage-meta {
+  color: #7a5b35;
+}
+
+/* ---- Event stages: clean UnitIcon tile (no double border) ---- */
+.bc-event-page .ev-reward-unit-icon {
+  border: 0;
+  border-radius: 10px;
+  background: #fff8e6;
+  box-shadow: inset 0 0 0 1.5px rgba(43, 24, 8, 0.28);
+  overflow: hidden;
+}
+.bc-event-page .ev-reward-unit-icon img {
+  border: 0 !important;
+  background: transparent !important;
+}
+
+/* ---- Tower & Treasure chapter strip: wrap cleanly, rich-gold active ---- */
+.bc-tower-selector-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  padding: 8px 18px 6px;
+  overflow: visible;
+  flex: none;
+  background: rgba(65, 36, 10, 0.07);
+  border-bottom: 1px solid rgba(43, 24, 8, 0.18);
+}
+.bc-tower-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border: 2px solid #1a0d04;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #4d2c10, #2b1706);
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(26, 13, 4, 0.45);
+}
+.bc-tower-tab-pill:hover {
+  border-color: #f59e0b;
+}
+.bc-tower-tab-pill b {
+  font-size: 12px;
+}
+.bc-tower-tab-pill .cnt {
+  font-size: 11px;
+  opacity: 0.85;
+}
+.bc-tower-tab-pill.active {
+  background: linear-gradient(180deg, #ffe26a, #f59e0b);
+  color: #1a0d04 !important;
+  border-color: #1a0d04;
+  box-shadow: 0 2px 0 #1a0d04, 0 0 10px rgba(245, 158, 11, 0.35);
+}
+.bc-tower-tab-pill.active b,
+.bc-tower-tab-pill.active .cnt {
+  color: #1a0d04 !important;
+  opacity: 1;
+}
+/* Let tall chapter lists (9 treasure chapters / 12 towers) scroll instead of clipping */
+.bc-treasure-page .bc-ponos-content,
+.bc-tower-page .bc-ponos-content {
+  overflow-y: auto;
+}
+
+/* ---- AllStages archive pager & toolbar ---- */
+.bc-archive-page .bc-archive-pager {
+  color: #fef3c7;
+  background: rgba(245, 185, 53, 0.18);
+  border-bottom: 2px solid rgba(251, 191, 36, 0.25);
+}
+.bc-archive-pager .pager-btns button.bc-archive-pager-btn {
+  padding: 3px 10px;
+  border: 2px solid #1a0d04;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe26a, #f59e0b);
+  color: #1a0d04;
+  font-weight: 900;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #1a0d04;
+}
+.bc-archive-pager .pager-btns button.bc-archive-pager-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ---- Guide page: dark-brown titles on cream, readable filter bar & pager ---- */
+.bc-guide-page .bc-guide-detail h2,
+.bc-guide-page .bc-guide-title,
+.bc-guide-page .bc-guide-head-row h2,
+.bc-guide-page .bc-guide-info h2 {
+  color: #2b1808 !important;
+  text-shadow: none;
+}
+.bc-guide-page .bc-guide-tags {
+  color: #0c4a6e;
+}
+.bc-guide-page .bc-guide-filter-row {
+  background: linear-gradient(180deg, #fff8e6, #f1dfae);
+  border-bottom: 2px solid #2b1808;
+  color: #3a1f08;
+}
+.bc-guide-page .bc-guide-owned-chk {
+  color: #3a1f08;
+  font-weight: 800;
+}
+.bc-guide-page .bc-guide-owned-chk input {
+  accent-color: #b45309;
+  width: 15px;
+  height: 15px;
+}
+.bc-guide-page .bc-guide-pager-btns button {
+  padding: 4px 10px;
+  border: 2px solid #1a0d04;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe26a, #f59e0b);
+  color: #1a0d04;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #1a0d04;
+}
+.bc-guide-page .bc-guide-pager-btns button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ---- Gacha: seat pull-button headline inside the yellow button + fade tab strip ---- */
+.ponos-gacha-root .gacha-pull-buttons {
+  right: 18px;
+  bottom: 10px;
+  gap: 18px;
+  align-items: flex-end;
+}
+.ponos-gacha-root .gacha-real-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 96px;
+  padding: 10px 16px 8px;
+  overflow: hidden;
+}
+.ponos-gacha-root .gacha-btn-head {
+  position: static;
+  top: auto;
+  left: auto;
+  transform: none;
+  margin: 0;
+  padding: 0;
+  line-height: 1.05;
+  font-size: 27px;
+  text-align: center;
+  white-space: nowrap;
+}
+.ponos-gacha-root .gacha-btn-cost {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  align-self: stretch;
+  padding-right: 4px;
+}
+.ponos-gacha-root .gacha-btn-cost .cost-num {
+  font-size: 34px;
+  line-height: 1;
+}
+.ponos-gacha-root .ponos-gacha-capsule-tabs.gacha-pool-strip {
+  max-width: calc(100% - 96px);
+  padding: 4px 26px 8px 10px;
+  scroll-padding-left: 10px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
+}

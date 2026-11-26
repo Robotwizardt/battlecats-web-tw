@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { AccountActions, AuthUser, SyncStatus } from '../game/authStore';
 import { getClaimableMissionCount } from '../game/missions';
 import { getFeatureUnlocks, getNextProgressionGoal, type ProgressionGoal } from '../game/progression';
 import {
@@ -7,14 +8,20 @@ import {
   pullFusumaDoorInSave,
   type SaveData,
 } from '../game/saveStore';
+import { AccountModal } from './AccountModal';
 import { MedalsModal } from './MedalsModal';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
 import { UnitIcon } from './ponos/UnitIcon';
 import { IMG006, IMG007, IMG007_UI, IMG008, IMG009, IMG010 } from './ponos/cuts';
+import './account.css';
 
 interface Props {
   save: SaveData;
+  user: AuthUser | null;
+  syncStatus: SyncStatus;
+  lastSyncedAt: number | null;
+  account: AccountActions;
   chapterIdx: number;
   onEnterMap: () => void;
   onOpenLineup: () => void;
@@ -69,6 +76,10 @@ const CAT_QUOTES = [
  */
 export function BaseMenuScreen({
   save,
+  user,
+  syncStatus,
+  lastSyncedAt,
+  account,
   onEnterMap,
   onOpenLineup,
   onOpenUpgrade,
@@ -99,6 +110,7 @@ export function BaseMenuScreen({
   const [doorOpen, setDoorOpen] = useState(false);
   const [doorPulls, setDoorPulls] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [medalsOpen, setMedalsOpen] = useState(false);
   const [flowerUnlockOpen, setFlowerUnlockOpen] = useState(false);
 
@@ -111,6 +123,7 @@ export function BaseMenuScreen({
   }, []);
 
   const userRank = computeUserRank(save);
+  const isAdmin = user?.role === 'admin';
   const claimableMissions = getClaimableMissionCount(save);
   const unlocks = getFeatureUnlocks(save);
   const goal = getNextProgressionGoal(save);
@@ -435,6 +448,16 @@ export function BaseMenuScreen({
             <div className="ponos-menu-popup-grid">
               <button
                 type="button"
+                className="bc-gold-btn ponos-account-menu-btn"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setAccountOpen(true);
+                }}
+              >
+                帳號與雲端存檔（{user ? user.username : '遊客'}）
+              </button>
+              <button
+                type="button"
                 className="bc-gold-btn"
                 disabled={!unlocks.ototo}
                 onClick={() => {
@@ -532,23 +555,27 @@ export function BaseMenuScreen({
               >
                 全 6,429 關檔案館{!unlocks.allstages ? ' 未解鎖' : ''}
               </button>
-              <button
-                type="button"
-                className={`bc-gold-btn ${save.sandboxMode ? 'primary' : ''}`}
-                onClick={onToggleSandbox}
-              >
-                {save.sandboxMode ? '沙盒模式：開（點此關閉）' : '沙盒模式：關（點此開啟）'}
-              </button>
-              <button
-                type="button"
-                className="bc-gold-btn"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenDev();
-                }}
-              >
-                開發者數據檢查器
-              </button>
+              {isAdmin ? (
+                <>
+                  <button
+                    type="button"
+                    className={`bc-gold-btn ${save.sandboxMode ? 'primary' : ''}`}
+                    onClick={onToggleSandbox}
+                  >
+                    {save.sandboxMode ? '沙盒模式：開（點此關閉）' : '沙盒模式：關（點此開啟）'}
+                  </button>
+                  <button
+                    type="button"
+                    className="bc-gold-btn"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenDev();
+                    }}
+                  >
+                    開發者數據檢查器
+                  </button>
+                </>
+              ) : null}
             </div>
             </div>
             <div className="ponos-menu-silver-foot" />
@@ -558,6 +585,16 @@ export function BaseMenuScreen({
 
       {/* 喵星勳章 gallery (official medals.json, 127 medals) */}
       {medalsOpen ? <MedalsModal save={save} onClose={() => setMedalsOpen(false)} /> : null}
+
+      {accountOpen ? (
+        <AccountModal
+          user={user}
+          syncStatus={syncStatus}
+          lastSyncedAt={lastSyncedAt}
+          onClose={() => setAccountOpen(false)}
+          {...account}
+        />
+      ) : null}
 
       {/* 福引 100-pull Easter egg: authentic Flower Cat (#127) */}
       {flowerUnlockOpen ? (

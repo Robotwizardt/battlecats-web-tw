@@ -1,0 +1,521 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  SAVE_STORAGE_KEY,
+  createDefaultSave,
+  loadSave,
+  loadUserCache,
+  normalizeSave,
+  persistSave,
+  persistUserCache,
+  sanitizeSaveForRole,
+  userCacheStorageKey,
+  type SaveData,
+} from './saveStore';
+
+export type UserRole = 'user' | 'admin';
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  role: UserRole;
+}
+
+export type SyncStatus = 'local' | 'loading' | 'synced' | 'syncing' | 'error';
+
+export interface AdminUserRow {
+  id: number;
+  username: string;
+  role: UserRole;
+  createdAt: number;
+  lastLoginAt: number | null;
+  saveUpdatedAt: number | null;
+}
+
+export interface FetchMeResult {
+  user: AuthUser | null;
+  save: SaveData | null;
+  updatedAt: number | null;
+}
+
+export interface AuthSaveResult {
+  user: AuthUser;
+  save: SaveData | null;
+  updatedAt?: number | null;
+}
+
+export interface AccountActions {
+  register: (username: string, password: string, bindLocalGuestSave: boolean) => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  manualSyncNow: () => Promise<void>;
+}
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+function readServerError(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const record = payload as Record<string, unknown>;
+  const direct = record.error ?? record.message;
+  if (typeof direct === 'string' && direct.trim()) return direct;
+  if (direct && typeof direct === 'object') {
+    const nested = (direct as Record<string, unknown>).message;
+    if (typeof nested === 'string' && nested.trim()) return nested;
+  }
+  return null;
+}
+
+async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    credentials: 'same-origin',
+    headers: {
+      ...JSON_HEADERS,
+      ...(init.headers ?? {}),
+    },
+  });
+
+  const text = await response.text();
+  let payload: unknown = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = text;
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(readServerError(payload) ?? `伺服器錯誤（HTTP ${response.status}）`);
+  }
+
+  return payload as T;
+}
+
+/** Fetch the current session. Any network/offline failure intentionally degrades to guest mode. */
+export async function fetchMe(): Promise<FetchMeResult> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 8000);
+  try {
+    const data = await apiRequest<Partial<FetchMeResult>>('/api/auth/me', {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!data || typeof data !== 'object' || !data.user) {
+      return { user: null, save: null, updatedAt: null };
+    }
+    const user = data.user as AuthUser;
+    if (typeof user.id !== 'number' || typeof user.username !== 'string') {
+      return { user: null, save: null, updatedAt: null };
+    }
+    return {
+      user,
+      save: data.save ?? null,
+      updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : null,
+    };
+  } catch {
+    return { user: null, save: null, updatedAt: null };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export async function apiRegister(
+  username: string,
+  password: string,
+  initialSave?: SaveData,
+): Promise<AuthSaveResult> {
+  return apiRequest<AuthSaveResult>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ username, password, initialSave }),
+  });
+}
+
+export async function apiLogin(username: string, password: string): Promise<AuthSaveResult> {
+  return apiRequest<AuthSaveResult>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export async function apiLogout(): Promise<void> {
+  await apiRequest<unknown>('/api/auth/logout', { method: 'POST' });
+}
+
+export async function apiChangePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await apiRequest<unknown>('/api/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
+export async function apiPushSave(save: SaveData, keepalive = false): Promise<{ updatedAt: number }> {
+  const data = await apiRequest<Record<string, unknown>>('/api/save', {
+    method: 'PUT',
+    body: JSON.stringify({ save }),
+    keepalive,
+  });
+  const record = data ?? {};
+  const updatedAt =
+    typeof record.updatedAt === 'number'
+      ? record.updatedAt
+      : typeof record.saveUpdatedAt === 'number'
+        ? record.saveUpdatedAt
+        : Date.now();
+  return { updatedAt };
+}
+
+export async function apiAdminListUsers(): Promise<AdminUserRow[]> {
+  const data = await apiRequest<AdminUserRow[] | { users?: AdminUserRow[] }>('/api/admin/users', {
+    method: 'GET',
+  });
+  if (Array.isArray(data)) return data;
+  return Array.isArray(data?.users) ? data.users : [];
+}
+
+export async function apiAdminSetRole(userId: number, role: UserRole): Promise<AdminUserRow | null> {
+  const data = await apiRequest<AdminUserRow | { user?: AdminUserRow } | null>(
+    `/api/admin/users/${userId}/role`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ role }),
+    },
+  );
+  if (!data) return null;
+  if (typeof data === 'object' && 'user' in data && data.user) return data.user;
+  return data as AdminUserRow;
+}
+
+export interface AccountSaveStore extends AccountActions {
+  save: SaveData;
+  updateSave: (updater: (prev: SaveData) => SaveData) => void;
+  user: AuthUser | null;
+  authReady: boolean;
+  syncStatus: SyncStatus;
+  lastSyncedAt: number | null;
+}
+
+/**
+ * Account-aware save store:
+ * - Guests always read/write the local guest save and can never enter sandbox mode.
+ * - Logged-in users get an immediate local cache plus a debounced cloud push.
+ * - Pending cloud saves are flushed on tab hide / page unload with keepalive.
+ */
+export function useAccountSaveStore(): AccountSaveStore {
+  const [save, setSaveState] = useState<SaveData>(() => sanitizeSaveForRole(loadSave(), false));
+  const [user, setUserState] = useState<AuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [syncStatus, setSyncStatusState] = useState<SyncStatus>('local');
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+
+  const saveRef = useRef(save);
+  const userRef = useRef<AuthUser | null>(null);
+  const dirtyRef = useRef(false);
+  const pushTimerRef = useRef<number | null>(null);
+  const syncRequestRef = useRef(0);
+
+  const setSave = useCallback((next: SaveData) => {
+    saveRef.current = next;
+    setSaveState(next);
+  }, []);
+
+  const setUser = useCallback((next: AuthUser | null) => {
+    userRef.current = next;
+    setUserState(next);
+  }, []);
+
+  const setSyncStatus = useCallback((next: SyncStatus) => {
+    setSyncStatusState(next);
+  }, []);
+
+  const clearPushTimer = useCallback(() => {
+    if (pushTimerRef.current !== null) {
+      window.clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = null;
+    }
+  }, []);
+
+  const flushSave = useCallback(
+    async (userId: number, keepalive = false) => {
+      const currentUser = userRef.current;
+      if (!currentUser || currentUser.id !== userId) return;
+      const snapshot = saveRef.current;
+      const requestId = ++syncRequestRef.current;
+      dirtyRef.current = false;
+      try {
+        const result = await apiPushSave(snapshot, keepalive);
+        if (userRef.current?.id !== userId || requestId !== syncRequestRef.current) return;
+        setLastSyncedAt(result.updatedAt);
+        setSyncStatus(dirtyRef.current ? 'syncing' : 'synced');
+      } catch {
+        if (requestId !== syncRequestRef.current) return;
+        dirtyRef.current = true;
+        if (userRef.current?.id === userId) setSyncStatus('error');
+      }
+    },
+    [setSyncStatus],
+  );
+
+  const schedulePush = useCallback(
+    (userId: number) => {
+      clearPushTimer();
+      pushTimerRef.current = window.setTimeout(() => {
+        pushTimerRef.current = null;
+        void flushSave(userId);
+      }, 1200);
+    },
+    [clearPushTimer, flushSave],
+  );
+
+  const updateSave = useCallback(
+    (updater: (prev: SaveData) => SaveData) => {
+      const currentUser = userRef.current;
+      const isAdmin = currentUser?.role === 'admin';
+      const next = sanitizeSaveForRole(updater(saveRef.current), isAdmin);
+      setSave(next);
+
+      if (!currentUser) {
+        persistSave(next);
+        setSyncStatus('local');
+        return;
+      }
+
+      persistUserCache(currentUser.id, next);
+      dirtyRef.current = true;
+      setSyncStatus('syncing');
+      schedulePush(currentUser.id);
+    },
+    [schedulePush, setSave, setSyncStatus],
+  );
+
+  // Initial boot: guest immediately, then reconcile the server session.
+  useEffect(() => {
+    let cancelled = false;
+
+    const boot = async () => {
+      const me = await fetchMe();
+      if (cancelled) return;
+
+      if (!me.user) {
+        const guest = sanitizeSaveForRole(loadSave(), false);
+        setUser(null);
+        setSave(guest);
+        persistSave(guest);
+        setLastSyncedAt(null);
+        setSyncStatus('local');
+        setAuthReady(true);
+        return;
+      }
+
+      const nextUser = me.user;
+      const isAdmin = nextUser.role === 'admin';
+      let active: SaveData;
+      let needPush = false;
+
+      if (me.save) {
+        active = sanitizeSaveForRole(normalizeSave(me.save), isAdmin);
+      } else {
+        const cached = loadUserCache(nextUser.id);
+        if (cached) {
+          active = sanitizeSaveForRole(cached, isAdmin);
+        } else {
+          active = createDefaultSave();
+        }
+        needPush = true;
+      }
+
+      setUser(nextUser);
+      setSave(active);
+      persistUserCache(nextUser.id, active);
+      dirtyRef.current = false;
+      setLastSyncedAt(me.updatedAt ?? null);
+      setSyncStatus(needPush ? 'syncing' : 'synced');
+      setAuthReady(true);
+
+      if (needPush) {
+        try {
+          const result = await apiPushSave(active);
+          if (cancelled || userRef.current?.id !== nextUser.id) return;
+          setLastSyncedAt(result.updatedAt);
+          setSyncStatus('synced');
+        } catch {
+          if (cancelled || userRef.current?.id !== nextUser.id) return;
+          dirtyRef.current = true;
+          setSyncStatus('error');
+        }
+      }
+    };
+
+    void boot();
+    return () => {
+      cancelled = true;
+    };
+  }, [setSave, setSyncStatus, setUser]);
+
+  // Keep guest local saves and the active user's local cache hydrated + role-sanitized.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (!event.newValue) return;
+      const activeUser = userRef.current;
+      const expectedKey = activeUser ? userCacheStorageKey(activeUser.id) : SAVE_STORAGE_KEY;
+      if (event.key !== expectedKey) return;
+      try {
+        const next = sanitizeSaveForRole(
+          normalizeSave(JSON.parse(event.newValue)),
+          activeUser?.role === 'admin',
+        );
+        setSave(next);
+      } catch {
+        // Ignore malformed cross-tab payloads.
+      }
+    };
+
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [setSave]);
+
+  // Flush an unsynced cloud save when the tab is hidden or the page unloads.
+  useEffect(() => {
+    const flush = () => {
+      const activeUser = userRef.current;
+      if (!activeUser || !dirtyRef.current) return;
+      clearPushTimer();
+      void flushSave(activeUser.id, true);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', flush);
+      clearPushTimer();
+    };
+  }, [clearPushTimer, flushSave]);
+
+  const register = useCallback(
+    async (username: string, password: string, bindLocalGuestSave: boolean) => {
+      const guestSave = sanitizeSaveForRole(saveRef.current, false);
+      const result = await apiRegister(
+        username.trim(),
+        password,
+        bindLocalGuestSave ? guestSave : undefined,
+      );
+      const nextUser = result.user;
+      const candidate = result.save ?? (bindLocalGuestSave ? guestSave : createDefaultSave());
+      const active = sanitizeSaveForRole(normalizeSave(candidate), nextUser.role === 'admin');
+
+      clearPushTimer();
+      setUser(nextUser);
+      setSave(active);
+      persistUserCache(nextUser.id, active);
+      dirtyRef.current = false;
+      setLastSyncedAt(result.updatedAt ?? Date.now());
+      setSyncStatus('synced');
+
+      if (!result.save) {
+        try {
+          const pushed = await apiPushSave(active);
+          if (userRef.current?.id !== nextUser.id) return;
+          setLastSyncedAt(pushed.updatedAt);
+          setSyncStatus('synced');
+        } catch {
+          if (userRef.current?.id !== nextUser.id) return;
+          dirtyRef.current = true;
+          setSyncStatus('error');
+        }
+      }
+    },
+    [clearPushTimer, setSave, setSyncStatus, setUser],
+  );
+
+  const login = useCallback(
+    async (username: string, password: string) => {
+      const result = await apiLogin(username.trim(), password);
+      const nextUser = result.user;
+      const active = sanitizeSaveForRole(
+        normalizeSave(result.save ?? createDefaultSave()),
+        nextUser.role === 'admin',
+      );
+
+      clearPushTimer();
+      setUser(nextUser);
+      setSave(active);
+      persistUserCache(nextUser.id, active);
+      dirtyRef.current = false;
+
+      if (result.save) {
+        setLastSyncedAt(result.updatedAt ?? Date.now());
+        setSyncStatus('synced');
+        return;
+      }
+
+      // Brand-new account (e.g. an admin created from the CLI) starts with a default save and syncs it.
+      setLastSyncedAt(null);
+      setSyncStatus('syncing');
+      try {
+        const pushed = await apiPushSave(active);
+        if (userRef.current?.id !== nextUser.id) return;
+        setLastSyncedAt(pushed.updatedAt);
+        setSyncStatus('synced');
+      } catch {
+        if (userRef.current?.id !== nextUser.id) return;
+        dirtyRef.current = true;
+        setSyncStatus('error');
+      }
+    },
+    [clearPushTimer, setSave, setSyncStatus, setUser],
+  );
+
+  const logout = useCallback(async () => {
+    const currentUser = userRef.current;
+    clearPushTimer();
+
+    if (currentUser) {
+      try {
+        await apiPushSave(saveRef.current);
+      } catch {
+        // The user cache still holds the latest local save; never block logout on a failed push.
+      }
+      try {
+        await apiLogout();
+      } catch {
+        // Offline logout is intentionally graceful; the local session view still returns to guest mode.
+      }
+    }
+
+    dirtyRef.current = false;
+    setUser(null);
+    const guest = sanitizeSaveForRole(loadSave(), false);
+    setSave(guest);
+    persistSave(guest);
+    setLastSyncedAt(null);
+    setSyncStatus('local');
+  }, [clearPushTimer, setSave, setSyncStatus, setUser]);
+
+  const manualSyncNow = useCallback(async () => {
+    const currentUser = userRef.current;
+    if (!currentUser) {
+      setSyncStatus('local');
+      return;
+    }
+    clearPushTimer();
+    setSyncStatus('syncing');
+    await flushSave(currentUser.id);
+  }, [clearPushTimer, flushSave, setSyncStatus]);
+
+  return {
+    save,
+    updateSave,
+    user,
+    authReady,
+    syncStatus,
+    lastSyncedAt,
+    register,
+    login,
+    logout,
+    manualSyncNow,
+  };
+}

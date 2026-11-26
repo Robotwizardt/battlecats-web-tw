@@ -203,7 +203,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
       <div className="ponos-gacha-stage">
         {/* Top-left Capsule Pool Tabs (all 15 TW banners) + Top-right Green (i) Info Button */}
         <div className="ponos-gacha-top-row">
-          <div className="ponos-gacha-capsule-tabs" ref={tabsWrapRef}>
+          <div className="ponos-gacha-capsule-tabs gacha-pool-strip" ref={tabsWrapRef}>
             {pools.map((p) => {
               const pImg = p.banner ?? null;
               const active = p.id === poolId;

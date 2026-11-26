@@ -525,6 +525,37 @@ export function persistSave(save: SaveData): void {
   }
 }
 
+/** Sandbox mode is an admin-only capability; guests and regular users always get an immutable-off copy. */
+export function sanitizeSaveForRole(save: SaveData, isAdmin: boolean): SaveData {
+  if (!isAdmin && save.sandboxMode) return { ...save, sandboxMode: false };
+  return save;
+}
+
+/** Per-account local cache key used while logged in (never mixes with the guest save). */
+export function userCacheStorageKey(userId: number): string {
+  return `${SAVE_STORAGE_KEY}_u_${userId}`;
+}
+
+export function persistUserCache(userId: number, save: SaveData): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(userCacheStorageKey(userId), JSON.stringify(save));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadUserCache(userId: number): SaveData | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const text = window.localStorage.getItem(userCacheStorageKey(userId));
+    if (!text) return null;
+    return normalizeSave(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+
 export function getEffectiveCatLevel(save: SaveData, assetId: number): number {
   return (save.catLevels[assetId] ?? 1) + (save.catPlusLevels[assetId] ?? 0);
 }
@@ -1072,11 +1103,11 @@ export function isStageUnlocked(save: SaveData, chapter: number, stageId: number
 }
 
 export function useSaveStore() {
-  const [save, setSaveState] = useState<SaveData>(() => loadSave());
+  const [save, setSaveState] = useState<SaveData>(() => sanitizeSaveForRole(loadSave(), false));
 
   const updateSave = useCallback((updater: (prev: SaveData) => SaveData) => {
     setSaveState((prev) => {
-      const next = updater(prev);
+      const next = sanitizeSaveForRole(updater(prev), false);
       persistSave(next);
       return next;
     });
@@ -1086,7 +1117,7 @@ export function useSaveStore() {
     const onStorage = (e: StorageEvent) => {
       if (e.key === SAVE_STORAGE_KEY && e.newValue) {
         try {
-          setSaveState(normalizeSave(JSON.parse(e.newValue)));
+          setSaveState(sanitizeSaveForRole(normalizeSave(JSON.parse(e.newValue)), false));
         } catch {
           // ignore
         }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { drawAnimFrame, loadAnimByKey, type LoadedAnimBundle } from '../engine/anim';
+import { drawAnimFrame, evaluatePose, loadAnimByKey, type LoadedAnimBundle } from '../engine/anim';
 import type { SaveData } from '../game/saveStore';
 import type { Enemy, GameItemDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
@@ -14,6 +14,13 @@ interface Props {
 }
 
 const GUIDE_PAGE_SIZE = 60;
+
+/** Live skeletal preview canvas: 380x220, ground line 24px above the bottom edge. */
+const PREVIEW_W = 380;
+const PREVIEW_H = 220;
+const PREVIEW_GROUND_Y = PREVIEW_H - 24;
+const FIT_TARGET_W = 320;
+const FIT_TARGET_H = 160;
 
 const RARITY_LABELS: Record<string, string> = {
   all: '全部',
@@ -48,7 +55,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
   }, [initialTab]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const loadedRef = useRef<LoadedAnimBundle | null>(null);
+  const [loaded, setLoaded] = useState<LoadedAnimBundle | null>(null);
 
   const ownedSet = useMemo(() => new Set(save.unlockedAssetIds), [save.unlockedAssetIds]);
   const itemById = useMemo(() => {
@@ -109,19 +116,93 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
   // Load 2D skeletal animation bundle on selection change
   useEffect(() => {
     let alive = true;
-    loadedRef.current = null;
+    setLoaded(null);
     if (!activeAnimKey) return;
     void loadAnimByKey(activeAnimKey)
       .then((bundle) => {
-        if (alive) loadedRef.current = bundle;
+        if (alive) setLoaded(bundle);
       })
       .catch(() => {
-        if (alive) loadedRef.current = null;
+        if (alive) setLoaded(null);
       });
     return () => {
       alive = false;
     };
   }, [activeAnimKey]);
+
+  const previewAnim = loaded ? (loaded.bundle.anims[animId] ?? loaded.bundle.anims['00'] ?? null) : null;
+
+  /**
+   * Auto-fit the WHOLE animated pose inside the 380x220 preview.
+   *
+   * renderer.ts draws each cut with its pivot at the bone origin:
+   *   drawImage(..., -part.pivX, -part.pivY, cut.w, cut.h)
+   * inside ctx.transform(a, b, c, d, tx, ty). So the four local corners are
+   * (-pivX, -pivY) .. (cut.w - pivX, cut.h - pivY). Sampling frames 0/25/50/75/100%
+   * of the loop gives a stable union bbox, then we scale it down to 320x160 and
+   * anchor its lowest point on the ground line. Tiny Basic Cat and massive
+   * Ubers/enemies therefore stand cleanly centred and are never clipped.
+   */
+  const previewFit = useMemo(() => {
+    if (!loaded) {
+      return { scale: 0.95, x: PREVIEW_W * 0.5, y: PREVIEW_GROUND_Y };
+    }
+    const anim = previewAnim;
+    const dur = anim ? Math.max(1, anim.duration) : 1;
+    const sampleFrames = Array.from(
+      new Set([
+        0,
+        Math.floor(dur * 0.25),
+        Math.floor(dur * 0.5),
+        Math.floor(dur * 0.75),
+        Math.floor(dur),
+      ]),
+    );
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (const f of sampleFrames) {
+      for (const part of evaluatePose(loaded.bundle, anim, f)) {
+        const cut = loaded.bundle.cuts[part.imgcut];
+        if (!cut || cut.w <= 0 || cut.h <= 0) continue;
+        const left = -part.pivX;
+        const top = -part.pivY;
+        const right = left + cut.w;
+        const bottom = top + cut.h;
+        const [a, b, c, d, tx, ty] = part.matrix;
+        const corners: [number, number][] = [
+          [left, top],
+          [right, top],
+          [left, bottom],
+          [right, bottom],
+        ];
+        for (const [px, py] of corners) {
+          const wx = a * px + c * py + tx;
+          const wy = b * px + d * py + ty;
+          if (wx < minX) minX = wx;
+          if (wx > maxX) maxX = wx;
+          if (wy < minY) minY = wy;
+          if (wy > maxY) maxY = wy;
+        }
+      }
+    }
+
+    if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
+      return { scale: 0.95, x: PREVIEW_W * 0.5, y: PREVIEW_GROUND_Y };
+    }
+
+    const boxW = Math.max(1, maxX - minX);
+    const boxH = Math.max(1, maxY - minY);
+    const scale = Math.max(0.25, Math.min(1.35, Math.min(FIT_TARGET_W / boxW, FIT_TARGET_H / boxH)));
+    return {
+      scale,
+      x: PREVIEW_W * 0.5 - ((minX + maxX) * 0.5) * scale,
+      y: PREVIEW_GROUND_Y - maxY * scale,
+    };
+  }, [loaded, previewAnim]);
 
   // 30fps live skeletal animation preview loop
   useEffect(() => {
@@ -139,23 +220,22 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          // Ground grid
+          // Ground grid aligned with the computed foot line
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
           ctx.beginPath();
-          ctx.moveTo(0, canvas.height - 34);
-          ctx.lineTo(canvas.width, canvas.height - 34);
+          ctx.moveTo(0, PREVIEW_GROUND_Y);
+          ctx.lineTo(canvas.width, PREVIEW_GROUND_Y);
           ctx.stroke();
 
-          const loaded = loadedRef.current;
           if (loaded) {
             const anim = loaded.bundle.anims[animId] ?? loaded.bundle.anims['00'] ?? null;
             const dur = anim ? Math.max(1, anim.duration) : 1;
             drawAnimFrame(ctx, loaded, anim, frame % (dur + 1), {
-              x: canvas.width * 0.5,
-              y: canvas.height - 34,
-              scale: 0.95,
+              x: previewFit.x,
+              y: previewFit.y,
+              scale: previewFit.scale,
               flipX: false,
             });
           } else {
@@ -170,7 +250,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [animId]);
+  }, [animId, loaded, previewFit]);
 
   if (!unitsReq.data || !enemiesReq.data) {
     return <div className="bc-screen-center loading">載入原版貓咪與敵人圖鑑中…</div>;
@@ -307,20 +387,28 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
                     </button>
                   );
                 })
-              : pageEnemies.map((e) => (
-                  <button
-                    key={e.id}
-                    type="button"
-                    className={`bc-guide-item ${selectedEnemy?.id === e.id ? 'active' : ''}`}
-                    onClick={() => setSelectedEnemyId(e.id)}
-                  >
-                    <div className="bc-guide-enemy-badge">#{String(e.id).padStart(3, '0')}</div>
-                    <div className="bc-guide-item-meta">
-                      <b>{e.name}</b>
-                      <span>{e.traits.length > 0 ? e.traits.join(' / ') : '無屬性'}</span>
-                    </div>
-                  </button>
-                ))}
+              : pageEnemies.map((e) => {
+                  // Enemy entries currently ship no icon, but tolerate one if the data ever adds it.
+                  const eIcon = (e as Enemy & { icon?: string | null }).icon ?? null;
+                  return (
+                    <button
+                      key={e.id}
+                      type="button"
+                      className={`bc-guide-item ${selectedEnemy?.id === e.id ? 'active' : ''}`}
+                      onClick={() => setSelectedEnemyId(e.id)}
+                    >
+                      {eIcon ? (
+                        <UnitIcon src={eIcon} alt={e.name} width={52} height={40} />
+                      ) : (
+                        <div className="bc-guide-enemy-badge">#{String(e.id).padStart(3, '0')}</div>
+                      )}
+                      <div className="bc-guide-item-meta">
+                        <b>{e.name}</b>
+                        <span>{e.traits.length > 0 ? e.traits.join(' / ') : '無屬性'}</span>
+                      </div>
+                    </button>
+                  );
+                })}
           </div>
         </div>
 

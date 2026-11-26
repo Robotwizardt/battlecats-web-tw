@@ -12,3 +12,7 @@ public/data/
 data/*/server_zips/
 __pycache__/
 *.pyc
+
+# Local server runtime data / secrets
+server/data/
+server/.env
