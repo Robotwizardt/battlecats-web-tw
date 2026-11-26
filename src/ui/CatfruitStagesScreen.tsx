@@ -51,13 +51,19 @@ export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleB
       <BattlePrepBar save={save} maxEnergy={maxEnergy} onToggleBattleItem={onToggleBattleItem} onUseLeadership={onUseLeadership} />
 
       <div className="bc-ponos-content">
-        <div className="bc-section-tag">通關必掉對應色貓薄荷種子或果實，高難度高機率追加彩虹貓薄荷！</div>
+        <div className="bc-section-tag">100% 確定掉落（免看臉）：初級必掉種子 ×1、上級必掉果實 ×1、超上級必掉果實 ×1＋彩虹貓薄荷 ×1！</div>
         <div className="bc-cf-stage-grid">
           {stagesReq.data.map((st) => {
             const seed = itemById.get(st.seedItemId);
             const fruit = itemById.get(st.fruitItemId);
             const epic = itemById.get(st.epicItemId);
             const clears = save.clearedStages[st.code] ?? 0;
+            const dropText =
+              st.difficulty === '初級'
+                ? '必掉：種子 ×1'
+                : st.difficulty === '上級'
+                  ? '必掉：果實 ×1'
+                  : '必掉：果實 ×1 ＋ 彩虹 ×1';
 
             return (
               <button
@@ -87,9 +93,7 @@ export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleB
                       <ItemIcon src={epic.icon} alt={epic.name} size={32} />
                     </span>
                   ) : null}
-                  <span>
-                    果實 {Math.round(st.fruitChance * 100)}% · 彩虹 {Math.round(st.epicChance * 100)}%
-                  </span>
+                  <span>{dropText}</span>
                 </div>
                 <div className="cf-card-meta">
                   <span>城HP {st.baseHp.toLocaleString()}</span>

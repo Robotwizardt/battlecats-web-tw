@@ -18,6 +18,7 @@ import {
   applyAkuVictoryToSave,
   applyArchiveVictoryToSave,
   applyCatfruitVictoryToSave,
+  applyDefeatXpToSave,
   applyDojoResultToSave,
   getAkuEffectiveCatLevel,
   applyEventVictoryToSave,
@@ -28,6 +29,7 @@ import {
   getTreasureSummary,
   isStageUnlocked,
   spendCatfoodForMiracleInSave,
+  useFreeBabyBoomInSave,
   type SaveData,
   type StageRewardResult,
 } from '../game/saveStore';
@@ -98,6 +100,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
   const [snapshot, setSnapshot] = useState<BattleSnapshot | null>(null);
   const [slots, setSlots] = useState<LineupSlotState[]>([]);
   const [lastReward, setLastReward] = useState<StageRewardResult | null>(null);
+  const [defeatXpEarned, setDefeatXpEarned] = useState<number>(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<BattleEngine | null>(null);
@@ -298,10 +301,27 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       setLastReward(res.reward);
       cur.updateSave(() => res.next);
     }
+    if (eng.outcome === 'defeat' && !rewardClaimedRef.current && cur.currentChapter && cur.currentStage) {
+      rewardClaimedRef.current = true;
+      const dmgRatio =
+        eng.enemyBaseMaxHp > 0
+          ? Math.max(0, Math.min(1, 1 - eng.enemyBaseHp / eng.enemyBaseMaxHp))
+          : 0;
+      const res = applyDefeatXpToSave(
+        cur.save,
+        cur.currentStage.energy || 10,
+        dmgRatio,
+        cur.aggregated.xpMult,
+      );
+      cur.updateSave(() => res.next);
+      setDefeatXpEarned(res.xpEarned);
+    }
   }, []);
 
   const isMainlineMode =
     !archiveStage && !dojoStage && !towerFloor && !akuStage && !eventStage && !solRun && !catfruitStage;
+  const isMainlineStory = isMainlineMode && currentChapter?.saga === 'eoc';
+  const isFreeBabyBoom = !save.sandboxMode && isMainlineStory && chapterIdx === 0 && !save.freeBabyBoomUsed;
   const workerUnlocked = save.sandboxMode || (save.clearedStages['eoc1-00'] ?? 0) > 0;
   const cannonUnlocked = save.sandboxMode || (save.clearedStages['eoc1-01'] ?? 0) > 0;
 
@@ -382,6 +402,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     lastBossBgmRef.current = false;
     lastCannonReadyRef.current = false;
     rewardClaimedRef.current = false;
+    setDefeatXpEarned(0);
     setLastReward(null);
     setMenuOpen(false);
     syncHud(engine);
@@ -910,6 +931,27 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               cut={snapshot.outcome === 'victory' ? IMG004.victoryBanner : IMG004.defeatBanner}
               scale={1.1}
             />
+            {snapshot.outcome === 'defeat' && defeatXpEarned > 0 ? (
+              <div
+                style={{
+                  width: 'fit-content',
+                  margin: '6px auto 0',
+                  padding: '5px 18px',
+                  border: '2px solid #7a4a12',
+                  borderRadius: 999,
+                  background: 'linear-gradient(180deg, #fff7d6 0%, #f3cf63 52%, #d99b1f 100%)',
+                  boxShadow: '0 3px 0 #7a4a12, 0 5px 12px rgba(0, 0, 0, 0.38)',
+                  color: '#4a2500',
+                  fontSize: 20,
+                  fontWeight: 900,
+                  letterSpacing: 0.5,
+                  whiteSpace: 'nowrap',
+                  textShadow: '0 1px 0 rgba(255, 255, 255, 0.7)',
+                }}
+              >
+                敗北保底經驗值 +{defeatXpEarned.toLocaleString()} XP
+              </div>
+            ) : null}
           </div>
           {lastReward ? (
             <div className="bc-real-xp-ribbon">
@@ -956,6 +998,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   }
                   updateSave(() => spend.next);
                   if (engine.continueBattle()) {
+                    rewardClaimedRef.current = false;
+                    setDefeatXpEarned(0);
                     soundRef.current?.playSfxId(UI_SFX.confirm);
                     syncHud(engine);
                   }
@@ -1031,13 +1075,23 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   type="button"
                   className="bc-god-miracle-btn"
                   onClick={() => {
-                    const spend = spendCatfoodForMiracleInSave(save, m.cost);
-                    if (!spend.ok) {
-                      setGodToast(spend.error ?? '貓罐頭不足');
-                      window.setTimeout(() => setGodToast(null), 2200);
-                      return;
+                    if (m.id === 'babyBoom' && isFreeBabyBoom) {
+                      const free = useFreeBabyBoomInSave(save);
+                      if (!free.ok) {
+                        setGodToast('首次免費神速出擊已使用');
+                        window.setTimeout(() => setGodToast(null), 2200);
+                        return;
+                      }
+                      updateSave(() => free.next);
+                    } else {
+                      const spend = spendCatfoodForMiracleInSave(save, m.cost);
+                      if (!spend.ok) {
+                        setGodToast(spend.error ?? '貓罐頭不足');
+                        window.setTimeout(() => setGodToast(null), 2200);
+                        return;
+                      }
+                      updateSave(() => spend.next);
                     }
-                    updateSave(() => spend.next);
                     if (engine && engine.castCatGodMiracle(m.id)) {
                       syncHud(engine);
                     }
@@ -1046,7 +1100,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                 >
                   <div className="bc-god-m-head">
                     <b>{m.title}</b>
-                    <span>貓罐頭 {save.sandboxMode ? 0 : m.cost}</span>
+                    <span>
+                      {m.id === 'babyBoom' && isFreeBabyBoom
+                        ? '首次免費 (0 罐頭)'
+                        : `貓罐頭 ${save.sandboxMode ? 0 : m.cost}`}
+                    </span>
                   </div>
                   <p>{m.desc}</p>
                 </button>

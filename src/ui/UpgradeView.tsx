@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { computeCatStats } from '../engine/battle';
-import { getEoc1ClearedCount, getNextLevelCapHint } from '../game/progression';
+import { getEoc1ClearedCount, getFeatureUnlocks, getNextLevelCapHint } from '../game/progression';
 import {
   MAX_TECH_PLUS,
   RARITY_CATSEYE_ID,
@@ -51,6 +51,7 @@ interface Props {
   onBack: () => void;
   onOpenCatfruitStages: () => void;
   initialSubTab?: 'cats' | 'shop' | 'catfruit' | 'storage' | 'tech';
+  isAdmin?: boolean;
 }
 
 type DockView = 'upgrade' | 'storage' | 'catfruit' | 'save';
@@ -82,7 +83,7 @@ const RARITY_FILTERS: { id: FilterMode; label: string; bannerCut?: CutRect }[] =
  * - Notched Dark-Slate Detail Panel + Giant Golden 升級!! / 取得角色!! Button + Oval 進化 Button (img022_tw)
  * - Bottom Dock Switches to Storage (+ Blue Orb 5->1 Rare Ticket), Catfruit Warehouse, and Save Management
  */
-export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, initialSubTab = 'cats' }: Props) {
+export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, initialSubTab = 'cats', isAdmin = false }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
@@ -209,6 +210,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
   const eoc1Cleared = useMemo(() => getEoc1ClearedCount(save), [save]);
   const clearedCount = Object.keys(save.clearedStages).length;
   const storageTotal = save.storage.length + save.blueOrbStorage.length;
+  const unlocks = getFeatureUnlocks(save);
 
   const handleExport = async () => {
     const json = JSON.stringify(save, null, 2);
@@ -216,8 +218,19 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
       await navigator.clipboard.writeText(json);
       flash('已複製存檔 JSON 到剪貼簿');
     } catch {
-      setImportText(json);
-      flash('已輸出存檔 JSON 至下方文本框');
+      if (isAdmin) {
+        setImportText(json);
+        flash('已輸出存檔 JSON 至下方文本框');
+        return;
+      }
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `battlecats-save-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      flash('已下載存檔 JSON 備份');
     }
   };
 
@@ -230,6 +243,12 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     } catch {
       flash('存檔 JSON 格式無效');
     }
+  };
+
+  const handleResetSave = () => {
+    if (!window.confirm('確定要重置為原版零起步存檔嗎？此操作將清除目前進度。')) return;
+    updateSave(() => createDefaultSave());
+    flash('已重置為「原版零起步開荒檔」（僅 Lv.1 貓咪）');
   };
 
   if (!unitsReq.data || !itemsReq.data || !talentsReq.data) {
@@ -419,7 +438,17 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               </button>
             ) : null}
 
-            {unitTalents.length > 0 && (tfUnlocked || save.sandboxMode) ? (
+            {!unlocks.talents && (unitTalents.length > 0 || orbSlots > 0) ? (
+              <span
+                className="ponos-upg-mini-pill talent locked"
+                title="通關未來篇第3章月球後解鎖本能與本能玉"
+                style={{ opacity: 0.65, cursor: 'not-allowed', filter: 'grayscale(0.45)' }}
+              >
+                本能（未來3月球解鎖）
+              </span>
+            ) : null}
+
+            {unlocks.talents && unitTalents.length > 0 && (tfUnlocked || save.sandboxMode) ? (
               <button
                 type="button"
                 className="ponos-upg-mini-pill talent"
@@ -429,7 +458,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               </button>
             ) : null}
 
-            {orbSlots > 0 ? (
+            {unlocks.talents && orbSlots > 0 ? (
               <button
                 type="button"
                 className="ponos-upg-mini-pill orb"
@@ -782,7 +811,8 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               </button>
               <button
                 type="button"
-                disabled={save.storage.length === 0}
+                disabled={!unlocks.talents || save.storage.length === 0}
+                title={!unlocks.talents ? '通關未來篇第3章月球後解鎖 NP 系統' : undefined}
                 onClick={() => {
                   let totalNp = 0;
                   updateSave((prev) => {
@@ -916,6 +946,8 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                       <button
                         type="button"
                         className="np"
+                        disabled={!unlocks.talents}
+                        title={!unlocks.talents ? '通關未來篇第3章月球後解鎖 NP 系統' : undefined}
                         onClick={() => {
                           updateSave((prev) => resolveStorageItemInSave(prev, idx, 'np', unitByAsset).next);
                           flash(`兌換 +${npVal} NP`);
@@ -988,49 +1020,61 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               <SpriteCut cut={IMG006.catfoodCan} scale={0.5} />
               貓罐頭 {save.catfood} ·
               <SpriteCut cut={IMG022.npHeldLabel} scale={0.5} />
-              {save.np} · 銀券 {save.normalTickets} · 金券 {save.rareTickets} · 模式：
+              {save.np} · 銀券 {save.normalTickets} · 金券 {save.rareTickets} · 白金券 {save.platinumTickets ?? 0} · 模式：
               <b>{save.sandboxMode ? '沙盒テスト' : '原版零起步養成'}</b>
             </div>
-            <div className="save-btn-row" style={{ marginBottom: 10 }}>
-              <button
-                type="button"
-                onClick={() => updateSave((prev) => ({ ...prev, sandboxMode: !prev.sandboxMode }))}
-              >
-                {save.sandboxMode ? '切換為原版模式' : '切換為沙盒模式'}
-              </button>
-              <button type="button" onClick={() => void handleExport()}>
-                匯出存檔 JSON
-              </button>
-              <button type="button" onClick={handleImport} disabled={!importText.trim()}>
-                匯入存檔 JSON
-              </button>
-              <button
-                type="button"
-                className="danger"
-                onClick={() => {
-                  updateSave(() => createDefaultSave());
-                  flash('已重置為「原版零起步開荒檔」（僅 Lv.1 貓咪）');
-                }}
-              >
-                重置零起步檔
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  updateSave(() => createSandboxSave());
-                  flash('已載入「沙盒滿配測試檔」');
-                }}
-              >
-                載入沙盒滿配檔
-              </button>
-            </div>
-            <textarea
-              value={importText}
-              onChange={(e) => setImportText(e.target.value)}
-              placeholder="貼上存檔 JSON 後點擊「匯入存檔 JSON」…"
-              rows={7}
-              style={{ width: '100%', padding: 8, borderRadius: 8, border: '2px solid #2b2118', fontFamily: 'monospace' }}
-            />
+
+            {isAdmin ? (
+              <>
+                <div className="save-btn-row" style={{ marginBottom: 10 }}>
+                  <button
+                    type="button"
+                    onClick={() => updateSave((prev) => ({ ...prev, sandboxMode: !prev.sandboxMode }))}
+                  >
+                    {save.sandboxMode ? '切換為原版模式' : '切換為沙盒模式'}
+                  </button>
+                  <button type="button" onClick={() => void handleExport()}>
+                    匯出存檔 JSON
+                  </button>
+                  <button type="button" onClick={handleImport} disabled={!importText.trim()}>
+                    匯入存檔 JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateSave(() => createSandboxSave());
+                      flash('已載入「沙盒滿配測試檔」');
+                    }}
+                  >
+                    載入沙盒滿配檔
+                  </button>
+                  <button type="button" className="danger" onClick={handleResetSave}>
+                    重置零起步檔
+                  </button>
+                </div>
+                <textarea
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  placeholder="貼上存檔 JSON 後點擊「匯入存檔 JSON」…"
+                  rows={7}
+                  style={{ width: '100%', padding: 8, borderRadius: 8, border: '2px solid #2b2118', fontFamily: 'monospace' }}
+                />
+              </>
+            ) : (
+              <>
+                <div className="save-btn-row" style={{ marginBottom: 10 }}>
+                  <button type="button" onClick={() => void handleExport()}>
+                    匯出存檔 JSON（備份）
+                  </button>
+                  <button type="button" className="danger" onClick={handleResetSave}>
+                    重置零起步檔
+                  </button>
+                </div>
+                <div style={{ fontSize: 13, color: '#6b5744', lineHeight: 1.5 }}>
+                  沙盒模式與存檔匯入僅限管理員帳號使用
+                </div>
+              </>
+            )}
           </div>
         </div>
       ) : null}
@@ -1208,7 +1252,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
       ) : null}
 
       {/* MODAL: TALENTS (NP) */}
-      {talentModalUnit ? (
+      {unlocks.talents && talentModalUnit ? (
         <div className="bc-modal-backdrop" onClick={() => setTalentModalUnit(null)}>
           <div className="bc-talent-modal" onClick={(e) => e.stopPropagation()}>
             <h2>
@@ -1265,7 +1309,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
       ) : null}
 
       {/* MODAL: TALENT ORBS (本能玉装著 / 合成 / 換 NP) */}
-      {orbModalUnit && orbsReq.data ? (
+      {unlocks.talents && orbModalUnit && orbsReq.data ? (
         <TalentOrbModal
           unit={orbModalUnit}
           save={save}

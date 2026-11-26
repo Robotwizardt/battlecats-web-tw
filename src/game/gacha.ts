@@ -55,6 +55,7 @@ export function executeGachaRoll(
   let nextCatfood = save.catfood;
   let nextNormalTickets = save.normalTickets;
   let nextRareTickets = save.rareTickets;
+  let nextPlatinumTickets = save.platinumTickets;
 
   if (!save.sandboxMode) {
     if (pool.currency === 'normalTicket') {
@@ -64,6 +65,18 @@ export function executeGachaRoll(
         return { ok: false, error: '貓咪轉蛋券不足', items: [], nextSave: save };
       }
       nextNormalTickets -= need;
+    } else if (pool.currency === 'platinumTicket') {
+      // 白金轉蛋 is strictly paid with Platinum Tickets — never Catfood or Rare Tickets.
+      const need = mode === 'multi' ? pool.multiCost : pool.singleCost;
+      if (nextPlatinumTickets < need) {
+        return {
+          ok: false,
+          error: '白金轉蛋券不足（可透過世界3/未來3/宇宙1等里程碑取得）',
+          items: [],
+          nextSave: save,
+        };
+      }
+      nextPlatinumTickets -= need;
     } else if (useTicket && pool.ticketType === 'rareTicket') {
       // Every non-normal banner (rare / uberfest / epicfest / 9 series / platinum / legend selection)
       // accepts a Rare Ticket per pull instead of Catfood.
@@ -165,6 +178,7 @@ export function executeGachaRoll(
       catfood: nextCatfood,
       normalTickets: nextNormalTickets,
       rareTickets: nextRareTickets,
+      platinumTickets: nextPlatinumTickets,
       storage: nextStorage,
       blueOrbStorage: nextBlueOrbs,
       unlockedAssetIds: [...unlockedSet].sort((a, b) => a - b),

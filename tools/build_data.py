@@ -2032,12 +2032,12 @@ def build_gacha_pools(raw: Path, units: list[dict], assets: Path | None = None) 
         entry: dict[str, Any] = {
             "id": bid,
             "name": spec["name"],
-            "subtitle": spec["subtitle"],
-            "currency": "catfood",
-            "ticketType": "rareTicket",
-            "singleCost": int(spec.get("singleCost", 150)),
-            "multiCost": int(spec.get("multiCost", 1500)),
-            "multiCount": int(spec.get("multiCount", 11)),
+            "subtitle": "使用白金轉蛋券 · 100% 必出超激稀有！" if is_platinum else spec["subtitle"],
+            "currency": "platinumTicket" if is_platinum else "catfood",
+            "ticketType": "platinumTicket" if is_platinum else "rareTicket",
+            "singleCost": 1 if is_platinum else int(spec.get("singleCost", 150)),
+            "multiCost": 1 if is_platinum else int(spec.get("multiCost", 1500)),
+            "multiCount": 1 if is_platinum else int(spec.get("multiCount", 11)),
             "guaranteedUber": bool(spec.get("guaranteedUber", False)),
             "rates": rates,
             "pools": pools,
@@ -3557,14 +3557,32 @@ def build_eoc_chapters(raw: Path, stages_eoc1: list[dict], cotc_map: dict | None
             "waves": waves,
         }
 
-    ch2_stages = [dict(st, code=f"eoc2-{st['id']:02d}") for st in stages_eoc1]
+    ch2_stages = [
+        dict(
+            st,
+            code=f"eoc2-{st['id']:02d}",
+            energy=min(80, st["energy"] + 5),
+            baseHp=round(st["baseHp"] * 1.5),
+        )
+        for st in stages_eoc1
+    ]
     moon2 = parse_moon_override("stage49.csv", 51, "月球（第2章·黑暗帝王）")
-    if moon2 and len(ch2_stages) == 48:
+    if moon2:
+        moon2["energy"] = max(moon2["energy"], 75)
         ch2_stages[47] = moon2
 
-    ch3_stages = [dict(st, code=f"eoc3-{st['id']:02d}") for st in stages_eoc1]
+    ch3_stages = [
+        dict(
+            st,
+            code=f"eoc3-{st['id']:02d}",
+            energy=min(100, st["energy"] + 10),
+            baseHp=round(st["baseHp"] * 4.0),
+        )
+        for st in stages_eoc1
+    ]
     moon3 = parse_moon_override("stage50.csv", 52, "月球（第3章·噴噴老師）")
-    if moon3 and len(ch3_stages) == 48:
+    if moon3:
+        moon3["energy"] = max(moon3["energy"], 100)
         ch3_stages[47] = moon3
 
     # Into the Future (未來篇) Chapters 1-3: stageW04_00..47, stageW05_00..47, stageW06_00..47

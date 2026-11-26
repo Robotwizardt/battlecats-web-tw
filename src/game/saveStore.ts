@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TechLevels } from './combos';
-import { getAuthenticCatLevelCap, getEoc1ClearedCount } from './progression';
+import { getAuthenticCatLevelCap, getEoc1ClearedCount, getFeatureUnlocks } from './progression';
 import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CastleMixRecipeDef, CatfruitStageDef, DojoStageDef, EventStageDef, GamatotoAreaDef, GamatotoData, GamatotoState, ShopItemDef, SolSubChapterDef, StageDef, TalentDef, TalentOrbDef, TalentOrbsData, TimedScoreRewardDef, TowerFloorDef, Unit, UserRankRewardDef } from './types';
 
 export type TreasureGrade = 0 | 1 | 2 | 3;
@@ -56,6 +56,10 @@ export interface SaveData {
   stageBestTimedScores: Record<string, number>; // stageCode -> best ItF timed score
   doorPullCount: number; // 福引拉繩 count -> Flower Cat at 100 pulls
   flowerCatUnlocked: boolean;
+  // ===== Save v12 (Platinum Tickets / daily login / free Baby Boom) =====
+  platinumTickets: number; // 白金轉蛋券
+  freeBabyBoomUsed: boolean; // one-time free Baby Boom (free continues) already used
+  lastDailyClaimDate: string | null; // local YYYY-MM-DD of the last daily login claim
 }
 
 export const SAVE_STORAGE_KEY = 'nyanko_web_tw_1570_save_v1';
@@ -120,7 +124,7 @@ export const BATTLE_ITEM_LIST: {
   short: string;
 }[] = [
   { key: 'speedUp', itemId: 0, name: '加速', short: '2×/3×' },
-  { key: 'treasureRadar', itemId: 1, name: '寶物雷達', short: '必掉寶' },
+  { key: 'treasureRadar', itemId: 1, name: '寶物雷達', short: '獎勵加倍' },
   { key: 'richCat', itemId: 2, name: '土豪貓', short: '滿級錢包' },
   { key: 'catCpu', itemId: 3, name: '貓型電腦', short: 'AI出兵' },
   { key: 'catJobs', itemId: 4, name: '洞悉先機', short: 'XP×1.5' },
@@ -190,7 +194,7 @@ const UNIT_EXP_TIER_MULTS = [10, 20, 30, 35, 40, 45, 50, 55, 60, 65] as const;
 /** Authentic Day-1 zero-start save: begins with only Lv.1 Cat (#000) and progresses step-by-step like the real game! */
 export function createDefaultSave(): SaveData {
   return {
-    version: 11,
+    version: 12,
     xp: 0,
     np: 0,
     catfood: 30,
@@ -250,6 +254,9 @@ export function createDefaultSave(): SaveData {
     stageBestTimedScores: {},
     doorPullCount: 0,
     flowerCatUnlocked: false,
+    platinumTickets: 0,
+    freeBabyBoomUsed: false,
+    lastDailyClaimDate: null,
   };
 }
 
@@ -295,6 +302,7 @@ export function createSandboxSave(): SaveData {
     catfood: 3000,
     normalTickets: 20,
     rareTickets: 10,
+    platinumTickets: 5,
     sandboxMode: true,
     unlockedAssetIds: [...basicIds, ...orbCatIds].sort((a, b) => a - b),
     items: {
@@ -355,7 +363,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 11,
+    version: 12,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -502,6 +510,12 @@ export function normalizeSave(raw: unknown): SaveData {
         ? Math.max(0, Math.floor(r.doorPullCount))
         : def.doorPullCount,
     flowerCatUnlocked: Boolean(r.flowerCatUnlocked),
+    platinumTickets:
+      typeof r.platinumTickets === 'number' && Number.isFinite(r.platinumTickets)
+        ? Math.max(0, Math.floor(r.platinumTickets))
+        : def.platinumTickets,
+    freeBabyBoomUsed: Boolean(r.freeBabyBoomUsed),
+    lastDailyClaimDate: typeof r.lastDailyClaimDate === 'string' ? r.lastDailyClaimDate : def.lastDailyClaimDate,
   };
 }
 
@@ -765,11 +779,12 @@ export function useCatseyeInSave(save: SaveData, unit: Unit): { next: SaveData; 
   const baseEye = RARITY_CATSEYE_ID[unit.rarity];
   if (!baseEye) return { next: save, ok: false, error: '基本貓無法使用貓眼石' };
   const curCap = getCatLevelCap(save, unit);
+  if (!save.sandboxMode && curCap < 30) return { next: save, ok: false, error: '需先解鎖等級上限至 Lv.30 才可使用貓眼石' };
   const maxAllowed = unit.rarity === 'uber_rare' ? MAX_DARK_CATSEYE_CAP : MAX_CATSEYE_CAP;
   if (curCap >= maxAllowed) return { next: save, ok: false, error: '已達貓眼石上限' };
 
   const needItem = curCap >= MAX_CATSEYE_CAP ? 58 : baseEye;
-  const needCount = curCap >= 45 ? 2 : 1;
+  const needCount = curCap >= 50 ? (curCap >= 55 ? 2 : 1) : (curCap >= 45 ? 2 : 1);
   const have = save.items[needItem] ?? 0;
   if (!save.sandboxMode && have < needCount) {
     return { next: save, ok: false, error: `貓眼石不足（需要 ×${needCount}）` };
@@ -841,6 +856,7 @@ export function resolveStorageItemInSave(
     return { ok: true, gained: gain, next: { ...save, storage: nextStorage, xp: save.xp + gain } };
   }
   if (action === 'np') {
+    if (!getFeatureUnlocks(save).talents) return { next: save, ok: false };
     const gain = RARITY_NP_VALUE[rarity] ?? 5;
     return { ok: true, gained: gain, next: { ...save, storage: nextStorage, np: save.np + gain } };
   }
@@ -944,30 +960,26 @@ export function applyStageVictoryToSave(
   const firstClear = prevClears === 0;
   const baseXp = Math.max(400, (stage.id + 1) * 320 * chapter + (stage.energy || 10) * 40);
   const jobMult = loadout?.catJobs ? 1.5 : 1.0;
-  const xpEarned = Math.round(baseXp * (firstClear ? 1.5 : 1.0) * xpMult * jobMult);
-  const catfoodEarned = firstClear ? 30 : 0;
-  const ticketEarned = firstClear && (stage.id === 47 || (stage.id + 1) % 8 === 0);
+  const radarXpMult = loadout?.treasureRadar ? 1.5 : 1.0;
+  const xpEarned = Math.round(baseXp * (firstClear ? 1.5 : 1.0) * xpMult * jobMult * radarXpMult);
+  const catfoodEarned = firstClear && stage.id === 47 ? 30 : 0;
+  const leadershipBonus = firstClear && stage.id === 47 ? 1 : 0;
+  const ticketEarned = firstClear && stage.id === 47;
 
   const prevGrade: TreasureGrade = save.treasures[stage.code] ?? 0;
-  let dropped: TreasureGrade = 0;
-  if (loadout?.treasureRadar) {
-    dropped = 3;
-  } else {
-    const r = rollFn();
-    if (r < 0.25) dropped = 3;
-    else if (r < 0.48) dropped = 2;
-    else if (r < 0.7) dropped = 1;
-  }
+  // Treasure Festival: every mainline victory drops a Superior Gold Treasure (100%).
+  const dropped: TreasureGrade = 3;
 
   const newGrade = Math.max(prevGrade, dropped) as TreasureGrade;
   const treasureUpgraded = newGrade > prevGrade;
 
-  // Ototo material drop (bricks..bones) on victory
+  // Ototo material drop (bricks..bones) on victory — Treasure Radar doubles the haul.
   const droppedItemIds: number[] = [];
   const nextItems = { ...save.items };
   const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
-  droppedItemIds.push(matId);
-  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
+  const matCount = loadout?.treasureRadar ? 2 : 1;
+  for (let i = 0; i < matCount; i++) droppedItemIds.push(matId);
+  nextItems[matId] = (nextItems[matId] ?? 0) + matCount;
 
   // Authentic free story cat unlocks (Tank #1 after EoC1-00, Axe #2 after EoC1-02, Gross #3 after EoC1-04, Valkyrie #24 after EoC2 Moon, Bahamut #25 after EoC3 Moon)
   const STORY_UNLOCK_BY_STAGE: Record<string, number> = {
@@ -1014,6 +1026,7 @@ export function applyStageVictoryToSave(
     xp: save.xp + xpEarned,
     catfood: save.catfood + catfoodEarned,
     normalTickets: save.normalTickets + (ticketEarned ? 1 : 0),
+    leadership: save.leadership + leadershipBonus,
     items: nextItems,
     unlockedAssetIds,
     catLevels,
@@ -1041,7 +1054,7 @@ export function applyCatfruitVictoryToSave(
   save: SaveData,
   stage: CatfruitStageDef,
   xpMult: number,
-  rollFn: () => number = Math.random,
+  _rollFn: () => number = Math.random,
   loadout?: BattleItemsLoadout,
 ): { next: SaveData; reward: StageRewardResult } {
   const prevClears = save.clearedStages[stage.code] ?? 0;
@@ -1053,13 +1066,30 @@ export function applyCatfruitVictoryToSave(
   const droppedItemIds: number[] = [];
   const nextItems = { ...save.items };
 
-  // Guaranteed primary drop: Treasure Radar forces Catfruit; otherwise fruitChance vs Seed
-  const mainDrop = loadout?.treasureRadar || rollFn() < stage.fruitChance ? stage.fruitItemId : stage.seedItemId;
-  droppedItemIds.push(mainDrop);
-  nextItems[mainDrop] = (nextItems[mainDrop] ?? 0) + 1;
+  // Deterministic weekday tier drops (no RNG grind):
+  // 初級 → Seed ×1 / 上級 → Fruit ×1 / 超上級 → Fruit ×1 + Epic ×1.
+  let primaryDrop = stage.seedItemId;
+  let extraEpic = false;
+  if (stage.difficulty === '初級') {
+    primaryDrop = stage.seedItemId;
+  } else if (stage.difficulty === '上級') {
+    primaryDrop = stage.fruitItemId;
+  } else if (stage.difficulty === '超上級') {
+    primaryDrop = stage.fruitItemId;
+    extraEpic = true;
+  } else if (stage.epicChance >= 0.2) {
+    primaryDrop = stage.fruitItemId;
+    extraEpic = true;
+  } else if (stage.fruitChance >= 0.5) {
+    primaryDrop = stage.fruitItemId;
+  }
 
-  // Bonus chance for Rainbow / Epic Catfruit!
-  if (rollFn() < stage.epicChance) {
+  // Treasure Radar doubles the primary drop.
+  const primaryCount = loadout?.treasureRadar ? 2 : 1;
+  for (let i = 0; i < primaryCount; i++) droppedItemIds.push(primaryDrop);
+  nextItems[primaryDrop] = (nextItems[primaryDrop] ?? 0) + primaryCount;
+
+  if (extraEpic) {
     droppedItemIds.push(stage.epicItemId);
     nextItems[stage.epicItemId] = (nextItems[stage.epicItemId] ?? 0) + 1;
   }
@@ -1093,10 +1123,11 @@ export function isStageUnlocked(save: SaveData, chapter: number, stageId: number
     const prevCode = `${prefix}-${String(stageId - 1).padStart(2, '0')}`;
     return (save.clearedStages[prevCode] ?? 0) > 0;
   }
-  if (chapter === 2 || chapter === 4 || chapter === 7) return (save.clearedStages['eoc1-47'] ?? 0) > 0;
+  if (chapter === 2 || chapter === 4) return (save.clearedStages['eoc1-47'] ?? 0) > 0;
   if (chapter === 3) return (save.clearedStages['stage49'] ?? 0) > 0;
   if (chapter === 5) return (save.clearedStages['itf1-47'] ?? 0) > 0;
   if (chapter === 6) return (save.clearedStages['itf2-47'] ?? 0) > 0;
+  if (chapter === 7) return (save.clearedStages['itf1-47'] ?? 0) > 0;
   if (chapter === 8) return (save.clearedStages['cotc1-47'] ?? 0) > 0;
   if (chapter === 9) return (save.clearedStages['cotc2-47'] ?? 0) > 0;
   return false;
@@ -1451,8 +1482,9 @@ export function applySolVictoryToSave(
   const droppedItemIds: number[] = [];
   const nextItems = { ...save.items };
   const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
-  droppedItemIds.push(matId);
-  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
+  const matCount = loadout?.treasureRadar ? 2 : 1;
+  for (let i = 0; i < matCount; i++) droppedItemIds.push(matId);
+  nextItems[matId] = (nextItems[matId] ?? 0) + matCount;
 
   // Authentic drop_chara.csv Legend Cat drop (Ururun 130, Lil Nyandam 172, Mina 268, Musashi 323, Mecha-Bun 426, etc.)
   let unlockedAssetIds = save.unlockedAssetIds;
@@ -1462,8 +1494,8 @@ export function applySolVictoryToSave(
   let storage = save.storage;
   let unlockedCatAssetId: number | undefined;
   if (typeof stage.dropUnitAssetId === 'number') {
-    const chance = (stage.dropChance ?? 100) / 100;
-    const hit = loadout?.treasureRadar || chance >= 1 || rollFn() < chance;
+    // 100% guaranteed Legend Cat drop — no RNG grind.
+    const hit = true;
     if (hit) {
       const aid = stage.dropUnitAssetId;
       if (!unlockedAssetIds.includes(aid)) {
@@ -1588,7 +1620,7 @@ export function claimGamatotoExpeditionInSave(
   const validPool = area.dropItemIds.filter((id) => id !== 22 && id >= 0);
   const rolls = g.durationHours === 6 ? 3 : g.durationHours === 3 ? 2 : 1;
   for (let i = 0; i < rolls; i++) {
-    if (validPool.length > 0 && rng() < 0.72) {
+    if (validPool.length > 0) {
       const iid = validPool[Math.floor(rng() * validPool.length) % validPool.length];
       nextItems[iid] = (nextItems[iid] ?? 0) + 1;
       dropCounts.set(iid, (dropCounts.get(iid) ?? 0) + 1);
@@ -1743,9 +1775,11 @@ export function applyEventVictoryToSave(
   const nextItems = { ...save.items };
   if (ev.dropItemPool && ev.dropItemPool.length > 0) {
     const stoneId = ev.dropItemPool[Math.floor(rollFn() * ev.dropItemPool.length) % ev.dropItemPool.length];
-    droppedItemIds.push(stoneId);
-    nextItems[stoneId] = (nextItems[stoneId] ?? 0) + 1;
-    if (ev.rareDropItemPool && ev.rareDropItemPool.length > 0 && (loadout?.treasureRadar || rollFn() < 0.35)) {
+    const stoneCount = loadout?.treasureRadar ? 2 : 1;
+    for (let i = 0; i < stoneCount; i++) droppedItemIds.push(stoneId);
+    nextItems[stoneId] = (nextItems[stoneId] ?? 0) + stoneCount;
+    // Behemoth rare gems are a guaranteed drop too (no 35% RNG).
+    if (ev.rareDropItemPool && ev.rareDropItemPool.length > 0) {
       const gemId = ev.rareDropItemPool[Math.floor(rollFn() * ev.rareDropItemPool.length) % ev.rareDropItemPool.length];
       droppedItemIds.push(gemId);
       nextItems[gemId] = (nextItems[gemId] ?? 0) + 1;
@@ -2013,6 +2047,7 @@ export function claimMissionRewardInSave(
     np?: number;
     rareTickets?: number;
     normalTickets?: number;
+    platinumTickets?: number;
     leadership?: number;
     itemId?: number;
     itemCount?: number;
@@ -2065,6 +2100,7 @@ export function claimMissionRewardInSave(
       catfood: save.catfood + (reward.catfood ?? 0),
       rareTickets: save.rareTickets + (reward.rareTickets ?? 0),
       normalTickets: save.normalTickets + (reward.normalTickets ?? 0),
+      platinumTickets: save.platinumTickets + (reward.platinumTickets ?? 0),
       leadership: save.leadership + (reward.leadership ?? 0),
       items: nextItems,
       unlockedAssetIds,
@@ -2074,6 +2110,59 @@ export function claimMissionRewardInSave(
       claimedMissions: [...save.claimedMissions, missionId],
     },
   };
+}
+
+/** Local (not UTC) date key in YYYY-MM-DD format. */
+export function getLocalDateKey(nowMs: number = Date.now()): string {
+  const d = new Date(nowMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function canClaimDailyLoginReward(save: SaveData, nowMs: number = Date.now()): boolean {
+  return save.lastDailyClaimDate !== getLocalDateKey(nowMs);
+}
+
+export function claimDailyLoginRewardInSave(
+  save: SaveData,
+  nowMs: number = Date.now(),
+): { next: SaveData; ok: boolean; error?: string; catfoodEarned: number; normalTicketsEarned: number } {
+  const today = getLocalDateKey(nowMs);
+  if (save.lastDailyClaimDate === today) {
+    return { next: save, ok: false, error: '今日已領取每日簽到獎勵', catfoodEarned: 0, normalTicketsEarned: 0 };
+  }
+  return {
+    ok: true,
+    catfoodEarned: 30,
+    normalTicketsEarned: 1,
+    next: {
+      ...save,
+      catfood: save.catfood + 30,
+      normalTickets: save.normalTickets + 1,
+      lastDailyClaimDate: today,
+    },
+  };
+}
+
+export function applyDefeatXpToSave(
+  save: SaveData,
+  energyCost: number,
+  damageRatio: number,
+  xpMult: number,
+): { next: SaveData; xpEarned: number } {
+  const r = Math.max(0, Math.min(1, damageRatio));
+  const xpEarned = Math.max(
+    100,
+    Math.round(Math.max(150, (energyCost || 10) * 35) * (0.15 + 0.85 * r) * Math.max(1, xpMult)),
+  );
+  return { xpEarned, next: { ...save, xp: save.xp + xpEarned } };
+}
+
+export function useFreeBabyBoomInSave(save: SaveData): { next: SaveData; ok: boolean } {
+  if (save.freeBabyBoomUsed) return { next: save, ok: false };
+  return { ok: true, next: { ...save, freeBabyBoomUsed: true } };
 }
 
 export type ShrineTier = '100k' | '1m' | '3m' | '5m';
@@ -2302,8 +2391,8 @@ export function applyArchiveVictoryToSave(
   let unlockedCatAssetId: number | undefined;
 
   if (typeof stage.dropUnitAssetId === 'number') {
-    const chance = (stage.dropChance ?? 100) / 100;
-    const hit = loadout?.treasureRadar || chance >= 1 || rollFn() < chance;
+    // 100% guaranteed unit drop — no RNG grind.
+    const hit = true;
     if (hit) {
       const aid = stage.dropUnitAssetId;
       if (!unlockedAssetIds.includes(aid)) {
@@ -2321,17 +2410,16 @@ export function applyArchiveVictoryToSave(
   const droppedItemIds: number[] = [];
   const nextItems = { ...save.items };
   if (typeof stage.dropItemId === 'number') {
-    const itemChance = (stage.dropChance ?? 100) / 100;
-    if (loadout?.treasureRadar || itemChance >= 1 || rollFn() < itemChance) {
-      const cnt = Math.max(1, stage.dropItemCount ?? 1);
-      nextItems[stage.dropItemId] = (nextItems[stage.dropItemId] ?? 0) + cnt;
-      for (let i = 0; i < Math.min(cnt, 5); i++) droppedItemIds.push(stage.dropItemId);
-    }
+    // 100% guaranteed item drop — no RNG grind.
+    const cnt = Math.max(1, stage.dropItemCount ?? 1);
+    nextItems[stage.dropItemId] = (nextItems[stage.dropItemId] ?? 0) + cnt;
+    for (let i = 0; i < Math.min(cnt, 5); i++) droppedItemIds.push(stage.dropItemId);
   }
 
   const matId = OTOTO_MATERIAL_IDS[Math.floor(rollFn() * OTOTO_MATERIAL_IDS.length) % OTOTO_MATERIAL_IDS.length];
-  droppedItemIds.push(matId);
-  nextItems[matId] = (nextItems[matId] ?? 0) + 1;
+  const matCount = loadout?.treasureRadar ? 2 : 1;
+  for (let i = 0; i < matCount; i++) droppedItemIds.push(matId);
+  nextItems[matId] = (nextItems[matId] ?? 0) + matCount;
 
   return {
     reward: {

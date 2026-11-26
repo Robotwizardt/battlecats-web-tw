@@ -15,6 +15,7 @@ export interface MissionReward {
   np?: number;
   rareTickets?: number;
   normalTickets?: number;
+  platinumTickets?: number;
   leadership?: number;
   itemId?: number;
   itemCount?: number;
@@ -92,7 +93,7 @@ export const CATNIP_MISSIONS: MissionDef[] = [
     description: '通關「世界篇 第3章・月球」',
     target: 1,
     progress: (s) => ((s.clearedStages['stage50'] ?? 0) > 0 ? 1 : 0),
-    reward: { label: '稀有轉蛋券 ×3 · 貓罐頭 +100', rareTickets: 3, catfood: 100 },
+    reward: { label: '稀有轉蛋券 ×3 · 貓罐頭 +100 · 白金券 ×1', rareTickets: 3, catfood: 100, platinumTickets: 1 },
   },
   {
     id: 'itf1_moon',
@@ -110,7 +111,7 @@ export const CATNIP_MISSIONS: MissionDef[] = [
     description: '通關「未來篇 第3章・月球」',
     target: 1,
     progress: (s) => ((s.clearedStages['itf3-47'] ?? 0) > 0 ? 1 : 0),
-    reward: { label: '貓罐頭 +150 · 彩虹貓薄荷 ×2', catfood: 150, itemId: 40, itemCount: 2 },
+    reward: { label: '貓罐頭 +150 · 彩虹貓薄荷 ×2 · 白金券 ×1', catfood: 150, itemId: 40, itemCount: 2, platinumTickets: 1 },
   },
   {
     id: 'cotc1_bb',
@@ -119,7 +120,7 @@ export const CATNIP_MISSIONS: MissionDef[] = [
     description: '通關「宇宙篇 第1章・大霹靂」',
     target: 1,
     progress: (s) => ((s.clearedStages['cotc1-47'] ?? 0) > 0 ? 1 : 0),
-    reward: { label: '稀有轉蛋券 ×3 · 貓罐頭 +100', rareTickets: 3, catfood: 100 },
+    reward: { label: '稀有轉蛋券 ×3 · 貓罐頭 +100 · 白金券 ×1', rareTickets: 3, catfood: 100, platinumTickets: 1 },
   },
   {
     id: 'cotc3_bb',
@@ -176,6 +177,15 @@ export const CATNIP_MISSIONS: MissionDef[] = [
     target: 2000,
     progress: (s) => computeUserRank(s),
     reward: { label: '暗黑貓眼石 ×2 · 貓罐頭 +150', itemId: 58, itemCount: 2, catfood: 150 },
+  },
+  {
+    id: 'ur_10000',
+    category: 'growth',
+    title: '傳說指揮官',
+    description: '使用者等級達到 10,000',
+    target: 10000,
+    progress: (s) => computeUserRank(s),
+    reward: { label: '白金轉蛋券 ×1 · 貓罐頭 +100', platinumTickets: 1, catfood: 100 },
   },
   {
     id: 'own_20',

@@ -16,6 +16,7 @@ export interface FeatureUnlocks {
   aku: boolean;
   missions: boolean;
   talents: boolean;
+  shrine: boolean;
 }
 
 export interface ProgressionGoal {
@@ -77,6 +78,7 @@ export function getFeatureUnlocks(save: SaveData): FeatureUnlocks {
       aku: true,
       missions: true,
       talents: true,
+      shrine: true,
     };
   }
   const eoc1 = getEoc1ClearedCount(save);
@@ -98,6 +100,7 @@ export function getFeatureUnlocks(save: SaveData): FeatureUnlocks {
     tower: eoc3Done,
     aku: eoc3Done,
     talents: itf3Done,
+    shrine: eoc3Done,
   };
 }
 
@@ -115,7 +118,7 @@ export function getNextProgressionGoal(save: SaveData): ProgressionGoal {
       stepNumber: 1,
       title: '攻略世界篇 第1章・台灣（第1關）',
       detail: '出擊擊破首座敵城，踏出侵略世界第一步！',
-      rewardHint: '通關自動解鎖「坦克貓 (牆貓)」+ 30 貓罐頭',
+      rewardHint: '通關自動解鎖「坦克貓 (牆貓)」＋ 最高級金寶（100%）',
       actionLabel: '前往世界地圖',
       targetScreen: 'map',
     };
@@ -233,7 +236,6 @@ export function getAuthenticCatLevelCap(save: SaveData, unit: Unit, userRank: nu
   let baseCap = 20;
   if (unit.rarity === 'special') {
     if (userRank >= 1600) baseCap = 30;
-    else if (userRank >= 900) baseCap = 25;
   } else if (unit.rarity === 'rare') {
     if (userRank >= 1200) baseCap = 30;
     else if (userRank >= 900) baseCap = 25;
@@ -256,6 +258,7 @@ export function getNextLevelCapHint(save: SaveData, unit: Unit, userRank: number
   if (!eoc1Done) return '通關世界篇第1章月球開放 Lv.20';
   if (unit.rarity === 'normal') return '基本貓上限 Lv.20（普通轉蛋抽 +值 最高 20+90）';
   const curCap = getAuthenticCatLevelCap(save, unit, userRank);
+  if (unit.rarity === 'special' && curCap < 30) return '使用者等級達 1600 開放 Lv.30';
   if (curCap < 25) {
     const need = unit.rarity === 'uber_rare' || unit.rarity === 'legend_rare' ? 1100 : unit.rarity === 'super_rare' ? 1000 : 900;
     return `使用者等級達 ${need} 開放 Lv.25`;

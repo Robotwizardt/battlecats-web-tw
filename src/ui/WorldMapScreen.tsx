@@ -53,7 +53,7 @@ const TREASURE_CUTS = [null, IMG031.treasureBronze, IMG031.treasureSilver, IMG03
  *     Row 1: Yellow Oval 統率力 [ cur/max ] + Leadership button
  *     Row 2: Yellow Square 編成 (隊伍 N) + Giant Gold 戰鬥開始!! button
  *     Row 3: 6 Circular Battle Item toggles (SPEED UP, 寶物雷達, 土豪貓, 貓型電腦, XP UP, 狙擊手) with x0 counters
- * - Bottom Smooth Wood Bar: Back Arrow (left) + 道具商店 (center) + 貓罐頭 [GOLD DIGITS] (right)
+ * - Bottom Smooth Wood Bar: Back Arrow (left) + 升級 / 進化 (center) + 貓罐頭 [GOLD DIGITS] (right)
  */
 export function WorldMapScreen({
   save,
@@ -418,6 +418,31 @@ export function WorldMapScreen({
           )}
         </div>
 
+        {/* 寶物嘉年華: always-on 100% Superior Gold Treasure drop on victory */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 136,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 12,
+            padding: '5px 18px',
+            border: '2px solid #7a4a12',
+            borderRadius: 999,
+            background: 'linear-gradient(180deg, #fff7d6 0%, #f3cf63 52%, #d99b1f 100%)',
+            boxShadow: '0 3px 0 #7a4a12, 0 5px 12px rgba(0, 0, 0, 0.38)',
+            color: '#4a2500',
+            fontSize: 16,
+            fontWeight: 900,
+            letterSpacing: 0.5,
+            whiteSpace: 'nowrap',
+            pointerEvents: 'none',
+            textShadow: '0 1px 0 rgba(255, 255, 255, 0.7)',
+          }}
+        >
+          寶物嘉年華 100% · 過關必得金寶
+        </div>
+
         {/* BOTTOM-LEFT ABOVE BACK: Outbreak Badge only once unlocked */}
         {showOutbreakBadge ? (
           <button
@@ -522,11 +547,11 @@ export function WorldMapScreen({
         {save.unlockedAssetIds.length >= 2 || save.sandboxMode ? (
           <button
             type="button"
-            className="ponos-shop-pill-btn"
+            className="ponos-wood-pill-btn active"
             onClick={onOpenUpgrade}
-            title="道具商店 / 升級角色"
+            title="前往升級 / 進化角色"
           >
-            <SpriteCut cut={IMG006.itemShopBtn} scale={0.98} />
+            強化角色 / 科技
           </button>
         ) : null}
       </PonosBottomBar>

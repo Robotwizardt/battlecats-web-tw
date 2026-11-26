@@ -3,6 +3,8 @@ import type { AccountActions, AuthUser, SyncStatus } from '../game/authStore';
 import { getClaimableMissionCount } from '../game/missions';
 import { getFeatureUnlocks, getNextProgressionGoal, type ProgressionGoal } from '../game/progression';
 import {
+  canClaimDailyLoginReward,
+  claimDailyLoginRewardInSave,
   computeUserRank,
   FUSUMA_DOOR_UNLOCK_PULLS,
   pullFusumaDoorInSave,
@@ -13,7 +15,7 @@ import { MedalsModal } from './MedalsModal';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
 import { UnitIcon } from './ponos/UnitIcon';
-import { IMG006, IMG007, IMG007_UI, IMG008, IMG009, IMG010 } from './ponos/cuts';
+import { IMG007, IMG007_UI, IMG008, IMG009, IMG010 } from './ponos/cuts';
 import './account.css';
 
 interface Props {
@@ -48,8 +50,6 @@ interface Props {
   onBackChapters: () => void;
   /** Milestone C: optional save updater so the 福引 door can persist Flower Cat (#127). */
   updateSave?: (updater: (prev: SaveData) => SaveData) => void;
-  /** Milestone C: official 道具商店 (itemShopBtn) entry point. */
-  onOpenItemShop?: () => void;
 }
 
 const CAT_QUOTES = [
@@ -71,7 +71,7 @@ const CAT_QUOTES = [
  *     - Upper-right: Official Green (i) Info button
  *     - Center-right: Official Dark-Teal Speech Bubble (img009 cut 2) + Giant Blinking White Cat (img007_000)
  *     - Bottom-center-right above bottom bar: White Fridge 儲藏庫 + Horizontal Wooden Gacha Pedestal (貓咪轉蛋 + 稀有轉蛋)
- * - Bottom Wooden Bar: Bottom-left Round Yellow Back Arrow + Center 道具商店 + Bottom-right 貓罐頭 [GOLD DIGITS]
+ * - Bottom Wooden Bar: Bottom-left Round Yellow Back Arrow + Center 每日簽到 + Bottom-right 貓罐頭 [GOLD DIGITS]
  * - Official "選單" Popup contains authentic img007_tw wide buttons: 貓咪圖鑑 / 敵人圖鑑 / 寶物清單 / 開發隊 / 12高塔 / 全6,429關
  */
 export function BaseMenuScreen({
@@ -103,7 +103,6 @@ export function BaseMenuScreen({
   onOpenDev,
   onBackChapters,
   updateSave,
-  onOpenItemShop,
 }: Props) {
   const [blinking, setBlinking] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(-1);
@@ -113,6 +112,7 @@ export function BaseMenuScreen({
   const [accountOpen, setAccountOpen] = useState(false);
   const [medalsOpen, setMedalsOpen] = useState(false);
   const [flowerUnlockOpen, setFlowerUnlockOpen] = useState(false);
+  const [dailyNotice, setDailyNotice] = useState('');
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -128,6 +128,7 @@ export function BaseMenuScreen({
   const unlocks = getFeatureUnlocks(save);
   const goal = getNextProgressionGoal(save);
   const storageCount = save.storage.length + save.blueOrbStorage.length;
+  const dailyClaimable = canClaimDailyLoginReward(save);
 
   const totalDoorPulls = save.doorPullCount + doorPulls;
   const fusumaTitle = save.flowerCatUnlocked
@@ -144,6 +145,19 @@ export function BaseMenuScreen({
     const res = pullFusumaDoorInSave(save);
     updateSave(() => res.next);
     if (res.unlockedFlowerCat) setFlowerUnlockOpen(true);
+  };
+
+  const handleDailyCheckIn = () => {
+    if (!updateSave) return;
+    const res = claimDailyLoginRewardInSave(save);
+    if (!res.ok) {
+      setDailyNotice(res.error ?? '今日已簽到');
+      window.setTimeout(() => setDailyNotice(''), 2200);
+      return;
+    }
+    updateSave(() => res.next);
+    setDailyNotice(`每日簽到成功：罐頭 +${res.catfoodEarned} · 銀券 ×${res.normalTicketsEarned}`);
+    window.setTimeout(() => setDailyNotice(''), 2800);
   };
 
   return (
@@ -379,15 +393,53 @@ export function BaseMenuScreen({
 
       {/* Bottom Official Smooth Wood Bar: Back Arrow (left) + 貓罐頭 [GOLD DIGITS] (right) */}
       <PonosBottomBar save={save} onBack={onBackChapters} backTitle="返回篇章 / 模式選擇大廳">
-        <button
-          type="button"
-          className="ponos-shop-pill-btn"
-          onClick={() => (onOpenItemShop ? onOpenItemShop() : onOpenUpgrade())}
-          title="道具商店"
-        >
-          <SpriteCut cut={IMG006.itemShopBtn} scale={0.96} />
-        </button>
+        {dailyClaimable ? (
+          <button
+            type="button"
+            className="ponos-wood-pill-btn"
+            onClick={handleDailyCheckIn}
+            title="每日簽到：貓罐頭 +30 · 銀券 ×1"
+            style={{
+              background: 'linear-gradient(180deg, #ffe59a 0%, #e3a92f 100%)',
+              borderColor: '#8a5a16',
+              color: '#3b2506',
+              fontWeight: 800,
+            }}
+          >
+            每日簽到：領 +30 罐頭 · 銀券 ×1
+          </button>
+        ) : (
+          <span
+            className="ponos-wood-pill-btn"
+            title="今日已簽到，明天再來喵！"
+            style={{ opacity: 0.7, cursor: 'default', fontWeight: 700 }}
+          >
+            今日已簽到
+          </span>
+        )}
       </PonosBottomBar>
+
+      {dailyNotice ? (
+        <div
+          style={{
+            position: 'fixed',
+            left: '50%',
+            bottom: 118,
+            transform: 'translateX(-50%)',
+            zIndex: 1200,
+            background: 'linear-gradient(180deg, #ffe59a 0%, #d99a2b 100%)',
+            color: '#3b2506',
+            border: '2px solid #7a4d12',
+            borderRadius: 999,
+            padding: '10px 22px',
+            fontWeight: 800,
+            boxShadow: '0 6px 18px rgba(0,0,0,.35)',
+            pointerEvents: 'none',
+          }}
+        >
+          {dailyNotice}
+        </div>
+      ) : null}
 
       {/* Official PONOS Silver-Gray "選單" Popup Window (1:1 with Android 13 20_base_menu_popup.png!) */}
       {menuOpen ? (

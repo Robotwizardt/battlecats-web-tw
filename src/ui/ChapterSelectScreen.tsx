@@ -115,8 +115,8 @@ export function ChapterSelectScreen({
       shortLabel: '宇宙篇',
       cut: IMG011_CHAPTER.cotcCard,
       unlocked: cotcUnlocked,
-      bubbleText: cotcUnlocked ? '向浩瀚銀河進軍！點擊選擇宇宙篇第 1～3 章' : '未解鎖：通關世界篇第 1 章「月球」後解鎖宇宙篇！',
-      footerText: cotcUnlocked ? `${getChapterGoldCount(save, 6)}/48` : '世界1月球解鎖',
+      bubbleText: cotcUnlocked ? '向浩瀚銀河進軍！點擊選擇宇宙篇第 1～3 章' : '未解鎖：通關未來篇 第 1 章「月球」後解鎖宇宙篇！',
+      footerText: cotcUnlocked ? `${getChapterGoldCount(save, 6)}/48` : '未來1月球解鎖',
       showTreasureLabel: cotcUnlocked,
       onActivate: () => {
         if (cotcUnlocked) {

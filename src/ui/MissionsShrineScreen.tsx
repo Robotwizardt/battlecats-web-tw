@@ -6,6 +6,7 @@ import {
   getOfficialMissionSaveId,
   type MissionReward,
 } from '../game/missions';
+import { getFeatureUnlocks } from '../game/progression';
 import {
   claimMissionRewardInSave,
   getShrineLevel,
@@ -156,6 +157,7 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
   const pageRows = activeRows.slice(safePage * MISSIONS_PER_PAGE, safePage * MISSIONS_PER_PAGE + MISSIONS_PER_PAGE);
 
   const shrineLv = getShrineLevel(save.shrineXp);
+  const shrineUnlocked = getFeatureUnlocks(save).shrine;
 
   const claimRow = (row: MissionRow) => {
     const res = claimMissionRewardInSave(save, row.saveId, row.done, row.reward);
@@ -196,15 +198,21 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
     <div className="ponos-cream-page ponos-sub-real-page bc-missions-page">
       <PonosTopBar
         titleCut={IMG008.titleBase}
-        subtitle={tab === 'missions' ? '貓咪任務' : `貓咪神社 Lv.${shrineLv}`}
+        subtitle={tab === 'missions' ? '貓咪任務' : shrineUnlocked ? `貓咪神社 Lv.${shrineLv}` : '貓咪神社（未解鎖）'}
         save={save}
         centerSlot={
           <div className="ponos-sub-tabs top">
             <button type="button" className={tab === 'missions' ? 'active' : ''} onClick={() => setTab('missions')}>
               貓咪任務 ({claimableTotal} 可領)
             </button>
-            <button type="button" className={tab === 'shrine' ? 'active' : ''} onClick={() => setTab('shrine')}>
-              貓咪神社 (Lv.{shrineLv})
+            <button
+              type="button"
+              className={tab === 'shrine' ? 'active' : ''}
+              disabled={!shrineUnlocked}
+              title={!shrineUnlocked ? '通關世界篇第3章・月球後解鎖' : undefined}
+              onClick={() => setTab('shrine')}
+            >
+              {shrineUnlocked ? `貓咪神社 (Lv.${shrineLv})` : '貓咪神社（世界3月球解鎖）'}
             </button>
           </div>
         }
@@ -212,7 +220,22 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
 
       {toast ? <div className="bc-toast">{toast}</div> : null}
 
-      {tab === 'missions' ? (
+      {tab === 'shrine' && !shrineUnlocked ? (
+        <div className="ponos-sub-scroll">
+          <div
+            className="bc-shrine-box real-1to1"
+            style={{ textAlign: 'center', padding: '48px 28px', maxWidth: 760, margin: '40px auto' }}
+          >
+            <h2 style={{ margin: '0 0 12px' }}>貓咪神社・尚未開放</h2>
+            <p style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.7, margin: '0 0 22px' }}>
+              通關「世界篇 第3章・月球」後開放貓咪神社參拜系統！
+            </p>
+            <button type="button" className="bc-gold-btn primary" onClick={() => setTab('missions')}>
+              返回貓咪任務
+            </button>
+          </div>
+        </div>
+      ) : tab === 'missions' ? (
         <>
           <div className="ponos-sub-toolbar">
             <div className="ponos-sub-tabs">

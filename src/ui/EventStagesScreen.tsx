@@ -91,7 +91,7 @@ export function EventStagesScreen({
             ? '通關狂亂降臨即可 100% 獲得對應狂亂貓咪！'
             : catTab === 'manic'
               ? '通關大狂亂降臨即可 100% 解鎖對應狂亂貓咪的三階大狂亂形態！'
-              : catTab === 'behemoth' ? '超獸狩獵關卡：通關必掉對應區域獸石，高機率（或帶寶物雷達 100%）追加獸結晶與彩虹獸石！' : '專為刷 XP 設計的高額經驗值關卡，搭配「洞悉先機」可再享 1.5 倍 XP！'}
+              : catTab === 'behemoth' ? '超獸狩獵關卡：通關 100% 必掉對應區域獸石 ×1 ＋ 獸結晶 ×1！' : '專為刷 XP 設計的高額經驗值關卡，搭配「洞悉先機」可再享 1.5 倍 XP！'}
         </div>
 
         <div className="bc-ev-grid">
@@ -154,7 +154,7 @@ export function EventStagesScreen({
                         </span>
                       ) : st.dropItemPool && st.dropItemPool.length > 0 ? (
                         <span className="gold">
-                          掉落：{st.dropItemPool.slice(0, 3).map((id) => itemById.get(id)?.name ?? `#${id}`).join(' / ')}
+                          必掉：{st.dropItemPool.slice(0, 3).map((id) => itemById.get(id)?.name ?? `#${id}`).join(' / ')}
                         </span>
                       ) : (
                         <span className="gold">基礎通關獎勵 +{st.bonusXp.toLocaleString()} XP</span>

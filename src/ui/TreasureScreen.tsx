@@ -75,7 +75,7 @@ export function TreasureScreen({ save, onJumpToStage, onBack }: Props) {
 
       <div className="bc-ponos-content">
         <div className="bc-section-tag">
-          {chapter.name}：每套寶物組須集滿所有指定城市（至少銅寶）才會發動，全金寶可發揮 100% 威力！點擊任意城市可直接前往刷寶。
+          {chapter.name}：寶物嘉年華常駐 100%（首次通關必得最高級金寶）！集滿各寶物組全部城市即可發揮 100% 威力，點擊任意城市可直接前往挑戰。
         </div>
 
         <div className="bc-treasure-grid">

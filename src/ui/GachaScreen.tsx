@@ -88,7 +88,19 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
     return m;
   }, [unitsReq.data]);
 
-  const pools = poolsReq.data ?? [];
+  const pools = useMemo(() => {
+    return (poolsReq.data ?? []).map((p) =>
+      p.id === 'platinum' && p.currency !== 'platinumTicket'
+        ? {
+            ...p,
+            currency: 'platinumTicket' as const,
+            ticketType: 'platinumTicket' as const,
+            singleCost: 1,
+            multiCost: 1,
+          }
+        : p,
+    );
+  }, [poolsReq.data]);
   const currentPoolIdx = Math.max(
     0,
     pools.findIndex((p) => p.id === poolId),
@@ -155,11 +167,25 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
   const doPull = (mode: 'single' | 'multi', useTicket: boolean) => {
     if (!currentPool || spinning) return;
     setErrorMsg('');
+    if (
+      currentPool.currency === 'platinumTicket' &&
+      !save.sandboxMode &&
+      (save.platinumTickets ?? 0) < 1
+    ) {
+      onPlaySfx(UI_SFX.error);
+      setErrorMsg('白金轉蛋券不足（通關世界3／未來3／宇宙1或達成 UR 10,000 任務可獲得）');
+      window.setTimeout(() => setErrorMsg(''), 3000);
+      return;
+    }
     const res = executeGachaRoll(save, currentPool, unitByAsset, mode, useTicket);
     if (!res.ok) {
       onPlaySfx(UI_SFX.error);
-      setErrorMsg(res.error ?? '無法轉蛋');
-      window.setTimeout(() => setErrorMsg(''), 2000);
+      setErrorMsg(
+        currentPool.currency === 'platinumTicket'
+          ? '白金轉蛋券不足（通關世界3／未來3／宇宙1或達成 UR 10,000 任務可獲得）'
+          : (res.error ?? '無法轉蛋'),
+      );
+      window.setTimeout(() => setErrorMsg(''), currentPool.currency === 'platinumTicket' ? 3000 : 2000);
       return;
     }
     onPlaySfx(UI_SFX.confirm);
@@ -184,6 +210,8 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
   }
 
   const isNormal = currentPool.currency === 'normalTicket';
+  const isPlatinum = currentPool.currency === 'platinumTicket';
+  const platinumCount = save.platinumTickets ?? 0;
   const bannerImg = currentPool.banner ?? null;
   const hasRareTicket = currentPool.ticketType === 'rareTicket' && save.rareTickets > 0;
   const storageCount = save.storage.length + save.blueOrbStorage.length;
@@ -258,7 +286,7 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
               </div>
               <div className="ponos-gacha-banner-sub">
                 <span className="sub-title-text">{currentPool.subtitle}</span>
-                {currentPool.guaranteedUber ? <span className="gacha-sub-badge gold">11連必中超激</span> : null}
+                {currentPool.guaranteedUber && !isPlatinum ? <span className="gacha-sub-badge gold">11連必中超激</span> : null}
                 {currentPool.isFestival ? <span className="gacha-sub-badge purple">超激機率 9%</span> : null}
                 {legendRate > 0 ? <span className="gacha-sub-badge red">含傳說稀有 {legendRate}%</span> : null}
               </div>
@@ -311,9 +339,56 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
           {storageCount > 0 ? <span className="ponos-red-count">{storageCount}</span> : null}
         </button>
 
+        {isPlatinum && !save.sandboxMode && platinumCount < 1 ? (
+          <div
+            style={{
+              position: 'absolute',
+              right: 18,
+              bottom: 112,
+              maxWidth: 430,
+              textAlign: 'right',
+              padding: '8px 14px',
+              borderRadius: 10,
+              background: 'rgba(58, 35, 12, 0.88)',
+              border: '2px solid #d99a2b',
+              color: '#ffe9b0',
+              fontSize: 13,
+              fontWeight: 800,
+              lineHeight: 1.45,
+              pointerEvents: 'none',
+            }}
+          >
+            白金轉蛋券不足（通關世界3／未來3／宇宙1或達成 UR 10,000 任務可獲得）
+          </div>
+        ) : null}
+
         {/* Bottom-Right Official Giant Yellow Pull Buttons (轉蛋1次!! / 連續轉蛋10次!!) */}
         <div className="gacha-pull-buttons">
-          {isNormal ? (
+          {isPlatinum ? (
+            <button
+              type="button"
+              className="gacha-real-btn"
+              disabled={spinning || (!save.sandboxMode && platinumCount < 1)}
+              onClick={() => doPull('single', true)}
+              title={`白金轉蛋券：${platinumCount} 張`}
+              style={{ filter: platinumCount > 0 || save.sandboxMode ? 'saturate(1.12)' : 'grayscale(0.35)' }}
+            >
+              <span className="gacha-btn-head">白金轉蛋 1 次!!</span>
+              <span className="gacha-btn-cost">
+                <span
+                  className="ticket-chip"
+                  style={{
+                    background: 'linear-gradient(180deg, #f4fbff 0%, #a9d8f2 45%, #5b8fb2 100%)',
+                    color: '#15364d',
+                    borderColor: '#2c5b7a',
+                  }}
+                >
+                  PLATINUM
+                </span>
+                <span className="cost-num">1</span>
+              </span>
+            </button>
+          ) : isNormal ? (
             <>
               <button type="button" className="gacha-real-btn" disabled={spinning} onClick={() => doPull('single', true)}>
                 <span className="gacha-btn-head">轉蛋1次!!</span>
@@ -377,9 +452,27 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
         onBack={onBack}
         backTitle="返回貓咪基地"
         rightSlot={
-          <div className="gacha-bottom-ticket-pill" title={isNormal ? '持有貓咪轉蛋券' : '持有稀有轉蛋券'}>
-            <span className={`ticket-chip ${isNormal ? 'silver' : 'gold'}`}>TICKET</span>
-            <span className="ticket-pill-num">{isNormal ? save.normalTickets : save.rareTickets}</span>
+          <div className="gacha-bottom-ticket-pill" title={isPlatinum ? '持有白金轉蛋券' : isNormal ? '持有貓咪轉蛋券' : '持有稀有轉蛋券'}>
+            {isPlatinum ? (
+              <>
+                <span
+                  className="ticket-chip"
+                  style={{
+                    background: 'linear-gradient(180deg, #f4fbff 0%, #a9d8f2 45%, #5b8fb2 100%)',
+                    color: '#15364d',
+                    borderColor: '#2c5b7a',
+                  }}
+                >
+                  白金券
+                </span>
+                <span className="ticket-pill-num">{platinumCount}</span>
+              </>
+            ) : (
+              <>
+                <span className={`ticket-chip ${isNormal ? 'silver' : 'gold'}`}>TICKET</span>
+                <span className="ticket-pill-num">{isNormal ? save.normalTickets : save.rareTickets}</span>
+              </>
+            )}
           </div>
         }
       />

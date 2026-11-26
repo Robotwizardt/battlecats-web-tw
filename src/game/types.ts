@@ -287,8 +287,8 @@ export interface GachaPoolDef {
   id: string;
   name: string;
   subtitle: string;
-  currency: 'normalTicket' | 'catfood';
-  ticketType?: 'rareTicket' | 'platinumTicket' | 'legendTicket';
+  currency: 'normalTicket' | 'catfood' | 'platinumTicket';
+  ticketType?: 'normalTicket' | 'rareTicket' | 'platinumTicket' | null;
   singleCost: number;
   multiCost: number;
   multiCount: number;
