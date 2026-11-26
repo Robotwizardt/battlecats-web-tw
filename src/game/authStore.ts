@@ -27,6 +27,18 @@ export interface SaveConflictState {
   serverUpdatedAt: number;
 }
 
+export interface AdminUserSaveSummary {
+  xp: number;
+  catfood: number;
+  np: number;
+  normalTickets: number;
+  rareTickets: number;
+  platinumTickets: number;
+  unlockedCount: number;
+  clearedCount: number;
+  sandboxMode: boolean;
+}
+
 export interface AdminUserRow {
   id: number;
   username: string;
@@ -34,6 +46,7 @@ export interface AdminUserRow {
   createdAt: number;
   lastLoginAt: number | null;
   saveUpdatedAt: number | null;
+  summary?: AdminUserSaveSummary | null;
 }
 
 export interface FetchMeResult {
@@ -246,6 +259,7 @@ export async function apiAdminSetRole(userId: number, role: UserRole): Promise<A
 export interface AccountSaveStore extends AccountActions {
   save: SaveData;
   updateSave: (updater: (prev: SaveData) => SaveData) => void;
+  applyServerSave: (nextSave: SaveData, updatedAt: number) => void;
   user: AuthUser | null;
   authReady: boolean;
   syncStatus: SyncStatus;
@@ -379,6 +393,24 @@ export function useAccountSaveStore(): AccountSaveStore {
       schedulePush(currentUser.id);
     },
     [schedulePush, setSave, setSyncStatus],
+  );
+
+  const applyServerSave = useCallback(
+    (nextSave: SaveData, updatedAt: number) => {
+      clearPushTimer();
+      syncRequestRef.current += 1;
+      dirtyRef.current = false;
+      setSaveConflict(null);
+      const clean = sanitizeSaveForRole(
+        normalizeSave(nextSave),
+        userRef.current?.role === 'admin',
+      );
+      setSave(clean);
+      if (userRef.current) persistUserCache(userRef.current.id, clean);
+      setLastSyncedAtValue(updatedAt);
+      setSyncStatus('synced');
+    },
+    [clearPushTimer, setSave, setSaveConflict, setLastSyncedAtValue, setSyncStatus],
   );
 
   // Initial boot: guest immediately, then reconcile the server session.
@@ -684,6 +716,7 @@ export function useAccountSaveStore(): AccountSaveStore {
   return {
     save,
     updateSave,
+    applyServerSave,
     user,
     authReady,
     syncStatus,

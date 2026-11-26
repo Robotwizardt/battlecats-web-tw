@@ -54,6 +54,9 @@ const GachaScreen = lazy(() => import('./ui/GachaScreen').then((m) => ({ default
 const DataView = lazy(() => import('./ui/DataView').then((m) => ({ default: m.DataView })));
 const AtlasView = lazy(() => import('./ui/AtlasView').then((m) => ({ default: m.AtlasView })));
 const AnimView = lazy(() => import('./ui/AnimView').then((m) => ({ default: m.AnimView })));
+const AdminConsoleScreen = lazy(() =>
+  import('./ui/AdminConsoleScreen').then((m) => ({ default: m.AdminConsoleScreen })),
+);
 
 const SCREEN_FALLBACK = <div className="bc-screen-center loading">載入畫面中…</div>;
 
@@ -81,7 +84,8 @@ type Screen =
   | 'upgrade'
   | 'data'
   | 'atlas'
-  | 'anim';
+  | 'anim'
+  | 'admin';
 
 function readInitialScreen(): Screen {
   const h = window.location.hash.replace(/^#/, '');
@@ -109,7 +113,8 @@ function readInitialScreen(): Screen {
     h === 'upgrade' ||
     h === 'data' ||
     h === 'atlas' ||
-    h === 'anim'
+    h === 'anim' ||
+    h === 'admin'
   ) {
     return h;
   }
@@ -137,13 +142,14 @@ export default function App() {
   const [activeTowerFloor, setActiveTowerFloor] = useState<TowerFloorDef | null>(null);
   const [activeDojoStage, setActiveDojoStage] = useState<DojoStageDef | null>(null);
   const [activeArchiveStage, setActiveArchiveStage] = useState<ArchiveStageDef | null>(null);
-  const [archiveReturnScreen, setArchiveReturnScreen] = useState<'allstages' | 'map'>('allstages');
+  const [archiveReturnScreen, setArchiveReturnScreen] = useState<'allstages' | 'map' | 'admin'>('allstages');
   const [activeBattleLoadout, setActiveBattleLoadout] = useState<BattleItemsLoadout>({ ...EMPTY_BATTLE_LOADOUT });
   const [activeBattleEnergyCost, setActiveBattleEnergyCost] = useState(0);
   const [battleRunToken, setBattleRunToken] = useState(0);
   const [battleError, setBattleError] = useState<string | null>(null);
   const {
     save,
+    applyServerSave,
     updateSave,
     user,
     authReady,
@@ -211,7 +217,7 @@ export default function App() {
     twFloor: TowerFloorDef | null = null,
     djStage: DojoStageDef | null = null,
     arStage: ArchiveStageDef | null = null,
-    returnTo: 'allstages' | 'map' = 'allstages',
+    returnTo: 'allstages' | 'map' | 'admin' = 'allstages',
   ) => {
     const res = spendEnergyAndItemsForStage(save, energyCost, Date.now(), treasureEnergyBonus, energyRecoveryMs);
     if (!res.ok) {
@@ -375,7 +381,7 @@ export default function App() {
       pendingHashRef.current = null;
       const next = readInitialScreen();
       const current = screenRef.current;
-      if ((next === 'data' || next === 'atlas' || next === 'anim') && !isAdmin) {
+      if ((next === 'data' || next === 'atlas' || next === 'anim' || next === 'admin') && !isAdmin) {
         screenRef.current = 'title';
         setScreen('title');
         window.location.hash = '';
@@ -402,10 +408,15 @@ export default function App() {
     go('data', UI_SFX.tap);
   };
 
+  const openAdminConsole = () => {
+    if (!isAdmin) return;
+    go('admin', UI_SFX.tap);
+  };
+
   // Dev data / atlas / animation viewers are strictly admin-only.
   useEffect(() => {
     if (!authReady || isAdmin) return;
-    if (screen === 'data' || screen === 'atlas' || screen === 'anim') {
+    if (screen === 'data' || screen === 'atlas' || screen === 'anim' || screen === 'admin') {
       setScreen('title');
       window.location.hash = '';
     }
@@ -429,6 +440,7 @@ export default function App() {
               go('chapters', UI_SFX.confirm);
             }}
             onOpenDev={openDevTools}
+            onOpenAdmin={openAdminConsole}
           />
         </Stage>
       );
@@ -512,6 +524,7 @@ export default function App() {
             }}
             onUseLeadership={handleUseLeadership}
             onOpenDev={openDevTools}
+            onOpenAdmin={openAdminConsole}
             onBackChapters={() => go('chapters', UI_SFX.cancel)}
             updateSave={updateSave}
           />
@@ -840,6 +853,28 @@ export default function App() {
       );
     }
 
+    if (screen === 'admin') {
+      return (
+        <Stage>
+          {!authReady || !isAdmin || !user ? (
+            <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%', color: '#f5e6bd', fontSize: 18, fontWeight: 800 }}>
+              管理後台僅限管理員使用，正在返回標題畫面…
+            </div>
+          ) : (
+            <Suspense fallback={SCREEN_FALLBACK}>
+              <AdminConsoleScreen
+                currentUser={user}
+                onBack={() => go('base', UI_SFX.cancel)}
+                onOpenDevTab={(t) => go(t, UI_SFX.tap)}
+                onTestPlayStage={(st) => launchBattle(0, null, null, null, null, null, null, st, 'admin')}
+                onOwnSaveUpdated={(nextSave, updatedAt) => applyServerSave(nextSave, updatedAt)}
+              />
+            </Suspense>
+          )}
+        </Stage>
+      );
+    }
+
     if ((screen === 'data' || screen === 'atlas' || screen === 'anim') && (!authReady || !isAdmin)) {
       return (
         <Stage>
@@ -872,6 +907,9 @@ export default function App() {
               </button>
               <button type="button" className={screen === 'anim' ? 'active' : ''} onClick={() => go('anim', UI_SFX.tap)}>
                 動畫
+              </button>
+              <button type="button" onClick={() => go('admin', UI_SFX.tap)}>
+                管理後台
               </button>
             </nav>
             <div className="header-meta">

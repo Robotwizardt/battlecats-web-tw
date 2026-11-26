@@ -16,6 +16,7 @@ interface Props extends AccountActions {
   syncStatus: SyncStatus;
   lastSyncedAt: number | null;
   onClose: () => void;
+  onOpenAdmin?: () => void;
 }
 
 const SYNC_LABELS: Record<SyncStatus, string> = {
@@ -53,7 +54,17 @@ function RoleBadge({ role }: { role: UserRole }) {
   );
 }
 
-export function AccountModal({ user, syncStatus, lastSyncedAt, onClose, register, login, logout, manualSyncNow }: Props) {
+export function AccountModal({
+  user,
+  syncStatus,
+  lastSyncedAt,
+  onClose,
+  onOpenAdmin,
+  register,
+  login,
+  logout,
+  manualSyncNow,
+}: Props) {
   const [guestTab, setGuestTab] = useState<'login' | 'register'>('login');
   const [memberTab, setMemberTab] = useState<'profile' | 'admin'>('profile');
 
@@ -411,14 +422,28 @@ export function AccountModal({ user, syncStatus, lastSyncedAt, onClose, register
                       <h3>管理員帳號管理</h3>
                       <p>共 {adminUsers.length} 個註冊帳號</p>
                     </div>
-                    <button
-                      type="button"
-                      className="bc-gold-btn"
-                      onClick={() => setAdminRefresh((count) => count + 1)}
-                      disabled={adminLoading}
-                    >
-                      {adminLoading ? '讀取中…' : '重新整理'}
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {onOpenAdmin ? (
+                        <button
+                          type="button"
+                          className="bc-gold-btn primary"
+                          onClick={() => {
+                            onClose();
+                            onOpenAdmin();
+                          }}
+                        >
+                          開啟完整管理後台（關卡 / 道具 / 存檔）
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="bc-gold-btn"
+                        onClick={() => setAdminRefresh((count) => count + 1)}
+                        disabled={adminLoading}
+                      >
+                        {adminLoading ? '讀取中…' : '重新整理'}
+                      </button>
+                    </div>
                   </div>
 
                   {adminError ? (

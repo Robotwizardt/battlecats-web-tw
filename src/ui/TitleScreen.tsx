@@ -18,6 +18,7 @@ interface Props {
   account: AccountActions;
   onStart: () => void;
   onOpenDev: () => void;
+  onOpenAdmin?: () => void;
 }
 
 /**
@@ -39,6 +40,7 @@ export function TitleScreen({
   account,
   onStart,
   onOpenDev,
+  onOpenAdmin,
 }: Props) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -217,6 +219,16 @@ export function TitleScreen({
                   </button>
                   <button
                     type="button"
+                    className="bc-gold-btn primary"
+                    onClick={() => {
+                      closeOptions();
+                      onOpenAdmin?.();
+                    }}
+                  >
+                    管理後台（關卡編輯 / 帳號）
+                  </button>
+                  <button
+                    type="button"
                     className="bc-gold-btn"
                     onClick={() => {
                       closeOptions();
@@ -267,6 +279,7 @@ export function TitleScreen({
           syncStatus={syncStatus}
           lastSyncedAt={lastSyncedAt}
           onClose={() => setAccountOpen(false)}
+          onOpenAdmin={onOpenAdmin}
           {...account}
         />
       ) : null}

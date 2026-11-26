@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchPublishedCustomStagesSafe, toArchiveStageDef } from '../game/adminApi';
 import { describeRestriction, validateLineupForRestriction } from '../game/restrictions';
 import type { SaveData } from '../game/saveStore';
 import type {
   ArchiveStageDef,
   BattleItemsLoadout,
   CharaGroupDef,
+  CustomStageRecord,
   GameItemDef,
   StageCatalogData,
   StageCatalogMap,
@@ -44,6 +46,20 @@ async function loadStagePack(packFile: string): Promise<Record<string, StagePack
 
 const PAGE_SIZE = 40;
 
+interface CustomStageGroup {
+  mapCode: string;
+  mapName: string;
+  records: CustomStageRecord[];
+}
+
+function difficultyColor(label: string): string {
+  if (label.includes('初')) return '#15803d';
+  if (label.includes('中')) return '#b45309';
+  if (label.includes('上')) return '#b91c1c';
+  if (label.includes('極') || label.includes('超')) return '#6d28d9';
+  return '#0369a1';
+}
+
 export function AllStagesScreen({
   save,
   maxEnergy,
@@ -66,6 +82,17 @@ export function AllStagesScreen({
   const [selectedMapCode, setSelectedMapCode] = useState<string | null>(null);
   const [loadingStageCode, setLoadingStageCode] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [customStages, setCustomStages] = useState<CustomStageRecord[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPublishedCustomStagesSafe().then((list) => {
+      if (!cancelled) setCustomStages(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const unitByAsset = useMemo(() => {
     const m = new Map<number, Unit>();
@@ -106,6 +133,34 @@ export function AllStagesScreen({
     [filteredMaps, safePage],
   );
 
+  const filteredCustomGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const groups = new Map<string, CustomStageGroup>();
+    const sorted = [...customStages].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+    for (const rec of sorted) {
+      if (onlyDrops && typeof rec.stage.dropUnitAssetId !== 'number') continue;
+      if (q) {
+        const haystack = `${rec.name} ${rec.code} ${rec.mapName} ${rec.difficulty} ${rec.description}`.toLowerCase();
+        if (!haystack.includes(q)) continue;
+      }
+      const mapName = rec.mapName || '自訂關卡';
+      const key = `custom:${mapName}`;
+      const group: CustomStageGroup = groups.get(key) ?? { mapCode: key, mapName, records: [] };
+      group.records.push(rec);
+      groups.set(key, group);
+    }
+    return [...groups.values()];
+  }, [customStages, onlyDrops, search]);
+
+  const customPageCount = Math.max(1, Math.ceil(filteredCustomGroups.length / PAGE_SIZE));
+  const safeCustomPage = Math.min(page, customPageCount - 1);
+  const visibleCustomGroups = useMemo(
+    () => filteredCustomGroups.slice(safeCustomPage * PAGE_SIZE, (safeCustomPage + 1) * PAGE_SIZE),
+    [filteredCustomGroups, safeCustomPage],
+  );
+  const activePageCount = category === 'custom' ? customPageCount : pageCount;
+  const activePage = category === 'custom' ? safeCustomPage : safePage;
+
   const selectedMap: StageCatalogMap | null = useMemo(() => {
     if (selectedMapCode) {
       const hit = filteredMaps.find((m) => m.mapCode === selectedMapCode);
@@ -113,6 +168,15 @@ export function AllStagesScreen({
     }
     return visibleMaps[0] ?? filteredMaps[0] ?? null;
   }, [filteredMaps, visibleMaps, selectedMapCode]);
+
+  const selectedCustomGroup: CustomStageGroup | null = useMemo(() => {
+    if (category !== 'custom') return null;
+    if (selectedMapCode) {
+      const hit = filteredCustomGroups.find((g) => g.mapCode === selectedMapCode);
+      if (hit) return hit;
+    }
+    return visibleCustomGroups[0] ?? filteredCustomGroups[0] ?? null;
+  }, [category, filteredCustomGroups, selectedMapCode, visibleCustomGroups]);
 
   const handleLaunch = async (map: StageCatalogMap, stEntry: StageCatalogStageEntry) => {
     setLocalError(null);
@@ -138,6 +202,28 @@ export function AllStagesScreen({
     } finally {
       setLoadingStageCode(null);
     }
+  };
+
+  const handleLaunchCustom = (rec: CustomStageRecord) => {
+    setLocalError(null);
+    const stageDef = toArchiveStageDef(rec);
+    if (!save.sandboxMode && stageDef.restriction) {
+      const check = validateLineupForRestriction(
+        save.lineup,
+        save.catForms,
+        unitByAsset,
+        1.5,
+        stageDef.restriction,
+        charaGroupsReq.data,
+      );
+      if (!check.ok) {
+        setLocalError(
+          `編隊不符出擊限制（${describeRestriction(stageDef.restriction, charaGroupsReq.data).join(' / ')}）：${check.errors[0]}`,
+        );
+        return;
+      }
+    }
+    onLaunchStage(stageDef);
   };
 
   if (!catalogReq.data) {
@@ -185,6 +271,17 @@ export function AllStagesScreen({
           >
             全部 ({summary.packStages})
           </button>
+          <button
+            type="button"
+            className={category === 'custom' ? 'active' : ''}
+            onClick={() => {
+              setCategory('custom');
+              setPage(0);
+              setSelectedMapCode(null);
+            }}
+          >
+            自訂關卡 ({customStages.length})
+          </button>
           {catalogReq.data.categories.map((cat) => (
             <button
               key={cat.id}
@@ -227,24 +324,24 @@ export function AllStagesScreen({
       <div className="bc-archive-split">
         <div className="bc-archive-map-col">
           <div className="bc-archive-pager">
-            <span>符合 {filteredMaps.length} 地圖</span>
+            <span>符合 {category === 'custom' ? filteredCustomGroups.length : filteredMaps.length} 地圖</span>
             <div className="pager-btns">
               <button
                 type="button"
                 className="bc-archive-pager-btn"
-                disabled={safePage <= 0}
+                disabled={activePage <= 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
               >
                 ◀
               </button>
               <span>
-                {safePage + 1}/{pageCount}
+                {activePage + 1}/{activePageCount}
               </span>
               <button
                 type="button"
                 className="bc-archive-pager-btn"
-                disabled={safePage >= pageCount - 1}
-                onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+                disabled={activePage >= activePageCount - 1}
+                onClick={() => setPage((p) => Math.min(activePageCount - 1, p + 1))}
               >
                 ▶
               </button>
@@ -252,35 +349,142 @@ export function AllStagesScreen({
           </div>
 
           <div className="bc-archive-map-list">
-            {visibleMaps.map((m) => {
-              const clearedInMap = m.stages.filter((s) => (save.clearedStages[s.code] ?? 0) > 0).length;
-              const isSel = selectedMap?.mapCode === m.mapCode;
-              return (
-                <button
-                  key={m.mapCode}
-                  type="button"
-                  className={`bc-archive-map-item ${isSel ? 'selected' : ''} ${clearedInMap >= m.stageCount ? 'all-cleared' : ''}`}
-                  onClick={() => setSelectedMapCode(m.mapCode)}
-                >
-                  <div className="map-item-top">
-                    <b>{m.mapName}</b>
-                    <span className="map-id-chip">#{m.mapId}</span>
-                  </div>
-                  <div className="map-item-meta">
-                    <span>
-                      通關 {clearedInMap}/{m.stageCount}
-                    </span>
-                    {m.dropUnitCount > 0 ? <span className="drop-pill">掉落：掉貓 ×{m.dropUnitCount}</span> : null}
-                  </div>
-                </button>
-              );
-            })}
-            {visibleMaps.length === 0 ? <div className="bc-archive-empty">沒有符合條件的地圖</div> : null}
+            {category === 'custom'
+              ? visibleCustomGroups.map((g) => {
+                  const clearedInMap = g.records.filter((rec) => (save.clearedStages[rec.code] ?? 0) > 0).length;
+                  const isSel = selectedCustomGroup?.mapCode === g.mapCode;
+                  return (
+                    <button
+                      key={g.mapCode}
+                      type="button"
+                      className={`bc-archive-map-item ${isSel ? 'selected' : ''} ${clearedInMap >= g.records.length ? 'all-cleared' : ''}`}
+                      onClick={() => setSelectedMapCode(g.mapCode)}
+                    >
+                      <div className="map-item-top">
+                        <b>{g.mapName}</b>
+                        <span className="map-id-chip">自訂</span>
+                      </div>
+                      <div className="map-item-meta">
+                        <span>
+                          通關 {clearedInMap}/{g.records.length}
+                        </span>
+                        <span className="drop-pill">管理員發布</span>
+                      </div>
+                    </button>
+                  );
+                })
+              : visibleMaps.map((m) => {
+                  const clearedInMap = m.stages.filter((s) => (save.clearedStages[s.code] ?? 0) > 0).length;
+                  const isSel = selectedMap?.mapCode === m.mapCode;
+                  return (
+                    <button
+                      key={m.mapCode}
+                      type="button"
+                      className={`bc-archive-map-item ${isSel ? 'selected' : ''} ${clearedInMap >= m.stageCount ? 'all-cleared' : ''}`}
+                      onClick={() => setSelectedMapCode(m.mapCode)}
+                    >
+                      <div className="map-item-top">
+                        <b>{m.mapName}</b>
+                        <span className="map-id-chip">#{m.mapId}</span>
+                      </div>
+                      <div className="map-item-meta">
+                        <span>
+                          通關 {clearedInMap}/{m.stageCount}
+                        </span>
+                        {m.dropUnitCount > 0 ? <span className="drop-pill">掉落：掉貓 ×{m.dropUnitCount}</span> : null}
+                      </div>
+                    </button>
+                  );
+                })}
+            {(category === 'custom' ? visibleCustomGroups.length : visibleMaps.length) === 0 ? (
+              <div className="bc-archive-empty">沒有符合條件的地圖</div>
+            ) : null}
           </div>
         </div>
 
         <div className="bc-archive-stage-col">
-          {selectedMap ? (
+          {category === 'custom' ? (
+            selectedCustomGroup ? (
+              <>
+                <div className="bc-archive-stage-head">
+                  <div>
+                    <h2>{selectedCustomGroup.mapName}</h2>
+                    <p>自訂關卡 · 共 {selectedCustomGroup.records.length} 關 · 由管理員發布的 BCU 自訂內容</p>
+                  </div>
+                </div>
+
+                <div className="bc-archive-stage-list">
+                  {selectedCustomGroup.records.map((rec, idx) => {
+                    const stageDef = toArchiveStageDef(rec);
+                    const clears = save.clearedStages[stageDef.code] ?? 0;
+                    const dropUnit =
+                      typeof stageDef.dropUnitAssetId === 'number' ? unitByAsset.get(stageDef.dropUnitAssetId) : null;
+                    const dropItem =
+                      typeof stageDef.dropItemId === 'number' ? itemById.get(stageDef.dropItemId) : null;
+                    const ownedDrop =
+                      typeof stageDef.dropUnitAssetId === 'number' &&
+                      save.unlockedAssetIds.includes(stageDef.dropUnitAssetId);
+                    const waveCount = stageDef.waves?.length ?? 0;
+
+                    return (
+                      <div key={rec.id} className={`bc-archive-stage-card ${clears > 0 ? 'cleared' : ''}`}>
+                        <div className="st-main">
+                          <div className="st-title-row">
+                            <span className="st-num">#{idx + 1}</span>
+                            <b>{rec.name}</b>
+                            <span
+                              style={{
+                                padding: '1px 6px',
+                                borderRadius: 5,
+                                background: difficultyColor(rec.difficulty),
+                                color: '#fff',
+                                fontSize: 11,
+                                fontWeight: 800,
+                              }}
+                            >
+                              {rec.difficulty || '自訂'}
+                            </span>
+                            {clears > 0 ? <span className="ok">已通關 ×{clears}</span> : null}
+                            {stageDef.restriction ? <span className="rest-pill">限制：出擊限制</span> : null}
+                          </div>
+                          <div className="st-meta-row">
+                            <span>統率力 {stageDef.energy}</span>
+                            <span>城血 {(stageDef.baseHp ?? 0).toLocaleString()}</span>
+                            <span>波次 {waveCount}</span>
+                            {dropUnit ? (
+                              <span className="st-drop-chip unit">
+                                {dropUnit.icon ? (
+                                  <UnitIcon src={dropUnit.icon} alt={dropUnit.name} width={36} height={28} />
+                                ) : null}
+                                掉落：{dropUnit.name}（{stageDef.dropChance ?? 100}%{ownedDrop ? ' · 已持有入儲藏室' : ' · NEW!'}）
+                              </span>
+                            ) : null}
+                            {dropItem ? (
+                              <span className="st-drop-chip item">
+                                {dropItem.icon ? <ItemIcon src={dropItem.icon} alt={dropItem.name} size={20} /> : null}
+                                道具：{dropItem.name}（{stageDef.dropChance ?? 100}%）
+                              </span>
+                            ) : null}
+                            {!dropUnit && !dropItem ? <span>掉落：無</span> : null}
+                          </div>
+                          {rec.description ? (
+                            <div style={{ marginTop: 4, fontSize: 11, color: '#fde68a', opacity: 0.85 }}>
+                              {rec.description}
+                            </div>
+                          ) : null}
+                        </div>
+                        <button type="button" className="bc-gold-btn primary" onClick={() => handleLaunchCustom(rec)}>
+                          出擊 →
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div className="bc-archive-empty">目前沒有已發布的自訂關卡</div>
+            )
+          ) : selectedMap ? (
             <>
               <div className="bc-archive-stage-head">
                 <div>

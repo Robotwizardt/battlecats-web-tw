@@ -49,6 +49,7 @@ interface Props {
   onToggleSandbox: () => void;
   onUseLeadership: () => void;
   onOpenDev: () => void;
+  onOpenAdmin?: () => void;
   onBackChapters: () => void;
   /** Milestone C: optional save updater so the 福引 door can persist Flower Cat (#127). */
   updateSave?: (updater: (prev: SaveData) => SaveData) => void;
@@ -103,6 +104,7 @@ export function BaseMenuScreen({
   onQuickGoalAction,
   onToggleSandbox,
   onOpenDev,
+  onOpenAdmin,
   onBackChapters,
   updateSave,
 }: Props) {
@@ -664,6 +666,16 @@ export function BaseMenuScreen({
                   </button>
                   <button
                     type="button"
+                    className="bc-gold-btn primary"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenAdmin?.();
+                    }}
+                  >
+                    管理後台（BCU 關卡 / 帳號）
+                  </button>
+                  <button
+                    type="button"
                     className="bc-gold-btn"
                     onClick={() => {
                       setMenuOpen(false);
@@ -690,6 +702,7 @@ export function BaseMenuScreen({
           syncStatus={syncStatus}
           lastSyncedAt={lastSyncedAt}
           onClose={() => setAccountOpen(false)}
+          onOpenAdmin={onOpenAdmin}
           {...account}
         />
       ) : null}

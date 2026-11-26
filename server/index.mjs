@@ -63,6 +63,22 @@ db.exec(`
     updated_at INTEGER NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS custom_stages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    map_name TEXT NOT NULL DEFAULT '自訂關卡',
+    description TEXT NOT NULL DEFAULT '',
+    difficulty TEXT NOT NULL DEFAULT '中級',
+    published INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    stage_json TEXT NOT NULL,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_custom_stages_pub ON custom_stages(published, sort_order, id);
+
   CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 `);
@@ -122,6 +138,237 @@ function sanitizeSaveForRole(saveObj, role) {
   const copy = { ...saveObj };
   if (role !== 'admin') copy.sandboxMode = false;
   return copy;
+}
+
+function summarizeSaveJson(saveJson) {
+  if (saveJson == null) return null;
+  let save;
+  try {
+    save = JSON.parse(saveJson);
+  } catch {
+    return null;
+  }
+  if (!isPlainObject(save)) return null;
+  const numberOrZero = (value) =>
+    typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  let clearedCount = 0;
+  if (isPlainObject(save.clearedStages)) {
+    for (const value of Object.values(save.clearedStages)) {
+      if (typeof value === 'number' && Number.isFinite(value) && value > 0) clearedCount += 1;
+    }
+  }
+  return {
+    xp: numberOrZero(save.xp),
+    catfood: numberOrZero(save.catfood),
+    np: numberOrZero(save.np),
+    normalTickets: numberOrZero(save.normalTickets),
+    rareTickets: numberOrZero(save.rareTickets),
+    platinumTickets: numberOrZero(save.platinumTickets),
+    unlockedCount: Array.isArray(save.unlockedAssetIds) ? save.unlockedAssetIds.length : 0,
+    clearedCount,
+    sandboxMode: save.sandboxMode === true,
+  };
+}
+
+const MAX_CUSTOM_STAGE_BYTES = 131072;
+const CUSTOM_STAGE_CODE_RE = /^custom-[a-z0-9_-]{1,40}$/;
+const CUSTOM_STAGE_BARE_CODE_RE = /^[a-z0-9_-]{1,32}$/;
+
+function clampInteger(value, min, max, fallback) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(num)));
+}
+
+function optionalClampedInteger(value, min, max) {
+  if (value === undefined || value === null || value === '') return undefined;
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return undefined;
+  return Math.min(max, Math.max(min, Math.trunc(num)));
+}
+
+function normalizeBoolean(value, fallback, label) {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value === 'boolean') return value;
+  if (value === 0 || value === 1) return value === 1;
+  throw httpError(400, `${label}格式不正確`);
+}
+
+function normalizeCustomStageCode(value, existingCode) {
+  if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) {
+    if (existingCode) return existingCode;
+    return `custom-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+  }
+  if (typeof value !== 'string') throw httpError(400, '關卡代碼格式不正確');
+  let code = value.trim().toLowerCase();
+  if (!code.startsWith('custom-') && CUSTOM_STAGE_BARE_CODE_RE.test(code)) {
+    code = `custom-${code}`;
+  }
+  if (!CUSTOM_STAGE_CODE_RE.test(code)) throw httpError(400, '關卡代碼格式不正確');
+  return code;
+}
+
+function validateAndNormalizeCustomStage(body, existingCode) {
+  if (!isPlainObject(body)) throw httpError(400, '關卡資料格式不正確');
+  const rawStage = body.stage;
+  if (!isPlainObject(rawStage)) throw httpError(400, '關卡資料格式不正確');
+
+  const nameSource = body.name === undefined || body.name === null ? rawStage.name : body.name;
+  const name = typeof nameSource === 'string' ? nameSource.trim() : '';
+  if (name.length < 1 || name.length > 60) {
+    throw httpError(400, '關卡名稱長度必須為 1 至 60 個字元');
+  }
+
+  let mapName = '自訂關卡';
+  if (body.mapName !== undefined && body.mapName !== null) {
+    if (typeof body.mapName !== 'string') throw httpError(400, '地圖名稱格式不正確');
+    mapName = body.mapName.trim();
+    if (mapName.length < 1 || mapName.length > 40) {
+      throw httpError(400, '地圖名稱長度必須為 1 至 40 個字元');
+    }
+  }
+
+  let description = '';
+  if (body.description !== undefined && body.description !== null) {
+    if (typeof body.description !== 'string') throw httpError(400, '關卡說明格式不正確');
+    if (body.description.length > 300) {
+      throw httpError(400, '關卡說明不可超過 300 個字元');
+    }
+    description = body.description;
+  }
+
+  let difficulty = '中級';
+  if (body.difficulty !== undefined && body.difficulty !== null) {
+    if (typeof body.difficulty !== 'string') throw httpError(400, '難度格式不正確');
+    difficulty = body.difficulty.trim();
+    if (difficulty.length > 20) throw httpError(400, '難度不可超過 20 個字元');
+    if (!difficulty) difficulty = '中級';
+  }
+
+  const published = normalizeBoolean(body.published, true, '發佈狀態');
+  const sortOrder = clampInteger(body.sortOrder, -9999, 9999, 0);
+  const code = normalizeCustomStageCode(body.code, existingCode);
+
+  const minSpawnInterval = clampInteger(rawStage.minSpawnInterval, 1, 9000, 60);
+  const stage = {
+    width: clampInteger(rawStage.width, 1600, 12000, 3600),
+    baseHp: clampInteger(rawStage.baseHp, 1, 99999999, 20000),
+    maxEnemies: clampInteger(rawStage.maxEnemies, 1, 100, 10),
+    energy: clampInteger(rawStage.energy, 0, 9999, 50),
+    bgId: clampInteger(rawStage.bgId, 0, 999, 0),
+    castleId: clampInteger(rawStage.castleId, 0, 999, 0),
+    bgmId: clampInteger(rawStage.bgmId, 0, 999, 3),
+    bossBgmId: clampInteger(rawStage.bossBgmId, 0, 999, 4),
+    bossBgmHpPercent: clampInteger(rawStage.bossBgmHpPercent, 0, 100, 100),
+    minSpawnInterval,
+    maxSpawnInterval: clampInteger(
+      rawStage.maxSpawnInterval,
+      minSpawnInterval,
+      9000,
+      Math.max(minSpawnInterval, 120)
+    ),
+    noContinues: normalizeBoolean(rawStage.noContinues, false, '接關設定'),
+  };
+
+  const bonusXp = optionalClampedInteger(rawStage.bonusXp, 0, 99999999);
+  if (bonusXp !== undefined) stage.bonusXp = bonusXp;
+
+  const dropUnitAssetId = optionalClampedInteger(rawStage.dropUnitAssetId, 0, 9999);
+  if (dropUnitAssetId !== undefined) {
+    stage.dropUnitAssetId = dropUnitAssetId;
+    stage.dropChance = clampInteger(rawStage.dropChance, 0, 100, 100);
+  }
+
+  const dropItemId = optionalClampedInteger(rawStage.dropItemId, 0, 999);
+  if (dropItemId !== undefined) {
+    stage.dropItemId = dropItemId;
+    stage.dropItemCount = clampInteger(rawStage.dropItemCount, 1, 999, 1);
+  }
+
+  if (rawStage.restriction !== undefined && rawStage.restriction !== null) {
+    if (!isPlainObject(rawStage.restriction)) throw httpError(400, '關卡限制格式不正確');
+    const rawRestriction = rawStage.restriction;
+    const restriction = {
+      rarityMask: clampInteger(rawRestriction.rarityMask, 0, 63, 0),
+      maxDeploy: clampInteger(rawRestriction.maxDeploy, 0, 50, 0),
+      onlyRow1: normalizeBoolean(rawRestriction.onlyRow1, false, '限制條件'),
+      minCost: clampInteger(rawRestriction.minCost, 0, 99999, 0),
+      maxCost: clampInteger(rawRestriction.maxCost, 0, 99999, 0),
+    };
+    const groupId = optionalClampedInteger(rawRestriction.groupId, 0, 999999999);
+    if (groupId !== undefined) restriction.groupId = groupId;
+    stage.restriction = restriction;
+  }
+
+  if (!Array.isArray(rawStage.waves) || rawStage.waves.length < 1 || rawStage.waves.length > 100) {
+    throw httpError(400, '關卡波次必須為 1 至 100 波');
+  }
+  stage.waves = rawStage.waves.map((rawWave, index) => {
+    if (!isPlainObject(rawWave)) throw httpError(400, `第 ${index + 1} 波格式不正確`);
+    const enemyId = clampInteger(rawWave.enemyId, 0, 9999, 0);
+    const minRespawn = clampInteger(rawWave.minRespawn, 1, 108000, 1);
+    const zMin = clampInteger(rawWave.zMin, 0, 9, 0);
+    const bossTypeRaw = Number(rawWave.bossType);
+    const wave = {
+      enemyId,
+      tUnitRow: clampInteger(rawWave.tUnitRow, 0, 9999, Math.min(9999, enemyId + 2)),
+      count: clampInteger(rawWave.count, 0, 9999, 1),
+      startFrame: clampInteger(rawWave.startFrame, 0, 108000, 0),
+      minRespawn,
+      maxRespawn: clampInteger(
+        rawWave.maxRespawn,
+        minRespawn,
+        108000,
+        Math.max(minRespawn, 1)
+      ),
+      baseHpPercent: clampInteger(rawWave.baseHpPercent, 0, 100, 100),
+      zMin,
+      zMax: clampInteger(rawWave.zMax, zMin, 9, 9),
+      bossType: bossTypeRaw === 1 || bossTypeRaw === 2 ? bossTypeRaw : 0,
+      magnification: clampInteger(rawWave.magnification, 1, 100000, 100),
+    };
+    const atkMagnification = optionalClampedInteger(rawWave.atkMagnification, 1, 100000);
+    if (atkMagnification !== undefined) wave.atkMagnification = atkMagnification;
+    const killCount = optionalClampedInteger(rawWave.killCount, 0, 9999);
+    if (killCount !== undefined) wave.killCount = killCount;
+    return wave;
+  });
+
+  stage.name = name;
+  stage.code = code;
+  const stageJson = JSON.stringify(stage);
+  if (Buffer.byteLength(stageJson, 'utf8') > MAX_CUSTOM_STAGE_BYTES) {
+    throw httpError(413, '關卡內容過大');
+  }
+
+  return { code, name, mapName, description, difficulty, published, sortOrder, stage, stageJson };
+}
+
+function customStageResponse(row, forcePublished = false) {
+  let stage;
+  try {
+    stage = JSON.parse(row.stage_json);
+  } catch {
+    stage = {};
+  }
+  if (!isPlainObject(stage)) stage = {};
+  stage.id = Number(row.id);
+  stage.code = row.code;
+  stage.name = row.name;
+  return {
+    id: Number(row.id),
+    code: row.code,
+    name: row.name,
+    mapName: row.map_name,
+    description: row.description,
+    difficulty: row.difficulty,
+    published: forcePublished ? true : row.published === 1 || row.published === true,
+    sortOrder: Number(row.sort_order),
+    stage,
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -477,11 +724,38 @@ const stmts = {
   listUsers: db.prepare(
     `SELECT u.id AS id, u.username AS username, u.role AS role,
             u.created_at AS createdAt, u.last_login_at AS lastLoginAt,
-            s.updated_at AS saveUpdatedAt
+            s.updated_at AS saveUpdatedAt, s.save_json AS saveJson
      FROM users u
      LEFT JOIN saves s ON s.user_id = u.id
      ORDER BY u.id ASC`
   ),
+  adminUserDetail: db.prepare(
+    'SELECT id, username, role, created_at, last_login_at FROM users WHERE id = ?'
+  ),
+  deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
+  deleteSessionsForUser: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
+  deleteOtherSessionsForUser: db.prepare(
+    'DELETE FROM sessions WHERE user_id = ? AND token_hash != ?'
+  ),
+  listPublishedCustomStages: db.prepare(
+    'SELECT * FROM custom_stages WHERE published = 1 ORDER BY sort_order ASC, id DESC'
+  ),
+  listAllCustomStages: db.prepare(
+    'SELECT * FROM custom_stages ORDER BY sort_order ASC, id DESC'
+  ),
+  customStageById: db.prepare('SELECT * FROM custom_stages WHERE id = ?'),
+  insertCustomStage: db.prepare(
+    `INSERT INTO custom_stages
+       (code, name, map_name, description, difficulty, published, sort_order, stage_json, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ),
+  updateCustomStage: db.prepare(
+    `UPDATE custom_stages
+     SET code = ?, name = ?, map_name = ?, description = ?, difficulty = ?,
+         published = ?, sort_order = ?, stage_json = ?, updated_at = ?
+     WHERE id = ?`
+  ),
+  deleteCustomStage: db.prepare('DELETE FROM custom_stages WHERE id = ?'),
 };
 
 async function handleRequest(req, res) {
@@ -527,6 +801,13 @@ async function handleRequest(req, res) {
   // GET /api/health
   if (pathname === '/api/health' && method === 'GET') {
     sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // GET /api/custom-stages
+  if (pathname === '/api/custom-stages' && method === 'GET') {
+    const stages = stmts.listPublishedCustomStages.all().map((row) => customStageResponse(row, true));
+    sendJson(res, 200, { stages });
     return;
   }
 
@@ -719,8 +1000,150 @@ async function handleRequest(req, res) {
       createdAt: row.createdAt == null ? null : Number(row.createdAt),
       lastLoginAt: row.lastLoginAt == null ? null : Number(row.lastLoginAt),
       saveUpdatedAt: row.saveUpdatedAt == null ? null : Number(row.saveUpdatedAt),
+      summary: summarizeSaveJson(row.saveJson),
     }));
     sendJson(res, 200, { users });
+    return;
+  }
+
+  // POST /api/admin/users
+  if (pathname === '/api/admin/users' && method === 'POST') {
+    requireAdmin(req);
+    const body = await readJsonBody(req);
+    const username = normalizeUsername(body.username);
+    const password = body.password;
+    const role = body.role === undefined ? 'user' : body.role;
+    if (!validUsername(username)) {
+      sendError(res, 400, '使用者名稱格式不正確');
+      return;
+    }
+    if (!validPassword(password)) {
+      sendError(res, 400, '密碼長度必須為 6 至 128 個字元');
+      return;
+    }
+    if (role !== 'user' && role !== 'admin') {
+      sendError(res, 400, '無效的角色');
+      return;
+    }
+    if (stmts.userByName.get(username)) {
+      sendError(res, 409, '此帳號名稱已被使用');
+      return;
+    }
+
+    const now = Date.now();
+    let userId;
+    try {
+      const info = stmts.insertUser.run(username, hashPassword(password), role, now);
+      userId = Number(info.lastInsertRowid);
+    } catch (err) {
+      if (String(err && err.message).includes('UNIQUE constraint failed')) {
+        sendError(res, 409, '此帳號名稱已被使用');
+        return;
+      }
+      throw err;
+    }
+
+    sendJson(res, 201, {
+      ok: true,
+      user: {
+        id: userId,
+        username,
+        role,
+        createdAt: now,
+        lastLoginAt: null,
+        saveUpdatedAt: null,
+        summary: null,
+      },
+    });
+    return;
+  }
+
+  // GET /api/admin/stages
+  if (pathname === '/api/admin/stages' && method === 'GET') {
+    requireAdmin(req);
+    const stages = stmts.listAllCustomStages.all().map((row) => customStageResponse(row));
+    sendJson(res, 200, { stages });
+    return;
+  }
+
+  // POST /api/admin/stages
+  if (pathname === '/api/admin/stages' && method === 'POST') {
+    const auth = requireAdmin(req);
+    const body = await readJsonBody(req);
+    const normalized = validateAndNormalizeCustomStage(body, null);
+    const now = Date.now();
+    let stageId;
+    try {
+      const info = stmts.insertCustomStage.run(
+        normalized.code,
+        normalized.name,
+        normalized.mapName,
+        normalized.description,
+        normalized.difficulty,
+        normalized.published ? 1 : 0,
+        normalized.sortOrder,
+        normalized.stageJson,
+        auth.user.id,
+        now,
+        now
+      );
+      stageId = Number(info.lastInsertRowid);
+    } catch (err) {
+      if (String(err && err.message).includes('UNIQUE constraint failed')) {
+        sendError(res, 409, '關卡代碼已存在');
+        return;
+      }
+      throw err;
+    }
+
+    const row = stmts.customStageById.get(stageId);
+    sendJson(res, 201, { ok: true, stage: customStageResponse(row) });
+    return;
+  }
+
+  // PUT/DELETE /api/admin/stages/:id
+  const stageIdMatch = pathname.match(/^\/api\/admin\/stages\/(\d+)$/);
+  if (stageIdMatch && (method === 'PUT' || method === 'DELETE')) {
+    requireAdmin(req);
+    const stageId = Number(stageIdMatch[1]);
+    const existingRow = stmts.customStageById.get(stageId);
+    if (!existingRow) {
+      sendError(res, 404, '找不到關卡');
+      return;
+    }
+
+    if (method === 'DELETE') {
+      stmts.deleteCustomStage.run(stageId);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    const body = await readJsonBody(req);
+    const normalized = validateAndNormalizeCustomStage(body, existingRow.code);
+    const now = Date.now();
+    try {
+      stmts.updateCustomStage.run(
+        normalized.code,
+        normalized.name,
+        normalized.mapName,
+        normalized.description,
+        normalized.difficulty,
+        normalized.published ? 1 : 0,
+        normalized.sortOrder,
+        normalized.stageJson,
+        now,
+        stageId
+      );
+    } catch (err) {
+      if (String(err && err.message).includes('UNIQUE constraint failed')) {
+        sendError(res, 409, '關卡代碼已存在');
+        return;
+      }
+      throw err;
+    }
+
+    const row = stmts.customStageById.get(stageId);
+    sendJson(res, 200, { ok: true, stage: customStageResponse(row) });
     return;
   }
 
@@ -766,6 +1189,131 @@ async function handleRequest(req, res) {
       ok: true,
       user: { id: Number(target.id), username: target.username, role: body.role },
     });
+    return;
+  }
+
+  // GET/PUT /api/admin/users/:id/save
+  const userSaveMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/save$/);
+  if (userSaveMatch && (method === 'GET' || method === 'PUT')) {
+    requireAdmin(req);
+    const targetId = Number(userSaveMatch[1]);
+    const target = stmts.adminUserDetail.get(targetId);
+    if (!target) {
+      sendError(res, 404, '找不到使用者');
+      return;
+    }
+
+    if (method === 'GET') {
+      const { save, updatedAt } = loadSave(targetId, target.role);
+      sendJson(res, 200, {
+        user: {
+          id: Number(target.id),
+          username: target.username,
+          role: target.role,
+          createdAt: target.created_at == null ? null : Number(target.created_at),
+          lastLoginAt: target.last_login_at == null ? null : Number(target.last_login_at),
+        },
+        save,
+        updatedAt,
+      });
+      return;
+    }
+
+    const body = await readJsonBody(req);
+    if (!isPlainObject(body.save)) {
+      sendError(res, 400, '存檔格式不正確');
+      return;
+    }
+    const sanitized = sanitizeSaveForRole(body.save, target.role);
+    const json = JSON.stringify(sanitized);
+    if (Buffer.byteLength(json, 'utf8') > MAX_SAVE_BYTES) {
+      sendError(res, 413, '存檔內容過大');
+      return;
+    }
+    const now = Date.now();
+    stmts.upsertSave.run(targetId, json, now);
+    sendJson(res, 200, { ok: true, save: sanitized, updatedAt: now });
+    return;
+  }
+
+  // POST /api/admin/users/:id/reset-password
+  const resetPasswordMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/reset-password$/);
+  if (resetPasswordMatch && method === 'POST') {
+    const auth = requireAdmin(req);
+    const body = await readJsonBody(req);
+    if (!validPassword(body.newPassword)) {
+      sendError(res, 400, '密碼長度必須為 6 至 128 個字元');
+      return;
+    }
+    const targetId = Number(resetPasswordMatch[1]);
+    const target = stmts.userById.get(targetId);
+    if (!target) {
+      sendError(res, 404, '找不到使用者');
+      return;
+    }
+
+    stmts.updatePassword.run(hashPassword(body.newPassword), targetId);
+    if (targetId === auth.user.id) {
+      stmts.deleteOtherSessionsForUser.run(targetId, auth.tokenHash);
+    } else {
+      stmts.deleteSessionsForUser.run(targetId);
+    }
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // POST /api/admin/users/:id/logout-all
+  const logoutAllMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/logout-all$/);
+  if (logoutAllMatch && method === 'POST') {
+    requireAdmin(req);
+    const targetId = Number(logoutAllMatch[1]);
+    const target = stmts.userById.get(targetId);
+    if (!target) {
+      sendError(res, 404, '找不到使用者');
+      return;
+    }
+    stmts.deleteSessionsForUser.run(targetId);
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  // DELETE /api/admin/users/:id
+  const deleteUserMatch = pathname.match(/^\/api\/admin\/users\/(\d+)$/);
+  if (deleteUserMatch && method === 'DELETE') {
+    const auth = requireAdmin(req);
+    const targetId = Number(deleteUserMatch[1]);
+    if (targetId === auth.user.id) {
+      sendError(res, 400, '無法刪除目前登入的帳號');
+      return;
+    }
+    const target = stmts.userById.get(targetId);
+    if (!target) {
+      sendError(res, 404, '找不到使用者');
+      return;
+    }
+
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      if (target.role === 'admin') {
+        const count = Number(stmts.adminCount.get().count);
+        if (count <= 1) {
+          db.exec('ROLLBACK');
+          sendError(res, 400, '至少須保留一位管理員');
+          return;
+        }
+      }
+      stmts.deleteUser.run(targetId);
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // Ignore rollback failures.
+      }
+      throw err;
+    }
+
+    sendJson(res, 200, { ok: true });
     return;
   }
 

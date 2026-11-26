@@ -491,6 +491,21 @@ export interface ArchiveStageDef extends StageDef {
   cityStageId?: number;
 }
 
+/** A BCU-style custom stage stored by the admin console and published to the game. */
+export interface CustomStageRecord {
+  id: number;
+  code: string;
+  name: string;
+  mapName: string;
+  description: string;
+  difficulty: string;
+  published: boolean;
+  sortOrder: number;
+  stage: StageDef;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface StagePackMap {
   mapId: number;
   mapCode: string;
