@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert Battle Cats LPCM .caf SFX to browser-native .wav and export .ogg BGMs.
+"""Convert Battle Cats LPCM .caf SFX and .ogg BGMs to cross-platform .mp3 (iOS/Safari/Chrome/Firefox).
 
 Usage:
   python3 tools/export_audio.py --raw data/tw-15.7.0/raw --out public/assets/audio
@@ -7,8 +7,12 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
 import shutil
 import struct
+import subprocess
+import tempfile
 import wave
 from pathlib import Path
 
@@ -67,23 +71,60 @@ def convert_caf_to_wav(caf_path: Path, wav_path: Path) -> bool:
     return True
 
 
-def export_all_audio(raw: Path, out_dir: Path) -> dict[str, int]:
+def transcode_to_mp3(src_path: Path, dest_path: Path, bitrate: str) -> bool:
+    tmp_path = dest_path.with_suffix(".mp3.tmp")
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(src_path),
+        "-vn",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        bitrate,
+        "-f",
+        "mp3",
+        str(tmp_path),
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    if res.returncode != 0 or not tmp_path.exists() or tmp_path.stat().st_size == 0:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        return False
+    tmp_path.replace(dest_path)
+    return True
+
+
+def export_all_audio(
+    raw: Path,
+    out_dir: Path,
+    *,
+    format_mode: str = "mp3",
+    bgm_bitrate: str = "96k",
+    sfx_bitrate: str = "64k",
+    keep_legacy: bool = False,
+    force: bool = False,
+    workers: int | None = None,
+) -> dict[str, int]:
     out_dir.mkdir(parents=True, exist_ok=True)
     sources = [raw / "Server" / "Audio", raw / "BaseAssets"]
 
-    caf_ok = 0
-    caf_fail = 0
-    ogg_ok = 0
+    use_mp3 = format_mode == "mp3" and shutil.which("ffmpeg") is not None
+    if format_mode == "mp3" and not use_mp3:
+        raise RuntimeError("ffmpeg not found in PATH; install ffmpeg or pass --format legacy")
 
-    seen_names: set[str] = set()
+    tasks: list[tuple[str, str, Path]] = []
+    seen_ids: set[tuple[str, str]] = set()
     for src_dir in sources:
         if not src_dir.exists():
             continue
         for f in sorted(src_dir.iterdir()):
             if not f.is_file():
                 continue
-            name = f.name
-            # Normalize sndXXX.ogg / sndXXX.caf -> XXX.ogg / XXX.wav
             stem = f.stem
             if stem.startswith("snd") and stem[3:].isdigit():
                 norm_id = stem[3:].zfill(3)
@@ -91,40 +132,94 @@ def export_all_audio(raw: Path, out_dir: Path) -> dict[str, int]:
                 norm_id = stem.zfill(3)
             else:
                 continue
-
             ext = f.suffix.lower()
-            if ext == ".ogg":
-                target_name = f"{norm_id}.ogg"
-                if target_name in seen_names:
-                    continue
-                seen_names.add(target_name)
-                dest = out_dir / target_name
-                if not dest.exists() or dest.stat().st_size != f.stat().st_size:
-                    shutil.copy2(f, dest)
-                ogg_ok += 1
-            elif ext == ".caf":
-                target_name = f"{norm_id}.wav"
-                if target_name in seen_names:
-                    continue
-                seen_names.add(target_name)
-                dest = out_dir / target_name
-                if dest.exists() and dest.stat().st_size > 44:
-                    caf_ok += 1
-                    continue
-                if convert_caf_to_wav(f, dest):
-                    caf_ok += 1
-                else:
-                    caf_fail += 1
+            if ext not in (".ogg", ".caf"):
+                continue
+            key = (ext, norm_id)
+            if key in seen_ids:
+                continue
+            seen_ids.add(key)
+            tasks.append((ext, norm_id, f))
 
-    return {"ogg": ogg_ok, "wav_from_caf": caf_ok, "caf_failed": caf_fail}
+    stats = {
+        "bgm_mp3": 0,
+        "sfx_mp3": 0,
+        "ogg": 0,
+        "wav_from_caf": 0,
+        "failed": 0,
+        "legacy_removed": 0,
+    }
+
+    def process_one(item: tuple[str, str, Path]) -> tuple[str, bool]:
+        ext, norm_id, src = item
+        if use_mp3:
+            dest = out_dir / f"{norm_id}.mp3"
+            if not force and dest.exists() and dest.stat().st_size > 128:
+                return ("bgm_mp3" if ext == ".ogg" else "sfx_mp3", True)
+            if ext == ".ogg":
+                ok = transcode_to_mp3(src, dest, bgm_bitrate)
+                return ("bgm_mp3", ok)
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+                tmp_wav = Path(tf.name)
+            try:
+                if not convert_caf_to_wav(src, tmp_wav):
+                    return ("sfx_mp3", False)
+                ok = transcode_to_mp3(tmp_wav, dest, sfx_bitrate)
+                return ("sfx_mp3", ok)
+            finally:
+                tmp_wav.unlink(missing_ok=True)
+        else:
+            if ext == ".ogg":
+                dest = out_dir / f"{norm_id}.ogg"
+                if not dest.exists() or dest.stat().st_size != src.stat().st_size:
+                    shutil.copy2(src, dest)
+                return ("ogg", True)
+            dest = out_dir / f"{norm_id}.wav"
+            if dest.exists() and dest.stat().st_size > 44:
+                return ("wav_from_caf", True)
+            return ("wav_from_caf", convert_caf_to_wav(src, dest))
+
+    max_workers = workers or max(2, min(8, (os.cpu_count() or 4)))
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futs = [pool.submit(process_one, t) for t in tasks]
+        for fut in as_completed(futs):
+            kind, ok = fut.result()
+            if ok:
+                stats[kind] += 1
+            else:
+                stats["failed"] += 1
+
+    if use_mp3 and not keep_legacy:
+        for legacy in list(out_dir.glob("*.ogg")) + list(out_dir.glob("*.wav")):
+            mp3_sibling = legacy.with_suffix(".mp3")
+            if mp3_sibling.exists() and mp3_sibling.stat().st_size > 128:
+                legacy.unlink(missing_ok=True)
+                stats["legacy_removed"] += 1
+
+    return stats
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--format", choices=["mp3", "legacy"], default="mp3")
+    ap.add_argument("--bgm-bitrate", default="96k")
+    ap.add_argument("--sfx-bitrate", default="64k")
+    ap.add_argument("--keep-legacy", action="store_true")
+    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--workers", type=int, default=0)
     args = ap.parse_args()
-    stats = export_all_audio(Path(args.raw), Path(args.out))
+    stats = export_all_audio(
+        Path(args.raw),
+        Path(args.out),
+        format_mode=args.format,
+        bgm_bitrate=args.bgm_bitrate,
+        sfx_bitrate=args.sfx_bitrate,
+        keep_legacy=args.keep_legacy,
+        force=args.force,
+        workers=args.workers or None,
+    )
     print("Audio export:", stats)
 
 

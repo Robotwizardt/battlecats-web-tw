@@ -2,8 +2,8 @@ import type { BattleAudioEvent } from '../battle/types';
 
 /**
  * 1:1 Authentic PONOS Battle Cats Audio Manager.
- * Plays original OGG BGM tracks (/assets/audio/XXX.ogg) and lossless-converted
- * original CAF->WAV SFX (/assets/audio/XXX.wav) via Web Audio API.
+ * Plays universal MP3 BGM/SFX tracks (/assets/audio/XXX.mp3, 100% iOS/Safari/Chrome/Firefox compatible)
+ * with automatic fallback to legacy .ogg / .wav assets if present.
  */
 
 const AUDIO_PREFS_KEY = 'nyanko_audio_prefs_v1';
@@ -187,9 +187,15 @@ export class SoundManager {
     const ctx = this.ensureContext();
     if (!ctx) return null;
 
-    const url = `/assets/audio/${String(id).padStart(3, '0')}.wav`;
-    const p = fetch(url)
-      .then((res) => (res.ok ? res.arrayBuffer() : null))
+    const padded = String(id).padStart(3, '0');
+    const fetchAudioArrayBuffer = async (): Promise<ArrayBuffer | null> => {
+      for (const ext of ['mp3', 'wav'] as const) {
+        const res = await fetch(`/assets/audio/${padded}.${ext}`);
+        if (res.ok) return res.arrayBuffer();
+      }
+      return null;
+    };
+    const p = fetchAudioArrayBuffer()
       .then((ab) => (ab ? ctx.decodeAudioData(ab) : null))
       .then((buf) => {
         if (buf) this.buffers.set(id, buf);
@@ -251,11 +257,23 @@ export class SoundManager {
     }
     this.stopBgm();
     this.currentBgmId = bgmId;
-    const filename = `${String(bgmId).padStart(3, '0')}.ogg`;
-    const audio = new Audio(`/assets/audio/${filename}`);
+    const padded = String(bgmId).padStart(3, '0');
+    const audio = new Audio(`/assets/audio/${padded}.mp3`);
+    audio.preload = 'auto';
     audio.loop = true;
     audio.volume = audioPrefs.bgmVolume;
     audio.muted = audioPrefs.bgmMuted;
+    let triedLegacyFallback = false;
+    audio.addEventListener('error', () => {
+      if (triedLegacyFallback || this.bgmAudio !== audio) return;
+      triedLegacyFallback = true;
+      if (audio.canPlayType('audio/ogg; codecs="vorbis"') !== '') {
+        audio.src = `/assets/audio/${padded}.ogg`;
+        if (!audioPrefs.bgmMuted) {
+          void audio.play().catch(() => {});
+        }
+      }
+    });
     this.bgmAudio = audio;
     if (!audioPrefs.bgmMuted) {
       void audio.play().catch(() => {});

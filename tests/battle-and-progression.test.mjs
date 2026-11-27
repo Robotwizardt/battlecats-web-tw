@@ -1,0 +1,483 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const esbuild = require('esbuild');
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bc-unit-test-'));
+
+async function loadTsBundle() {
+  const entry = path.join(tmpDir, 'entry.ts');
+  const outFile = path.join(tmpDir, 'bundle.mjs');
+  fs.writeFileSync(
+    entry,
+    `
+      export { BattleEngine } from ${JSON.stringify(path.join(ROOT, 'src/engine/battle/battleEngine.ts'))};
+      export { applyTalentsToUnit } from ${JSON.stringify(path.join(ROOT, 'src/game/talents.ts'))};
+      export { applyTalentOrbsToUnit } from ${JSON.stringify(path.join(ROOT, 'src/game/talentOrbs.ts'))};
+      export {
+        EMPTY_ORB_SLOT,
+        createDefaultSave,
+        normalizeSave,
+        equipTalentOrbInSave,
+        unequipTalentOrbInSave,
+        combineTalentOrbsInSave,
+        claimUserRankRewardInSave,
+        upgradeCannonInSave,
+        upgradeOtotoPartInSave,
+        applyArchiveVictoryToSave,
+      } from ${JSON.stringify(path.join(ROOT, 'src/game/saveStore.ts'))};
+    `,
+    'utf8',
+  );
+  await esbuild.build({
+    entryPoints: [entry],
+    outfile: outFile,
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node24',
+    logLevel: 'silent',
+  });
+  return import(pathToFileURL(outFile).href);
+}
+
+const modPromise = loadTsBundle();
+
+test.after(() => {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('Data integrity: strengthen multipliers, surge/warp/burrow ranges, orb text & cross-platform audio', () => {
+  const units = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/units.json'), 'utf8'));
+  const enemies = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/enemies.json'), 'utf8'));
+  const orbsData = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/talent_orbs.json'), 'utf8'));
+
+  let unitStrengthenCount = 0;
+  for (const u of units) {
+    for (const f of u.forms ?? []) {
+      const st = f.combatAbilities?.strengthen;
+      if (st) {
+        unitStrengthenCount++;
+        assert.ok(st.multiplier > 0, `Unit ${u.id} strengthen multiplier must be > 0`);
+      }
+    }
+  }
+  assert.ok(unitStrengthenCount >= 80, `Expected >=80 unit strengthens, got ${unitStrengthenCount}`);
+
+  let enemyStrengthenCount = 0;
+  for (const e of enemies) {
+    const st = e.combatAbilities?.strengthen;
+    if (st) {
+      enemyStrengthenCount++;
+      assert.ok(st.multiplier > 0, `Enemy ${e.id} strengthen multiplier must be > 0`);
+    }
+  }
+  assert.ok(enemyStrengthenCount >= 30, `Expected >=30 enemy strengthens, got ${enemyStrengthenCount}`);
+
+  // Verify 1/4 range unit conversion on known enemies
+  const zoge = enemies.find((e) => e.id === 284);
+  assert.equal(zoge?.combatAbilities?.burrow?.distance, 500);
+  const starPeng = enemies.find((e) => e.id === 361);
+  assert.equal(starPeng?.combatAbilities?.warp?.minDist, 500);
+  const gardeneel = enemies.find((e) => e.id === 444);
+  assert.equal(gardeneel?.combatAbilities?.warp?.minDist, -1375);
+
+  // Verify death mini-surge orb copy
+  const deathSurgeOrbs = (orbsData.orbs ?? []).filter((o) => o.content === 13);
+  assert.ok(deathSurgeOrbs.length >= 5);
+  for (const o of deathSurgeOrbs) {
+    assert.match(o.description, /死亡時有 \d+% 機率產生 Lv\.1 小烈波（30 幀）/);
+  }
+
+  // Verify universal MP3 audio exports exist (iOS/Safari compatible)
+  const audioDir = path.join(ROOT, 'public/assets/audio');
+  const mp3Files = fs.readdirSync(audioDir).filter((f) => f.endsWith('.mp3'));
+  assert.ok(mp3Files.length >= 190, `Expected >=190 MP3 files, got ${mp3Files.length}`);
+  assert.ok(fs.existsSync(path.join(audioDir, '000.mp3')), 'Title BGM 000.mp3 must exist');
+  assert.ok(fs.existsSync(path.join(audioDir, '011.mp3')), 'Deploy SFX 011.mp3 must exist');
+});
+
+test('NP Talents: strengthen threshold is remaining HP (100 - p1) and CC procs are additive', async () => {
+  const { applyTalentsToUnit } = await modPromise;
+  const baseForm = {
+    name: 'TestCat',
+    description: '',
+    icon: '',
+    hp: 10000,
+    damage: 2000,
+    range: 200,
+    cost: 600,
+    speed: 10,
+    kbs: 3,
+    width: 320,
+    collisionStart: 0,
+    areaAttack: true,
+    cooldownFrames: 120,
+    cooldownSeconds: 4,
+    attackInterval: 60,
+    foreswing: 10,
+    attacks: [{ damage: 2000, foreswing: 10, useAbility: true }],
+    targets: ['红'],
+    abilities: [],
+    combatAbilities: {
+      freeze: { prob: 30, duration: 60 },
+    },
+  };
+  const unit = {
+    id: 999,
+    assetId: 999,
+    name: 'TestCat',
+    rarity: 'uber',
+    rarityLabel: '超激稀有',
+    icon: '',
+    upgradeCosts: [],
+    levelCurve: [],
+    forms: [baseForm, baseForm, baseForm],
+  };
+  const talentDefs = [
+    {
+      slotIndex: 0,
+      abilityId: 10, // Strengthen: p1 = HP lost % (67 => triggers at 33% remaining HP)
+      maxLv: 10,
+      min1: 67,
+      max1: 67,
+      min2: 50,
+      max2: 200,
+      min3: 0,
+      max3: 0,
+      min4: 0,
+      max4: 0,
+      textId: 0,
+      description: '',
+      npCosts: [],
+      isUltra: false,
+    },
+    {
+      slotIndex: 1,
+      abilityId: 2, // Freeze: additive +20% prob, +30f duration
+      maxLv: 10,
+      min1: 2,
+      max1: 20,
+      min2: 10,
+      max2: 30,
+      min3: 0,
+      max3: 0,
+      min4: 0,
+      max4: 0,
+      textId: 0,
+      description: '',
+      npCosts: [],
+      isUltra: false,
+    },
+  ];
+
+  const out = applyTalentsToUnit(unit, 2, talentDefs, { 0: 10, 1: 10 });
+  const tf = out.forms[2];
+  assert.equal(tf.combatAbilities.strengthen?.hpPercent, 33);
+  assert.equal(tf.combatAbilities.strengthen?.multiplier, 200);
+  assert.equal(tf.combatAbilities.freeze?.prob, 50);
+  assert.equal(tf.combatAbilities.freeze?.duration, 90);
+});
+
+test('BattleEngine: wave/surge/explosion respect defender resistance, strengthen/weaken & foundation reduction', async () => {
+  const { BattleEngine } = await modPromise;
+  const dummyStage = {
+    id: 1,
+    code: 'test-1',
+    name: 'Test Stage',
+    width: 3000,
+    baseHp: 100000,
+    maxEnemies: 10,
+    bgId: 0,
+    castleId: 0,
+    bgmId: 3,
+    bossBgmId: -1,
+    bossBgmHpPercent: 0,
+    noContinues: false,
+    energy: 0,
+    minSpawnInterval: 30,
+    maxSpawnInterval: 30,
+    waves: [],
+  };
+  const catForm = {
+    name: 'RedTank',
+    description: '',
+    icon: '',
+    hp: 50000,
+    damage: 100,
+    range: 140,
+    cost: 100,
+    speed: 10,
+    kbs: 1,
+    width: 320,
+    collisionStart: 0,
+    areaAttack: false,
+    cooldownFrames: 60,
+    cooldownSeconds: 2,
+    attackInterval: 30,
+    foreswing: 5,
+    attacks: [{ damage: 100, foreswing: 5, useAbility: true }],
+    targets: ['红'],
+    abilities: [],
+    combatAbilities: { resistant: true },
+  };
+  const catUnit = {
+    id: 1,
+    assetId: 0,
+    name: 'RedTank',
+    rarity: 'normal',
+    rarityLabel: '基本',
+    icon: '',
+    upgradeCosts: [],
+    levelCurve: [],
+    forms: [catForm],
+  };
+  const engine = new BattleEngine({
+    stage: dummyStage,
+    lineup: [{ unit: catUnit, formIndex: 0, level: 1 }],
+    enemies: new Map(),
+    units: new Map([[0, catUnit]]),
+    seed: 12345,
+    chapterCostMult: 1,
+    chapterEnemyMult: 1,
+    catBaseHp: 0,
+    foundationType: 1,
+    foundationLevel: 20, // 20% resistance vs trait
+    foundationTrait: '红',
+  });
+  engine.money = 1000;
+  assert.equal(engine.spawnSlot(0), true);
+  const cat = engine.entities.find((e) => e.side === 'cat');
+  assert.ok(cat);
+  const startHp = cat.hp;
+
+  // Inject a Red enemy surge with strengthen (+100%) hitting our Red-resistant cat (1/4 dmg)
+  engine.surges.push({
+    id: 1,
+    side: 'enemy',
+    x: cat.x,
+    remainingFrames: 10,
+    tickTimer: 0,
+    damage: 4000, // with +100% strengthen = 8000 -> resistant 1/4 = 2000
+    attackerAbilities: { strengthen: { hpPercent: 50, multiplier: 100 } },
+    attackerTargets: [],
+    attackerTraits: ['红'],
+    attackerCursed: false,
+    attackerStrengthened: true,
+    attackerWeakenMult: null,
+    counteredUids: new Set(),
+  });
+  engine.step();
+  assert.equal(startHp - cat.hp, 2000, 'Surge damage should apply strengthen (+100%) and resistant (1/4)');
+
+  // Verify cat base foundation trait reduction on wave base hit
+  const baseBefore = engine.catBaseHp;
+  engine.waves.push({
+    id: 2,
+    side: 'enemy',
+    dir: 1,
+    originX: engine.catBaseX,
+    currentLevel: 0,
+    maxLevel: 1,
+    stepTimer: 0,
+    damage: 1000,
+    isMini: false,
+    hitUids: new Set(),
+    blocked: false,
+    attackerAbilities: {},
+    attackerTargets: [],
+    attackerTraits: ['红'],
+    attackerCursed: false,
+    attackerStrengthened: false,
+    attackerWeakenMult: null,
+  });
+  engine.step();
+  assert.equal(baseBefore - engine.catBaseHp, 800, 'Lv.20 Red Foundation should reduce Red wave base dmg by 20%');
+});
+
+test('Talent Orbs: EMPTY_ORB_SLOT=-1, v12 migration, Orb #0 equip/merge, TF-only & normal mode drops', async () => {
+  const {
+    EMPTY_ORB_SLOT,
+    createDefaultSave,
+    normalizeSave,
+    equipTalentOrbInSave,
+    unequipTalentOrbInSave,
+    combineTalentOrbsInSave,
+    applyTalentOrbsToUnit,
+    applyArchiveVictoryToSave,
+  } = await modPromise;
+
+  const orbsData = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/talent_orbs.json'), 'utf8'));
+  const orb0 = orbsData.orbs.find((o) => o.id === 0);
+  assert.ok(orb0, 'Orb #0 must exist');
+  assert.equal(EMPTY_ORB_SLOT, -1);
+
+  // Pick a real cat assetId that has >= 1 orb slot
+  const orbAssetId = Number(Object.keys(orbsData.slotsByAsset)[0]);
+  assert.ok(Number.isFinite(orbAssetId));
+
+  // v12 legacy save migration: [0] pruned as all-empty, [0, 5] -> [-1, 5]
+  const legacyV12 = { ...createDefaultSave(), version: 12, catEquippedOrbs: { [orbAssetId]: [0], [orbAssetId + 1]: [0, 5] } };
+  const migrated = normalizeSave(legacyV12);
+  assert.equal(migrated.version, 13);
+  assert.equal(migrated.catEquippedOrbs[orbAssetId], undefined);
+  assert.deepEqual(migrated.catEquippedOrbs[orbAssetId + 1], [-1, 5]);
+
+  // Equip Orb #0, prevent duplicate equip, merge 2->1, unequip
+  let save = createDefaultSave();
+  save.sandboxMode = false;
+  save.np = 100;
+  save.catLevels[orbAssetId] = 20;
+  save.catForms[orbAssetId] = 2;
+  save.talentOrbsOwned[0] = 3;
+
+  const eq1 = equipTalentOrbInSave(save, orbAssetId, 0, 0, orbsData);
+  assert.equal(eq1.ok, true);
+  assert.equal(eq1.next.catEquippedOrbs[orbAssetId][0], 0);
+  assert.equal(eq1.next.talentOrbsOwned[0], 2);
+
+  // Re-equipping same orb into same slot must be blocked without consuming
+  const eqDup = equipTalentOrbInSave(eq1.next, orbAssetId, 0, 0, orbsData);
+  assert.equal(eqDup.ok, false);
+  assert.equal(eqDup.next.talentOrbsOwned[0], 2);
+
+  // Merge 2 of Orb #0 (D -> C)
+  const merged = combineTalentOrbsInSave(eq1.next, orb0, orbsData);
+  assert.equal(merged.ok, true);
+  assert.equal(merged.next.talentOrbsOwned[0] ?? 0, 0);
+  assert.ok(merged.nextOrb && merged.next.talentOrbsOwned[merged.nextOrb.id] === 1);
+
+  // Unequip Orb #0
+  const uneq = unequipTalentOrbInSave(merged.next, orbAssetId, 0, orbsData);
+  assert.equal(uneq.ok, true);
+  assert.equal(uneq.next.catEquippedOrbs[orbAssetId], undefined);
+  assert.equal(uneq.next.talentOrbsOwned[0], 1);
+
+  // TF-only check in applyTalentOrbsToUnit
+  const form = {
+    name: 'Test',
+    description: '',
+    icon: '',
+    hp: 100,
+    damage: 10,
+    range: 140,
+    cost: 50,
+    speed: 10,
+    kbs: 3,
+    width: 320,
+    collisionStart: 0,
+    areaAttack: false,
+    cooldownFrames: 60,
+    cooldownSeconds: 2,
+    attackInterval: 30,
+    foreswing: 5,
+    attacks: [{ damage: 10, foreswing: 5, useAbility: true }],
+    targets: ['红'],
+    abilities: [],
+    combatAbilities: {},
+  };
+  const dummyUnit = {
+    id: 1,
+    assetId: orbAssetId,
+    name: 'Test',
+    rarity: 'rare',
+    rarityLabel: '稀有',
+    icon: '',
+    upgradeCosts: [],
+    levelCurve: [],
+    forms: [form, form, form],
+  };
+  const form1NoOrb = applyTalentOrbsToUnit(dummyUnit, 1, [0], orbsData);
+  assert.equal(form1NoOrb.forms[1].combatAbilities.orbEffects, undefined);
+  const form2WithOrb = applyTalentOrbsToUnit(dummyUnit, 2, [0], orbsData);
+  assert.ok((form2WithOrb.forms[2].combatAbilities.orbEffects?.atkUpByTrait?.['红'] ?? 0) > 0);
+
+  // Normal mode orb drop after clearing ItF 3 Moon (itf3-47)
+  let normalSave = createDefaultSave();
+  normalSave.sandboxMode = false;
+  normalSave.clearedStages['itf3-47'] = 1;
+  const archiveStage = {
+    id: 1,
+    code: 'arch-test',
+    name: 'Archive Test',
+    category: 'event',
+    mapName: 'Test Map',
+    width: 3000,
+    baseHp: 1000,
+    maxEnemies: 5,
+    bgId: 0,
+    castleId: 0,
+    bgmId: 3,
+    bossBgmId: -1,
+    bossBgmHpPercent: 0,
+    noContinues: false,
+    energy: 0,
+    minSpawnInterval: 30,
+    maxSpawnInterval: 30,
+    waves: [],
+  };
+  const dropRes = applyArchiveVictoryToSave(normalSave, archiveStage, 1, () => 0.01);
+  assert.ok(dropRes.reward.droppedOrbId !== undefined, 'Expected normal mode orb drop after itf3-47');
+});
+
+test('User Rank high-tier rewards & Ototo normal cannon id=0 upgrade guard', async () => {
+  const { createDefaultSave, claimUserRankRewardInSave, upgradeCannonInSave, upgradeOtotoPartInSave } = await modPromise;
+  let save = createDefaultSave();
+  save.sandboxMode = false;
+  // Give enough cat levels so computeUserRank(save) >= 20000
+  save.unlockedAssetIds = Array.from({ length: 400 }, (_, i) => i);
+  for (let i = 0; i < 400; i++) save.catLevels[i] = 50;
+
+  // rid=29 Platinum Ticket, rid=140 Ammonite, rid=187 Brick Z
+  const r29 = claimUserRankRewardInSave(save, { rank: 10000, rewardId: 29, amount: 1, description: '白金券' });
+  assert.equal(r29.ok, true);
+  assert.equal(r29.next.platinumTickets, 1);
+
+  const r140 = claimUserRankRewardInSave(r29.next, { rank: 10100, rewardId: 140, amount: 10, description: '菊石' });
+  assert.equal(r140.ok, true);
+  assert.equal(r140.next.items[140], 10);
+
+  const r187 = claimUserRankRewardInSave(r140.next, { rank: 10200, rewardId: 187, amount: 3, description: '紅磚Z' });
+  assert.equal(r187.ok, true);
+  assert.equal(r187.next.items[187], 3);
+
+  // 10 Platinum Shards (rid=157) auto-convert into 1 Platinum Ticket
+  let shardSave = r187.next;
+  for (let i = 0; i < 10; i++) {
+    const res = claimUserRankRewardInSave(shardSave, {
+      rank: 11000 + i * 100,
+      rewardId: 157,
+      amount: 1,
+      description: '白金券碎片',
+    });
+    assert.equal(res.ok, true);
+    shardSave = res.next;
+  }
+  assert.equal(shardSave.platinumTickets, 2);
+  assert.equal(shardSave.items[157] ?? 0, 0);
+
+  // Ototo cannon id=0 (normal cannon) cannot be upgraded via Ototo screen
+  const cannons = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/cannons.json'), 'utf8'));
+  const normalCannon = cannons.find((c) => c.id === 0);
+  const blockGun = upgradeCannonInSave(save, normalCannon);
+  assert.equal(blockGun.ok, false);
+  const blockGun2 = upgradeOtotoPartInSave(save, normalCannon, 'gun');
+  assert.equal(blockGun2.ok, false);
+
+  // Foundation id=0 Lv.1->2 requires materials and succeeds when materials are present
+  const foundSave = createDefaultSave();
+  foundSave.items[85] = 20;
+  foundSave.items[86] = 20;
+  foundSave.items[87] = 20;
+  foundSave.items[88] = 20;
+  const fUp = upgradeOtotoPartInSave(foundSave, normalCannon, 'foundation');
+  assert.equal(fUp.ok, true);
+  assert.equal(fUp.next.foundationLevels[0], 2);
+});

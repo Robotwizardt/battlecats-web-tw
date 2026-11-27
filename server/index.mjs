@@ -62,7 +62,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS saves (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     save_json TEXT NOT NULL,
-    version INTEGER NOT NULL DEFAULT 12,
+    version INTEGER NOT NULL DEFAULT 13,
     updated_at INTEGER NOT NULL
   );
 
@@ -878,7 +878,13 @@ async function handleRequest(req, res) {
 
   // GET /api/health
   if (pathname === '/api/health' && method === 'GET') {
-    sendJson(res, 200, { ok: true });
+    try {
+      const row = db.prepare('SELECT 1 AS ok').get();
+      if (!row || Number(row.ok) !== 1) throw new Error('unexpected db probe');
+      sendJson(res, 200, { ok: true, db: 'ok' });
+    } catch {
+      sendJson(res, 503, { ok: false, db: 'error' });
+    }
     return;
   }
 
@@ -1054,6 +1060,13 @@ async function handleRequest(req, res) {
     const nextHash = await hashPassword(body.newPassword);
     stmts.updatePassword.run(nextHash, auth.user.id);
     stmts.deleteOtherSessionsForUser.run(auth.user.id, auth.tokenHash);
+    if (auth.user.role === 'admin') {
+      try {
+        fs.rmSync(path.join(DATA_DIR, 'initial-admin.txt'), { force: true });
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
     sendJson(res, 200, { ok: true });
     return;
   }
