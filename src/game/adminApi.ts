@@ -259,3 +259,20 @@ export function createBlankCustomStageDraft(): CustomStageUpsertPayload {
     },
   };
 }
+
+export interface AdminAuditLogRow {
+  id: number;
+  actorUserId: number | null;
+  actorUsername: string;
+  action: string;
+  target: string;
+  detail: Record<string, unknown>;
+  createdAt: number;
+}
+
+export const ADMIN_DB_BACKUP_URL = '/api/admin/db-backup';
+
+export async function apiAdminAuditLogs(): Promise<AdminAuditLogRow[]> {
+  const payload = await apiRequest<{ logs?: AdminAuditLogRow[] }>('/api/admin/audit-logs');
+  return Array.isArray(payload.logs) ? payload.logs : [];
+}

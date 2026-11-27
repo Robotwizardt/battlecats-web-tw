@@ -20,6 +20,7 @@ import type {
 import { useJson } from '../game/useJson';
 import { PonosBottomBar, PonosTopBar } from './ponos/PonosChrome';
 import { SpriteCut } from './ponos/SpriteCut';
+import { StageEnemiesPreview } from './ponos/StageEnemiesPreview';
 import { IMG006, IMG006_EXT, IMG008, IMG011_CHAPTER, IMG019_ITEMS, IMG031 } from './ponos/cuts';
 
 interface Props {
@@ -76,6 +77,7 @@ export function WorldMapScreen({
   const cotcReq = useJson<CotcMapData>('/data/cotc_map.json');
   const worldMapReq = useJson<WorldMapData>('/data/world_map.json');
   const [outbreakMode, setOutbreakMode] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [outbreakPack, setOutbreakPack] = useState<Record<string, StagePackMap> | null>(null);
   const [walkFrame, setWalkFrame] = useState(0);
   const [cam, setCam] = useState({ x: 0, y: 0 });
@@ -465,7 +467,15 @@ export function WorldMapScreen({
             <div className={`map-br-rest-pill ${restCheck.ok ? 'ok' : 'fail'}`}>限制：{restTags.join(' / ')}</div>
           ) : null}
 
-          <div className="map-br-energy-row">
+          <div className="map-br-energy-row" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="bc-stage-preview-btn"
+              onClick={() => setPreviewOpen(true)}
+              title="查看本關敵人陣容與屬性倍率"
+            >
+              敵人情報
+            </button>
             <div className="map-real-energy-pill" title={`統率力 ${save.energy}/${maxEnergy}（點擊 + 使用首領旗補滿）`}>
               <span className="energy-zh">統率力</span>
               <span className="energy-lcd-green">{save.energy}</span>
@@ -555,6 +565,13 @@ export function WorldMapScreen({
           </button>
         ) : null}
       </PonosBottomBar>
+      {previewOpen && (outbreakMode ? selectedOutbreakStage : selectedStage) ? (
+        <StageEnemiesPreview
+          stage={(outbreakMode ? selectedOutbreakStage! : selectedStage)}
+          chapterEnemyMult={outbreakMode ? 1.0 : chapter.enemyMult}
+          onClose={() => setPreviewOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

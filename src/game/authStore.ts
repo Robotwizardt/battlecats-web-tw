@@ -61,11 +61,20 @@ export interface AuthSaveResult {
   updatedAt?: number | null;
 }
 
+export interface SaveBackupSummary {
+  id: number;
+  version: number;
+  reason: string;
+  createdAt: number;
+  summary: AdminUserSaveSummary | null;
+}
+
 export interface AccountActions {
   register: (username: string, password: string, bindLocalGuestSave: boolean) => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   manualSyncNow: () => Promise<void>;
+  applyServerSave?: (nextSave: SaveData, updatedAt: number) => void;
 }
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -246,6 +255,24 @@ export async function apiPushSave(
         ? record.saveUpdatedAt
         : Date.now();
   return { ok: true, updatedAt };
+}
+
+export async function apiListSaveBackups(): Promise<SaveBackupSummary[]> {
+  const payload = await apiRequest<{ backups?: SaveBackupSummary[] }>('/api/save/backups');
+  return Array.isArray(payload.backups) ? payload.backups : [];
+}
+
+export async function apiRestoreSaveBackup(
+  backupId: number,
+): Promise<{ save: SaveData; updatedAt: number }> {
+  const payload = await apiRequest<{ save: unknown; updatedAt: number }>(
+    `/api/save/backups/${backupId}/restore`,
+    { method: 'POST' },
+  );
+  return {
+    save: normalizeSave(payload.save),
+    updatedAt: typeof payload.updatedAt === 'number' ? payload.updatedAt : Date.now(),
+  };
 }
 
 export async function apiAdminListUsers(): Promise<AdminUserRow[]> {

@@ -128,6 +128,13 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     startX: 0,
     startOffset: 0,
   });
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ active: boolean; startDist: number; startScale: number; anchorWorldX: number }>({
+    active: false,
+    startDist: 0,
+    startScale: 0.58,
+    anchorWorldX: 0,
+  });
 
   // Load shared PONOS UI & FX atlases once
   useEffect(() => {
@@ -617,27 +624,83 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     soundManager.unlockFromGesture();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = {
-      active: true,
-      startX: e.clientX,
-      startOffset: cameraRef.current.offsetX,
-    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic events
+    }
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 2) {
+      const [p1, p2] = [...pointersRef.current.values()];
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const rect = e.currentTarget.getBoundingClientRect();
+      const stageScale = rect.width > 0 ? rect.width / CANVAS_W : 1;
+      const midCanvasX = ((p1.x + p2.x) / 2 - rect.left) / stageScale;
+      const cam = cameraRef.current;
+      dragRef.current.active = false;
+      pinchRef.current = {
+        active: true,
+        startDist: Math.max(10, dist),
+        startScale: cam.scale,
+        anchorWorldX: cam.offsetX + midCanvasX / cam.scale,
+      };
+      return;
+    }
+
+    if (pointersRef.current.size === 1) {
+      pinchRef.current.active = false;
+      dragRef.current = {
+        active: true,
+        startX: e.clientX,
+        startOffset: cameraRef.current.offsetX,
+      };
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!dragRef.current.active || !engineRef.current) return;
+    if (!engineRef.current) return;
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     const stageScale = rect.width > 0 ? rect.width / CANVAS_W : 1;
-    const dx = (e.clientX - dragRef.current.startX) / stageScale;
     const cam = cameraRef.current;
+
+    if (pinchRef.current.active && pointersRef.current.size >= 2) {
+      const [p1, p2] = [...pointersRef.current.values()];
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const ratio = dist / pinchRef.current.startDist;
+      const nextScale = Math.max(0.38, Math.min(1.05, +(pinchRef.current.startScale * ratio).toFixed(3)));
+      const midCanvasX = ((p1.x + p2.x) / 2 - rect.left) / stageScale;
+      cam.scale = nextScale;
+      const maxOffset = Math.max(0, engineRef.current.stageWidth - CANVAS_W / nextScale);
+      cam.offsetX = Math.max(0, Math.min(maxOffset, pinchRef.current.anchorWorldX - midCanvasX / nextScale));
+      return;
+    }
+
+    if (!dragRef.current.active) return;
+    const dx = (e.clientX - dragRef.current.startX) / stageScale;
     const visibleWorld = CANVAS_W / cam.scale;
     const maxOffset = Math.max(0, engineRef.current.stageWidth - visibleWorld);
     cam.offsetX = Math.max(0, Math.min(maxOffset, dragRef.current.startOffset - dx / cam.scale));
   };
 
-  const handlePointerUp = () => {
-    dragRef.current.active = false;
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) {
+      pinchRef.current.active = false;
+    }
+    if (pointersRef.current.size === 1) {
+      const [remaining] = [...pointersRef.current.values()];
+      dragRef.current = {
+        active: true,
+        startX: remaining.x,
+        startOffset: cameraRef.current.offsetX,
+      };
+    } else {
+      dragRef.current.active = false;
+    }
   };
 
   if (unitsReq.error || enemiesReq.error || chaptersReq.error) {
@@ -700,6 +763,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
         width={CANVAS_W}
         height={CANVAS_H}
         className="bc-battle-canvas"
+        style={{ touchAction: 'none' }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

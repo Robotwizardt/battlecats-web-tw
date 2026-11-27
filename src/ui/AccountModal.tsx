@@ -3,9 +3,12 @@ import {
   apiAdminListUsers,
   apiAdminSetRole,
   apiChangePassword,
+  apiListSaveBackups,
+  apiRestoreSaveBackup,
   type AccountActions,
   type AdminUserRow,
   type AuthUser,
+  type SaveBackupSummary,
   type SyncStatus,
   type UserRole,
 } from '../game/authStore';
@@ -64,9 +67,57 @@ export function AccountModal({
   login,
   logout,
   manualSyncNow,
+  applyServerSave,
 }: Props) {
   const [guestTab, setGuestTab] = useState<'login' | 'register'>('login');
   const [memberTab, setMemberTab] = useState<'profile' | 'admin'>('profile');
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const [backups, setBackups] = useState<SaveBackupSummary[]>([]);
+  const [backupsLoading, setBackupsLoading] = useState(false);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(() => Boolean(typeof document !== 'undefined' && document.fullscreenElement));
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+      } else {
+        await document.documentElement.requestFullscreen();
+        setIsFullscreen(true);
+      }
+    } catch {
+      // Fullscreen unsupported or blocked by gesture policy
+    }
+  };
+
+  const loadBackups = async () => {
+    setBackupsLoading(true);
+    try {
+      setBackups(await apiListSaveBackups());
+    } catch (error) {
+      setFormError(errorText(error));
+    } finally {
+      setBackupsLoading(false);
+    }
+  };
+
+  const handleRestoreBackup = async (backupId: number) => {
+    if (!window.confirm('確定要還原至此雲端歷史快照？目前存檔會先自動備份。')) return;
+    setBusyAction('restore');
+    setFormError(null);
+    setBackupNotice(null);
+    try {
+      const res = await apiRestoreSaveBackup(backupId);
+      applyServerSave?.(res.save, res.updatedAt);
+      setBackupNotice('已成功還原雲端歷史快照！');
+      await loadBackups();
+    } catch (error) {
+      setFormError(errorText(error));
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -82,7 +133,7 @@ export function AccountModal({
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordOk, setPasswordOk] = useState<string | null>(null);
 
-  const [busyAction, setBusyAction] = useState<'login' | 'register' | 'logout' | 'password' | null>(null);
+  const [busyAction, setBusyAction] = useState<'login' | 'register' | 'logout' | 'password' | 'restore' | null>(null);
 
   const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
@@ -259,9 +310,22 @@ export function AccountModal({
             <h2>帳號與雲端存檔</h2>
             <span>{user ? `已登入：${user.username}` : '遊客模式 · 本機存檔'}</span>
           </div>
-          <button type="button" className="account-modal-close" onClick={onClose} title="關閉">
-            ×
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {typeof document !== 'undefined' && document.fullscreenEnabled ? (
+              <button
+                type="button"
+                className="bc-gold-btn"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                onClick={() => void toggleFullscreen()}
+                title="切換全螢幕顯示"
+              >
+                {isFullscreen ? '退出全螢幕' : '全螢幕'}
+              </button>
+            ) : null}
+            <button type="button" className="account-modal-close" onClick={onClose} title="關閉">
+              ×
+            </button>
+          </div>
         </div>
 
         <div className="account-modal-body">
@@ -535,6 +599,83 @@ export function AccountModal({
                         {syncStatus === 'syncing' ? '同步中…' : '立即同步雲端'}
                       </button>
                     </div>
+                  </div>
+
+                  <div className="account-password-card" style={{ gap: 10 }}>
+                    <div className="account-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <div>
+                        <h3>雲端歷史快照（防誤刪回檔）</h3>
+                        <p>系統自動保留最近 5 份雲端存檔快照，可隨時還原。</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="bc-gold-btn"
+                        disabled={backupsLoading}
+                        onClick={() => {
+                          const next = !backupsOpen;
+                          setBackupsOpen(next);
+                          if (next) void loadBackups();
+                        }}
+                      >
+                        {backupsOpen ? '收合' : '查看快照'}
+                      </button>
+                    </div>
+                    {backupNotice ? (
+                      <div className="account-alert ok" role="status">
+                        {backupNotice}
+                      </div>
+                    ) : null}
+                    {backupsOpen ? (
+                      backupsLoading ? (
+                        <div style={{ fontSize: 13, opacity: 0.75 }}>讀取快照列表中…</div>
+                      ) : backups.length === 0 ? (
+                        <div style={{ fontSize: 13, opacity: 0.75 }}>尚無歷史快照紀錄（後續同步或編輯存檔後自動產生）。</div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {backups.map((b) => (
+                            <div
+                              key={b.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 10,
+                                padding: '6px 10px',
+                                borderRadius: 8,
+                                background: 'rgba(255,255,255,0.06)',
+                                border: '1px solid rgba(255,220,160,0.2)',
+                                fontSize: 12,
+                              }}
+                            >
+                              <div>
+                                <strong>{formatTimestamp(b.createdAt)}</strong> ·{' '}
+                                <span>
+                                  {b.reason === 'before-admin-edit'
+                                    ? '後台修改前備份'
+                                    : b.reason === 'before-restore'
+                                      ? '還原前備份'
+                                      : '自動快照'}
+                                </span>
+                                {b.summary ? (
+                                  <span style={{ marginLeft: 8, opacity: 0.85 }}>
+                                    XP {b.summary.xp.toLocaleString()} · 罐頭 {b.summary.catfood.toLocaleString()} · 通關 {b.summary.clearedCount}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <button
+                                type="button"
+                                className="bc-gold-btn"
+                                style={{ padding: '3px 9px', fontSize: 12 }}
+                                disabled={busyAction !== null}
+                                onClick={() => void handleRestoreBackup(b.id)}
+                              >
+                                還原
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )
+                    ) : null}
                   </div>
 
                   <form className="account-password-card" onSubmit={handleChangePassword}>

@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 
 const scryptAsync = promisify(crypto.scrypt);
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -82,8 +83,29 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_custom_stages_pub ON custom_stages(published, sort_order, id);
 
+  CREATE TABLE IF NOT EXISTS save_backups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    save_json TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 13,
+    reason TEXT NOT NULL DEFAULT 'auto',
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS admin_audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    actor_username TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    detail_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL
+  );
+
   CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
+  CREATE INDEX IF NOT EXISTS idx_save_backups_user_time ON save_backups(user_id, created_at DESC, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_admin_audit_created_at ON admin_audit_logs(created_at DESC, id DESC);
 `);
 
 // ---------------------------------------------------------------------------
@@ -495,6 +517,61 @@ function forceSandboxOffForUser(userId) {
     );
   } catch {
     // Ignore unreadable legacy saves.
+  }
+}
+
+const MAX_BACKUPS_PER_USER = 5;
+const AUTO_BACKUP_MIN_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_AUDIT_LOG_ROWS = 500;
+
+function createSaveBackup(userId, saveJson, version, reason = 'auto', minIntervalMs = 0) {
+  if (!saveJson || typeof saveJson !== 'string') return false;
+  const now = Date.now();
+  try {
+    if (minIntervalMs > 0) {
+      const latest = db
+        .prepare('SELECT created_at FROM save_backups WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1')
+        .get(userId);
+      if (latest && now - Number(latest.created_at) < minIntervalMs) {
+        return false;
+      }
+    }
+    db.prepare(
+      'INSERT INTO save_backups (user_id, save_json, version, reason, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(userId, saveJson, Number(version) || 13, String(reason).slice(0, 40), now);
+    db.prepare(
+      `DELETE FROM save_backups
+       WHERE user_id = ? AND id NOT IN (
+         SELECT id FROM save_backups WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
+       )`
+    ).run(userId, userId, MAX_BACKUPS_PER_USER);
+    return true;
+  } catch (err) {
+    console.error(`[backups] Failed to snapshot user=${userId}: ${err.message}`);
+    return false;
+  }
+}
+
+function logAdminAudit(actorUser, action, target = '', detail = {}) {
+  try {
+    const detailJson = JSON.stringify(detail ?? {}).slice(0, 2048);
+    db.prepare(
+      'INSERT INTO admin_audit_logs (actor_user_id, actor_username, action, target, detail_json, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(
+      actorUser?.id ?? null,
+      String(actorUser?.username ?? 'system'),
+      String(action).slice(0, 64),
+      String(target).slice(0, 128),
+      detailJson,
+      Date.now(),
+    );
+    db.prepare(
+      `DELETE FROM admin_audit_logs WHERE id NOT IN (
+         SELECT id FROM admin_audit_logs ORDER BY created_at DESC, id DESC LIMIT ?
+       )`
+    ).run(MAX_AUDIT_LOG_ROWS);
+  } catch (err) {
+    console.error(`[audit] Failed to log ${action}: ${err.message}`);
   }
 }
 
@@ -1119,9 +1196,112 @@ async function handleRequest(req, res) {
       return;
     }
 
+    const prevRow = db.prepare('SELECT save_json, version FROM saves WHERE user_id = ?').get(auth.user.id);
+    if (prevRow && prevRow.save_json && prevRow.save_json !== json) {
+      createSaveBackup(auth.user.id, prevRow.save_json, prevRow.version, 'auto', AUTO_BACKUP_MIN_INTERVAL_MS);
+    }
     const now = Date.now();
     stmts.upsertSave.run(auth.user.id, json, extractSaveVersion(save), now);
     sendJson(res, 200, { ok: true, updatedAt: now, sandboxForcedOff });
+    return;
+  }
+
+  // GET /api/save/backups
+  if (pathname === '/api/save/backups' && method === 'GET') {
+    const auth = requireAuth(req);
+    const rows = db
+      .prepare('SELECT id, save_json, version, reason, created_at FROM save_backups WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?')
+      .all(auth.user.id, MAX_BACKUPS_PER_USER);
+    const backups = rows.map((row) => ({
+      id: Number(row.id),
+      version: Number(row.version),
+      reason: row.reason,
+      createdAt: Number(row.created_at),
+      summary: summarizeSaveJson(row.save_json),
+    }));
+    sendJson(res, 200, { backups });
+    return;
+  }
+
+  // POST /api/save/backups/:id/restore
+  const restoreBackupMatch = pathname.match(/^\/api\/save\/backups\/(\d+)\/restore$/);
+  if (restoreBackupMatch && method === 'POST') {
+    const auth = requireAuth(req);
+    const backupId = Number(restoreBackupMatch[1]);
+    const backup = db
+      .prepare('SELECT id, save_json, version FROM save_backups WHERE id = ? AND user_id = ?')
+      .get(backupId, auth.user.id);
+    if (!backup) {
+      sendError(res, 404, '找不到該存檔快照');
+      return;
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(backup.save_json);
+    } catch {
+      sendError(res, 500, '快照內容損壞，無法還原');
+      return;
+    }
+    const sanitized = sanitizeSaveForRole(parsed, auth.user.role);
+    const currentRow = db.prepare('SELECT save_json, version FROM saves WHERE user_id = ?').get(auth.user.id);
+    if (currentRow && currentRow.save_json) {
+      createSaveBackup(auth.user.id, currentRow.save_json, currentRow.version, 'before-restore', 0);
+    }
+    const restoredJson = JSON.stringify(sanitized);
+    const now = Date.now();
+    stmts.upsertSave.run(auth.user.id, restoredJson, extractSaveVersion(sanitized), now);
+    sendJson(res, 200, { ok: true, save: sanitized, updatedAt: now });
+    return;
+  }
+
+  // GET /api/admin/audit-logs
+  if (pathname === '/api/admin/audit-logs' && method === 'GET') {
+    requireAdmin(req);
+    const rows = db
+      .prepare('SELECT id, actor_user_id, actor_username, action, target, detail_json, created_at FROM admin_audit_logs ORDER BY created_at DESC, id DESC LIMIT 100')
+      .all();
+    const logs = rows.map((row) => {
+      let detail = {};
+      try {
+        detail = JSON.parse(row.detail_json || '{}');
+      } catch {
+        detail = {};
+      }
+      return {
+        id: Number(row.id),
+        actorUserId: row.actor_user_id == null ? null : Number(row.actor_user_id),
+        actorUsername: row.actor_username,
+        action: row.action,
+        target: row.target,
+        detail,
+        createdAt: Number(row.created_at),
+      };
+    });
+    sendJson(res, 200, { logs });
+    return;
+  }
+
+  // GET /api/admin/db-backup
+  if (pathname === '/api/admin/db-backup' && method === 'GET') {
+    const auth = requireAdmin(req);
+    const tmpFile = path.join(os.tmpdir(), `battlecats-backup-${process.pid}-${Date.now()}.db`);
+    try {
+      const escaped = tmpFile.replace(/'/g, "''");
+      db.exec(`VACUUM INTO '${escaped}'`);
+      const buf = fs.readFileSync(tmpFile);
+      logAdminAudit(auth.user, 'db.backup', 'battlecats.db', { bytes: buf.length });
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="battlecats-db-${stamp}.sqlite"`,
+        'Content-Length': String(buf.length),
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(buf);
+    } finally {
+      fs.rmSync(tmpFile, { force: true });
+    }
     return;
   }
 
@@ -1143,7 +1323,7 @@ async function handleRequest(req, res) {
 
   // POST /api/admin/users
   if (pathname === '/api/admin/users' && method === 'POST') {
-    requireAdmin(req);
+    const auth = requireAdmin(req);
     const body = await readJsonBody(req);
     const username = normalizeUsername(body.username);
     const password = body.password;
@@ -1179,6 +1359,7 @@ async function handleRequest(req, res) {
       throw err;
     }
 
+    logAdminAudit(auth.user, 'user.create', username, { userId, role });
     sendJson(res, 201, {
       ok: true,
       user: {
@@ -1233,6 +1414,7 @@ async function handleRequest(req, res) {
     }
 
     const row = stmts.customStageById.get(stageId);
+    logAdminAudit(auth.user, 'stage.create', row.code, { id: stageId, name: row.name });
     sendJson(res, 201, { ok: true, stage: customStageResponse(row) });
     return;
   }
@@ -1240,7 +1422,7 @@ async function handleRequest(req, res) {
   // PUT/DELETE /api/admin/stages/:id
   const stageIdMatch = pathname.match(/^\/api\/admin\/stages\/(\d+)$/);
   if (stageIdMatch && (method === 'PUT' || method === 'DELETE')) {
-    requireAdmin(req);
+    const auth = requireAdmin(req);
     const stageId = Number(stageIdMatch[1]);
     const existingRow = stmts.customStageById.get(stageId);
     if (!existingRow) {
@@ -1250,6 +1432,7 @@ async function handleRequest(req, res) {
 
     if (method === 'DELETE') {
       stmts.deleteCustomStage.run(stageId);
+      logAdminAudit(auth.user, 'stage.delete', existingRow.code, { id: stageId, name: existingRow.name });
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -1279,6 +1462,7 @@ async function handleRequest(req, res) {
     }
 
     const row = stmts.customStageById.get(stageId);
+    logAdminAudit(auth.user, 'stage.update', row.code, { id: stageId, name: row.name });
     sendJson(res, 200, { ok: true, stage: customStageResponse(row) });
     return;
   }
@@ -1286,7 +1470,7 @@ async function handleRequest(req, res) {
   // POST /api/admin/users/:id/role
   const roleMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/role$/);
   if (roleMatch && method === 'POST') {
-    requireAdmin(req);
+    const auth = requireAdmin(req);
     const body = await readJsonBody(req);
     if (body.role !== 'user' && body.role !== 'admin') {
       sendError(res, 400, '無效的角色');
@@ -1321,6 +1505,7 @@ async function handleRequest(req, res) {
       throw err;
     }
 
+    logAdminAudit(auth.user, 'user.role.update', target.username, { targetUserId: Number(target.id), role: body.role });
     sendJson(res, 200, {
       ok: true,
       user: { id: Number(target.id), username: target.username, role: body.role },
@@ -1331,7 +1516,7 @@ async function handleRequest(req, res) {
   // GET/PUT /api/admin/users/:id/save
   const userSaveMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/save$/);
   if (userSaveMatch && (method === 'GET' || method === 'PUT')) {
-    requireAdmin(req);
+    const auth = requireAdmin(req);
     const targetId = Number(userSaveMatch[1]);
     const target = stmts.adminUserDetail.get(targetId);
     if (!target) {
@@ -1366,8 +1551,13 @@ async function handleRequest(req, res) {
       sendError(res, 413, '存檔內容過大');
       return;
     }
+    const prevRow = db.prepare('SELECT save_json, version FROM saves WHERE user_id = ?').get(targetId);
+    if (prevRow && prevRow.save_json) {
+      createSaveBackup(targetId, prevRow.save_json, prevRow.version, 'before-admin-edit', 0);
+    }
     const now = Date.now();
     stmts.upsertSave.run(targetId, json, extractSaveVersion(sanitized), now);
+    logAdminAudit(auth.user, 'user.save.update', target.username, { targetUserId: targetId, bytes: Buffer.byteLength(json, 'utf8') });
     sendJson(res, 200, { ok: true, save: sanitized, updatedAt: now });
     return;
   }
@@ -1389,6 +1579,7 @@ async function handleRequest(req, res) {
     }
 
     stmts.updatePassword.run(await hashPassword(body.newPassword), targetId);
+    logAdminAudit(auth.user, 'user.password.reset', target.username, { targetUserId: targetId });
     if (targetId === auth.user.id) {
       stmts.deleteOtherSessionsForUser.run(targetId, auth.tokenHash);
     } else {
@@ -1401,7 +1592,7 @@ async function handleRequest(req, res) {
   // POST /api/admin/users/:id/logout-all
   const logoutAllMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/logout-all$/);
   if (logoutAllMatch && method === 'POST') {
-    requireAdmin(req);
+    const auth = requireAdmin(req);
     const targetId = Number(logoutAllMatch[1]);
     const target = stmts.userById.get(targetId);
     if (!target) {
@@ -1409,6 +1600,7 @@ async function handleRequest(req, res) {
       return;
     }
     stmts.deleteSessionsForUser.run(targetId);
+    logAdminAudit(auth.user, 'user.logout_all', target.username, { targetUserId: targetId });
     sendJson(res, 200, { ok: true });
     return;
   }
@@ -1440,6 +1632,7 @@ async function handleRequest(req, res) {
       }
       stmts.deleteUser.run(targetId);
       db.exec('COMMIT');
+      logAdminAudit(auth.user, 'user.delete', target.username, { targetUserId: targetId, role: target.role });
     } catch (err) {
       try {
         db.exec('ROLLBACK');

@@ -183,6 +183,46 @@ test('Server API integration: health, auth, save conflict (409), RBAC, admin & c
     const meNew = await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: userCookie2 } });
     const meNewData = await meNew.json();
     assert.equal(meNewData.user?.username, 'player01');
+
+    // 7. Admin save edit creates mandatory pre-edit backup snapshot & player can list + restore it
+    const adminEditSaveRes = await fetch(`${baseUrl}/api/admin/users/${regData.user.id}/save`, {
+      method: 'PUT',
+      headers: { ...originHeaders, Cookie: adminCookie },
+      body: JSON.stringify({ save: { version: 13, xp: 77777 } }),
+    });
+    assert.equal(adminEditSaveRes.status, 200);
+
+    const backupsRes = await fetch(`${baseUrl}/api/save/backups`, { headers: { Cookie: userCookie2 } });
+    assert.equal(backupsRes.status, 200);
+    const backupsData = await backupsRes.json();
+    assert.ok(backupsData.backups.length >= 1, 'Expected at least 1 pre-admin-edit backup');
+    assert.equal(backupsData.backups[0].reason, 'before-admin-edit');
+
+    const restoreRes = await fetch(`${baseUrl}/api/save/backups/${backupsData.backups[0].id}/restore`, {
+      method: 'POST',
+      headers: { ...originHeaders, Cookie: userCookie2 },
+    });
+    assert.equal(restoreRes.status, 200);
+    const restoreData = await restoreRes.json();
+    assert.equal(restoreData.save.xp, 1000, 'Restored backup should revert xp back to 1000');
+
+    // 8. Admin audit logs record stage creation + save edit; regular user gets 403
+    const userAudit403 = await fetch(`${baseUrl}/api/admin/audit-logs`, { headers: { Cookie: userCookie2 } });
+    assert.equal(userAudit403.status, 403);
+    const adminAuditRes = await fetch(`${baseUrl}/api/admin/audit-logs`, { headers: { Cookie: adminCookie } });
+    assert.equal(adminAuditRes.status, 200);
+    const auditData = await adminAuditRes.json();
+    const actions = auditData.logs.map((l) => l.action);
+    assert.ok(actions.includes('stage.create'), `Expected stage.create in audit logs: ${actions}`);
+    assert.ok(actions.includes('user.save.update'), `Expected user.save.update in audit logs: ${actions}`);
+
+    // 9. Admin SQLite hot backup via VACUUM INTO returns valid SQLite header; regular user gets 403
+    const userBackup403 = await fetch(`${baseUrl}/api/admin/db-backup`, { headers: { Cookie: userCookie2 } });
+    assert.equal(userBackup403.status, 403);
+    const dbBackupRes = await fetch(`${baseUrl}/api/admin/db-backup`, { headers: { Cookie: adminCookie } });
+    assert.equal(dbBackupRes.status, 200);
+    const dbBuf = Buffer.from(await dbBackupRes.arrayBuffer());
+    assert.equal(dbBuf.subarray(0, 16).toString('utf8'), 'SQLite format 3\0');
   } finally {
     child.kill('SIGTERM');
     await new Promise((r) => child.once('exit', r));

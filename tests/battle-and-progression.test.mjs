@@ -37,6 +37,7 @@ async function loadTsBundle() {
         unequipTalentOrbInSave,
         combineTalentOrbsInSave,
         claimUserRankRewardInSave,
+        upgradeCatBulkInSave,
         upgradeCannonInSave,
         upgradeOtotoPartInSave,
         applyArchiveVictoryToSave,
@@ -549,4 +550,28 @@ test('Anim engine: evaluateTrack binary search & evaluatePose frame cache reuse'
   // Exact same array reference returned from WeakMap pose cache
   assert.strictEqual(pose1, pose2);
   assert.equal(pose1[0].matrix[4], 50);
+});
+
+
+test('Bulk upgrade (+10): spends exact XP and respects level cap', async () => {
+  const { createDefaultSave, upgradeCatBulkInSave } = await modPromise;
+  const units = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/units.json'), 'utf8'));
+  const cat0 = units.find((u) => u.assetId === 0);
+  assert.ok(cat0);
+
+  let save = createDefaultSave();
+  save.sandboxMode = false;
+  save.xp = 1_000_000;
+  save.catLevels[0] = 1;
+  // Default cap without EoC1 Moon clear is Lv.10, so +10 from Lv.1 should gain exactly 9 levels (to Lv.10)
+  const bulk1 = upgradeCatBulkInSave(save, cat0, 10);
+  assert.equal(bulk1.ok, true);
+  assert.equal(bulk1.levelsGained, 9);
+  assert.equal(bulk1.next.catLevels[0], 10);
+  assert.ok(bulk1.xpSpent > 0 && bulk1.next.xp === save.xp - bulk1.xpSpent);
+
+  // Calling again at cap must return ok=false, 0 levels
+  const bulk2 = upgradeCatBulkInSave(bulk1.next, cat0, 10);
+  assert.equal(bulk2.ok, false);
+  assert.equal(bulk2.levelsGained, 0);
 });

@@ -9641,6 +9641,18 @@ button {
   cursor: pointer;
 }
 
+.ponos-upg-mini-pill.bulk10 {
+  background: linear-gradient(180deg, #ffe57f 0%, #f5a623 60%, #d47a00 100%);
+  color: #241200;
+  border: 2px solid #000;
+  font-weight: 900;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.65);
+}
+.ponos-upg-mini-pill.bulk10:hover {
+  filter: brightness(1.08);
+}
+
 .ponos-upg-mini-pill.evolve {
   background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
 }

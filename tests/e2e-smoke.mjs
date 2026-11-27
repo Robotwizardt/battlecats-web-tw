@@ -139,9 +139,26 @@ async function run() {
     assert.match(toastText || '', /編隊不可為空/);
     await page.screenshot({ path: path.join(SHOTS_DIR, '02-map-empty-guard.png') });
 
-    // 3. Upgrade screen + Orb #0 modal
+    // 2b. Stage enemy preview modal on WorldMap
+    await page.locator('button.bc-stage-preview-btn').first().click();
+    await page.locator('.bc-stage-preview-modal').waitFor({ state: 'visible', timeout: 5000 });
+    const previewText = await page.locator('.bc-stage-preview-modal').textContent();
+    assert.match(previewText || '', /敵人情報/);
+    await page.screenshot({ path: path.join(SHOTS_DIR, '02b-map-enemy-preview.png') });
+    await page.locator('.bc-stage-preview-close').click();
+
+    // 3. Upgrade screen + bulk +10 button check (seed cat 0 at Lv.1 with ample XP)
+    await page.evaluate(() => {
+      const save = JSON.parse(localStorage.getItem('nyanko_web_tw_1570_save_v1') || '{}');
+      save.catLevels[0] = 1;
+      save.xp = 500000;
+      localStorage.setItem('nyanko_web_tw_1570_save_v1', JSON.stringify(save));
+    });
     await page.goto(`${baseUrl}/#upgrade`, { waitUntil: 'domcontentloaded' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(900);
+    const bulkVisible = await page.locator('button.ponos-upg-mini-pill.bulk10').isVisible();
+    assert.equal(bulkVisible, true, 'Bulk +N upgrade pill should be visible for Lv.1 cat with ample XP');
     await page.screenshot({ path: path.join(SHOTS_DIR, '03-upgrade.png') });
 
     // 4. Populate lineup and launch Battle + verify MP3 audio response & canvas rendering

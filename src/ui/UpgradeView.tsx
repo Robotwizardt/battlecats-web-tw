@@ -27,6 +27,7 @@ import {
   normalizeSave,
   resolveStorageItemInSave,
   synthesizeCatfruitInSave,
+  upgradeCatBulkInSave,
   upgradeCatInSave,
   upgradeTalentInSave,
   upgradeTechInSave,
@@ -428,6 +429,23 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 <SpriteCut cut={IMG022.powerUpText} scale={0.76} />
               </span>
             </button>
+
+            {canBuy && lv + 1 < cap ? (
+              <button
+                type="button"
+                className="ponos-upg-mini-pill bulk10"
+                title="最多連續升級 10 級（依持有 XP 與等級上限自動停止）"
+                onClick={() => {
+                  const res = upgradeCatBulkInSave(save, unit, 10);
+                  if (res.ok) {
+                    updateSave(() => res.next);
+                    flash(`${form.name} 連續升級 +${res.levelsGained}（花費 ${res.xpSpent.toLocaleString()} XP）`);
+                  }
+                }}
+              >
+                +{Math.min(10, cap - lv)}
+              </button>
+            ) : null}
 
             {(hasRecipe && !tfUnlocked) || (hasUfRecipe && tfUnlocked && !ufUnlocked) ? (
               <button

@@ -1,0 +1,17 @@
+{
+  "name": "貓咪大戰爭 TW 15.7.0",
+  "short_name": "貓咪大戰爭",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#1a140e",
+  "theme_color": "#f5a623",
+  "icons": [
+    {
+      "src": "/assets/units/uni000_f00.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

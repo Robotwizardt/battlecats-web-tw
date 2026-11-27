@@ -458,7 +458,7 @@ export default function App() {
             authReady={authReady}
             syncStatus={syncStatus}
             lastSyncedAt={lastSyncedAt}
-            account={{ register, login, logout, manualSyncNow }}
+            account={{ register, login, logout, manualSyncNow, applyServerSave }}
             onStart={() => {
               soundManager.unlockFromGesture();
               soundManager.playBgm(0);
@@ -503,7 +503,7 @@ export default function App() {
             user={user}
             syncStatus={syncStatus}
             lastSyncedAt={lastSyncedAt}
-            account={{ register, login, logout, manualSyncNow }}
+            account={{ register, login, logout, manualSyncNow, applyServerSave }}
             chapterIdx={chapterIdx}
             onEnterMap={() => {
               setActiveCatfruitStage(null);

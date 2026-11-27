@@ -5,7 +5,10 @@ import {
   apiAdminCreateStage,
   apiAdminCreateUser,
   apiAdminDeleteStage,
+  ADMIN_DB_BACKUP_URL,
+  apiAdminAuditLogs,
   apiAdminDeleteUser,
+  type AdminAuditLogRow,
   apiAdminGetUserSave,
   apiAdminListStages,
   apiAdminListUsersDetailed,
@@ -50,7 +53,7 @@ export interface AdminConsoleProps {
   onOwnSaveUpdated: (nextSave: SaveData, updatedAt: number) => void;
 }
 
-type AdminTab = 'stages' | 'accounts';
+type AdminTab = 'stages' | 'accounts' | 'ops';
 type AccountSubTab = 'basics' | 'items' | 'units' | 'json';
 type TimeUnit = 's' | 'f';
 type ToastTone = 'ok' | 'err';
@@ -539,6 +542,13 @@ export function AdminConsoleScreen({
           >
             帳號與道具管理
           </button>
+          <button
+            type="button"
+            className={`bc-admin-mode-tab ${tab === 'ops' ? 'is-active' : ''}`}
+            onClick={() => setTab('ops')}
+          >
+            審計與備份
+          </button>
         </nav>
 
         <div className="bc-admin-header-right">
@@ -576,6 +586,9 @@ export function AdminConsoleScreen({
           onOwnSaveUpdated={onOwnSaveUpdated}
           notify={notify}
         />
+      </div>
+      <div className={`bc-admin-tab-panel ${tab === 'ops' ? 'is-active' : ''}`}>
+        <OpsAuditTab active={tab === 'ops'} notify={notify} />
       </div>
 
       {toast ? (
@@ -3249,6 +3262,125 @@ function AccountsTab({
           </div>
         </AdminModal>
       ) : null}
+    </div>
+  );
+}
+
+
+function OpsAuditTab({
+  active,
+  notify,
+}: {
+  active: boolean;
+  notify: (message: string, tone?: ToastTone) => void;
+}) {
+  const [logs, setLogs] = useState<AdminAuditLogRow[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const loadLogs = useCallback(async () => {
+    setLoading(true);
+    try {
+      setLogs(await apiAdminAuditLogs());
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '無法讀取審計日誌', 'err');
+    } finally {
+      setLoading(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    if (active) void loadLogs();
+  }, [active, loadLogs]);
+
+  return (
+    <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 16, height: '100%', overflow: 'auto' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          padding: '14px 18px',
+          borderRadius: 12,
+          background: 'rgba(255,255,255,0.04)',
+          border: '1px solid rgba(255,255,255,0.1)',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div>
+          <h3 style={{ margin: 0, fontSize: 16 }}>SQLite 線上一致性熱備份</h3>
+          <p style={{ margin: '4px 0 0', fontSize: 12, opacity: 0.78 }}>
+            使用 SQLite VACUUM INTO 生成完整快照，包含帳號、雲端存檔、歷史快照、自訂關卡與審計日誌，下載不鎖表。
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <a
+            href={ADMIN_DB_BACKUP_URL}
+            download
+            className="bc-admin-btn bc-admin-btn--gold"
+            style={{ textDecoration: 'none' }}
+          >
+            下載資料庫備份 (.sqlite)
+          </a>
+          <button
+            type="button"
+            className="bc-admin-btn"
+            disabled={loading}
+            onClick={() => void loadLogs()}
+          >
+            {loading ? '讀取中…' : '重新整理日誌'}
+          </button>
+        </div>
+      </div>
+
+      <div
+        style={{
+          borderRadius: 12,
+          border: '1px solid rgba(255,255,255,0.1)',
+          background: 'rgba(0,0,0,0.22)',
+          overflow: 'auto',
+          flex: 1,
+        }}
+      >
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <thead>
+            <tr style={{ textAlign: 'left', borderBottom: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)' }}>
+              <th style={{ padding: '10px 12px' }}>時間</th>
+              <th style={{ padding: '10px 12px' }}>操作管理員</th>
+              <th style={{ padding: '10px 12px' }}>動作</th>
+              <th style={{ padding: '10px 12px' }}>目標</th>
+              <th style={{ padding: '10px 12px' }}>詳情</th>
+            </tr>
+          </thead>
+          <tbody>
+            {logs.length === 0 ? (
+              <tr>
+                <td colSpan={5} style={{ padding: 18, textAlign: 'center', opacity: 0.7 }}>
+                  {loading ? '載入審計日誌中…' : '尚無管理員操作紀錄'}
+                </td>
+              </tr>
+            ) : (
+              logs.map((row) => (
+                <tr key={row.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                  <td style={{ padding: '8px 12px', whiteSpace: 'nowrap', opacity: 0.85 }}>
+                    {new Date(row.createdAt).toLocaleString('zh-TW', { hour12: false })}
+                  </td>
+                  <td style={{ padding: '8px 12px', fontWeight: 700 }}>{row.actorUsername}</td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <code style={{ padding: '2px 6px', borderRadius: 4, background: 'rgba(245,166,35,0.16)', color: '#ffd479' }}>
+                      {row.action}
+                    </code>
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>{row.target || '-'}</td>
+                  <td style={{ padding: '8px 12px', fontSize: 12, opacity: 0.8, maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {JSON.stringify(row.detail)}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
