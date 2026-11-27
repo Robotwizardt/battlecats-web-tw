@@ -35,6 +35,7 @@ import {
   type SaveData,
 } from '../game/saveStore';
 import { getCatOrbSlots } from '../game/talentOrbs';
+import { applyTalentsToUnit } from '../game/talents';
 import type { GameItemDef, TalentDef, TalentOrbsData, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { TalentOrbModal } from './TalentOrbModal';
@@ -393,16 +394,19 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     const form = unit.forms[fi];
     const maxForm = getUnlockedMaxForm(effLv, unit.forms.length, save.sandboxMode, unit, save);
     const cost = getCatUpgradeCost(unit, lv, cap);
-    const curStats = computeCatStats(unit, form, effLv, 1.0, 1.0);
+    const unitTalents = talentsData[String(unit.assetId)] ?? [];
+    const enhancedUnit = applyTalentsToUnit(unit, fi, unitTalents, save.catTalents[unit.assetId]);
+    const enhancedForm = enhancedUnit.forms[fi] ?? form;
+    const curStats = computeCatStats(enhancedUnit, enhancedForm, effLv, 1.0, 1.0);
+    const totalAtk = curStats.attacks.reduce((sum, a) => sum + a.damage, 0);
     const canBuy = cost !== null && (save.sandboxMode || save.xp >= cost);
     const tfUnlocked = hasTrueFormUnlocked(save, unit);
     const ufUnlocked = hasUltraFormUnlocked(save, unit);
     const hasRecipe = Boolean(unit.trueFormEvolve && unit.forms.length >= 3);
     const hasUfRecipe = Boolean(unit.ultraFormEvolve && unit.forms.length >= 4);
-    const unitTalents = talentsData[String(unit.assetId)] ?? [];
     const hasCatseye = Boolean(RARITY_CATSEYE_ID[unit.rarity]);
     const orbSlots = getCatOrbSlots(unit.assetId, orbsReq.data);
-    const equippedOrbs = (save.catEquippedOrbs?.[unit.assetId] ?? []).filter((id) => typeof id === 'number' && id > 0);
+    const equippedOrbs = (save.catEquippedOrbs?.[unit.assetId] ?? []).filter((id) => typeof id === 'number' && id >= 0);
     const spentTalentLvs = Object.values(save.catTalents[unit.assetId] ?? {}).reduce((a, b) => a + b, 0);
     const capHint = getNextLevelCapHint(save, unit, userRank);
 
@@ -514,8 +518,17 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               </div>
             ) : null}
             <span>HP {curStats.hp.toLocaleString()}</span>
-            <span>ATK {(curStats.attacks[0]?.damage ?? 0).toLocaleString()}</span>
-            <span>射程 {form.range ?? 140}</span>
+            <span
+              title={
+                curStats.attacks.length > 1
+                  ? `多段攻擊：${curStats.attacks.map((a) => a.damage.toLocaleString()).join(' + ')}`
+                  : undefined
+              }
+            >
+              ATK {totalAtk.toLocaleString()}
+              {curStats.attacks.length > 1 ? ` (${curStats.attacks.length}段)` : ''}
+            </span>
+            <span>射程 {enhancedForm.range ?? 140}</span>
             <span>成本 {curStats.cost}元</span>
             {capHint ? <span className="cap-hint">上限提示：{capHint}</span> : null}
           </div>
@@ -1188,14 +1201,14 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
           <div className="bc-evolve-modal" onClick={(e) => e.stopPropagation()}>
             <h2>四階終極進化 · {ultraModalUnit.forms[3]?.name ?? ultraModalUnit.name}</h2>
             <div className="bc-evolve-preview">
-              <div className="bc-evolve-form">
+              <div className="evo-form-box">
                 {ultraModalUnit.forms[2]?.icon ? <img src={ultraModalUnit.forms[2].icon} alt="" /> : null}
                 <span>{ultraModalUnit.forms[2]?.name}</span>
               </div>
-              <span className="bc-evolve-arrow">→</span>
-              <div className="bc-evolve-form target">
+              <span className="evo-arrow">→</span>
+              <div className="evo-form-box target">
                 {ultraModalUnit.forms[3]?.icon ? <img src={ultraModalUnit.forms[3].icon} alt="" /> : null}
-                <b>{ultraModalUnit.forms[3]?.name}</b>
+                <span>{ultraModalUnit.forms[3]?.name}</span>
               </div>
             </div>
 
@@ -1215,9 +1228,9 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
                 const have = save.items[m.itemId] ?? 0;
                 const ok = save.sandboxMode || have >= m.count;
                 return (
-                  <div key={m.itemId} className={`bc-evolve-mat ${ok ? 'ok' : 'short'}`}>
-                    <ItemIcon src={it?.icon} alt={it?.name ?? ''} size={28} />
-                    <span>{it?.name ?? `#${m.itemId}`}</span>
+                  <div key={m.itemId} className={`evo-mat-slot ${ok ? 'ok' : 'lack'}`}>
+                    <ItemIcon src={it?.icon} alt={it?.name ?? ''} size={42} fallback={<span>#{m.itemId}</span>} />
+                    <div className="mat-name">{it?.name ?? `素材 #${m.itemId}`}</div>
                     <b>
                       {have} / {m.count}
                     </b>

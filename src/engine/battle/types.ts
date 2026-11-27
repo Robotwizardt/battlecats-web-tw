@@ -142,7 +142,10 @@ export interface WaveProjectile {
   isMini: boolean;
   attackerAbilities: CombatAbilities;
   attackerTargets: string[];
+  attackerTraits?: string[];
   attackerCursed: boolean;
+  attackerStrengthened?: boolean;
+  attackerWeakenMult?: number | null;
   hitUids: Set<number>;
   blocked: boolean;
 }
@@ -157,7 +160,10 @@ export interface SurgeField {
   isMini?: boolean;
   attackerAbilities: CombatAbilities;
   attackerTargets: string[];
+  attackerTraits?: string[];
   attackerCursed: boolean;
+  attackerStrengthened?: boolean;
+  attackerWeakenMult?: number | null;
   counteredUids: Set<number>;
 }
 
@@ -170,7 +176,10 @@ export interface ExplosionField {
   damage: number;
   attackerAbilities: CombatAbilities;
   attackerTargets: string[];
+  attackerTraits?: string[];
   attackerCursed: boolean;
+  attackerStrengthened?: boolean;
+  attackerWeakenMult?: number | null;
   hitUids: Set<number>;
 }
 

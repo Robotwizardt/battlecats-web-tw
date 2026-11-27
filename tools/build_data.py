@@ -291,13 +291,17 @@ def extract_cat_combat_abilities(cs: CatStats, raw_data: list[Optional[int]] | N
         ab["surge"] = {
             "prob": prob_percent(cs.surge),
             "level": int(getattr(cs.surge, "level", 1) or 1),
-            "start": int(getattr(cs.surge, "start", 0) or 0),
-            "range": int(getattr(cs.surge, "range", 0) or 0),
+            "start": round(int(getattr(cs.surge, "start", 0) or 0) / 4),
+            "range": round(int(getattr(cs.surge, "range", 0) or 0) / 4),
         }
     if cs.strengthen and int(getattr(cs.strengthen, "hp_percent", 0) or 0) > 0:
         ab["strengthen"] = {
             "hpPercent": int(cs.strengthen.hp_percent or 0),
-            "multiplier": int(getattr(cs.strengthen, "multiplier", 0) or 0),
+            "multiplier": int(
+                getattr(cs.strengthen, "multiplier_percent", None)
+                or getattr(cs.strengthen, "multiplier", 0)
+                or 0
+            ),
         }
     if prob_percent(cs.lethal_strike) > 0:
         ab["survive"] = {"prob": prob_percent(cs.lethal_strike)}
@@ -394,20 +398,24 @@ def extract_enemy_combat_abilities(es: EnemyStats, raw_data: list[Optional[int]]
         ab["surge"] = {
             "prob": prob_percent(es.surge),
             "level": int(getattr(es.surge, "level", 1) or 1),
-            "start": int(getattr(es.surge, "start", 0) or 0),
-            "range": int(getattr(es.surge, "range", 0) or 0),
+            "start": round(int(getattr(es.surge, "start", 0) or 0) / 4),
+            "range": round(int(getattr(es.surge, "range", 0) or 0) / 4),
         }
     if es.strengthen and int(getattr(es.strengthen, "hp_percent", 0) or 0) > 0:
         ab["strengthen"] = {
             "hpPercent": int(es.strengthen.hp_percent or 0),
-            "multiplier": int(getattr(es.strengthen, "multiplier", 0) or 0),
+            "multiplier": int(
+                getattr(es.strengthen, "multiplier_percent", None)
+                or getattr(es.strengthen, "multiplier", 0)
+                or 0
+            ),
         }
     if prob_percent(es.survive_lethal_strike) > 0:
         ab["survive"] = {"prob": prob_percent(es.survive_lethal_strike)}
     if es.burrow and int(getattr(es.burrow, "count", 0) or 0) > 0:
         ab["burrow"] = {
             "count": int(es.burrow.count or 0),
-            "distance": int(getattr(es.burrow, "distance", 0) or 0),
+            "distance": round(int(getattr(es.burrow, "distance", 0) or 0) / 4),
         }
     if es.revive and int(getattr(es.revive, "count", 0) or 0) > 0:
         ab["revive"] = {
@@ -426,8 +434,8 @@ def extract_enemy_combat_abilities(es: EnemyStats, raw_data: list[Optional[int]]
         ab["warp"] = {
             "prob": prob_percent(es.warp),
             "duration": frames_val(es.warp.time),
-            "minDist": int(getattr(es.warp, "min_distance", 0) or 0),
-            "maxDist": int(getattr(es.warp, "max_distance", 0) or 0),
+            "minDist": round(int(getattr(es.warp, "min_distance", 0) or 0) / 4),
+            "maxDist": round(int(getattr(es.warp, "max_distance", 0) or 0) / 4),
         }
     tx = getattr(es, "toxic", None)
     if tx is not None and prob_percent(tx) > 0:
@@ -1614,7 +1622,7 @@ def _orb_description(content: int, values: list[int]) -> str:
         10: f"體力低於 {v1}% 時攻擊力上升 {v0}%",
         11: f"移動速度上升 {v0}%",
         12: f"減輕波動傷害 {v0}%",
-        13: f"死亡時產生 Lv.{v0} 小烈波（{v1} 幀）",
+        13: f"死亡時有 {v0}% 機率產生 Lv.1 小烈波（{v1} 幀）",
         14: f"減輕烈波傷害 {v0}%",
         15: f"抵抗古代詛咒 {v0}%",
         16: f"減輕毒擊傷害 {v0}%",

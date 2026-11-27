@@ -83,7 +83,8 @@ export function applyTalentOrbsToUnit(
   equippedOrbIds: number[] | undefined,
   orbsData: TalentOrbsData | null | undefined,
 ): Unit {
-  if (!orbsData || !Array.isArray(equippedOrbIds) || equippedOrbIds.length === 0) return unit;
+  // Talent Orbs only take effect on True Form / Ultra Form (formIndex >= 2)
+  if (formIndex < 2 || !orbsData || !Array.isArray(equippedOrbIds) || equippedOrbIds.length === 0) return unit;
   const form = unit.forms?.[formIndex];
   if (!form) return unit;
 
@@ -93,7 +94,7 @@ export function applyTalentOrbsToUnit(
   const acc: OrbCombatEffects = {};
   let applied = 0;
   for (const orbId of equippedOrbIds) {
-    if (typeof orbId !== 'number') continue;
+    if (typeof orbId !== 'number' || orbId < 0) continue;
     const orb = orbById.get(orbId);
     if (!orb) continue;
     applyOrbEffect(acc, orb);

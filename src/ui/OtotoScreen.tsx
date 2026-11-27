@@ -93,6 +93,7 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
   const partView = (c: CannonDef, part: OtotoPart): PartView => {
     if (part === 'gun') {
       const curLv = save.cannonLevels[c.id] ?? 0;
+      const isBaseGun = c.id === 0;
       return {
         title: c.name,
         shortDesc: c.shortDesc,
@@ -100,15 +101,16 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
         icon: c.icon,
         color: c.color,
         curLv,
-        maxLv: c.maxLevel ?? c.levels?.length ?? 0,
-        recipe: c.levels?.[curLv] ?? null,
-        passive: [],
+        maxLv: isBaseGun ? curLv : (c.maxLevel ?? c.levels?.length ?? 0),
+        recipe: isBaseGun ? null : (c.levels?.[curLv] ?? null),
+        passive: isBaseGun ? ['請至「升級 → 貓咪城科技」強化'] : [],
         equipped: save.equippedCannon === c.id,
       };
     }
     if (part === 'foundation') {
       const curLv = save.foundationLevels[c.id] ?? 0;
-      const passive = [`城堡體力 +${(curLv * 2000).toLocaleString()}`];
+      const hpBonus = curLv > 0 && (c.id > 0 || curLv > 1) ? curLv * 2000 : 0;
+      const passive = [`城堡體力 +${hpBonus.toLocaleString()}`];
       if (c.foundationTrait) {
         passive.push(
           `對「${TRAIT_TW[c.foundationTrait] ?? c.foundationTrait}」城堡減傷 -${Math.min(20, curLv)}%`,
@@ -128,7 +130,8 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
       };
     }
     const curLv = save.styleLevels[c.id] ?? 0;
-    const passive = [`城堡體力 +${(curLv * 1000).toLocaleString()}`];
+    const hpBonus = curLv > 0 && (c.id > 0 || curLv > 1) ? curLv * 1000 : 0;
+    const passive = [`城堡體力 +${hpBonus.toLocaleString()}`];
     if (c.styleEffect) {
       passive.push(`${STYLE_EFFECT_TW[c.styleEffect] ?? c.styleEffect}抗性 -${Math.min(20, curLv)}%`);
     }
@@ -209,9 +212,10 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
     <div className="bc-ototo-grid">
       {cannons.map((c) => {
         const v = partView(c, part);
+        const isBaseGun = part === 'gun' && c.id === 0;
         const recipe = v.recipe;
-        const affordable = canAfford(recipe);
-        const isMax = v.maxLv > 0 && v.curLv >= v.maxLv;
+        const affordable = !isBaseGun && canAfford(recipe);
+        const isMax = !isBaseGun && v.maxLv > 0 && v.curLv >= v.maxLv;
         return (
           <div
             key={`${part}-${c.id}`}
@@ -226,7 +230,7 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
                 <div className="bc-ototo-name-row">
                   <b style={{ color: v.color }}>{v.title}</b>
                   <span className="bc-ototo-lv-tag">
-                    {v.curLv > 0 ? `Lv.${v.curLv} / ${v.maxLv}` : '未開發'}
+                    {isBaseGun ? '基本裝備' : v.curLv > 0 ? `Lv.${v.curLv} / ${v.maxLv}` : '未開發'}
                   </span>
                   {v.equipped ? <span className="bc-ototo-equipped-pill">裝備中</span> : null}
                 </div>
@@ -246,10 +250,12 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
 
             <div className="bc-ototo-recipe">
               <span className="bc-ototo-recipe-label">
-                {isMax ? '已達最高等級' : v.curLv === 0 ? '開發素材：' : `升至 Lv.${v.curLv + 1}：`}
+                {isBaseGun ? '強化方式：' : isMax ? '已達最高等級' : v.curLv === 0 ? '開發素材：' : `升至 Lv.${v.curLv + 1}：`}
               </span>
               <div className="bc-ototo-recipe-mats">
-                {isMax ? (
+                {isBaseGun ? (
+                  <span className="bc-ototo-ok">於「升級 → 貓咪城科技」強化</span>
+                ) : isMax ? (
                   <span className="bc-ototo-ok">MAX！</span>
                 ) : recipe ? (
                   renderMatPills(recipe.materials)
@@ -271,10 +277,10 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
               <button
                 type="button"
                 className="bc-gold-btn primary"
-                disabled={isMax || !recipe || !affordable}
+                disabled={isBaseGun || isMax || !recipe || !affordable}
                 onClick={() => doUpgrade(c, part)}
               >
-                {isMax ? 'MAX' : v.curLv === 0 ? '開發完成' : `升級 → Lv.${v.curLv + 1}`}
+                {isBaseGun ? '科技強化' : isMax ? 'MAX' : v.curLv === 0 ? '開發完成' : `升級 → Lv.${v.curLv + 1}`}
               </button>
             </div>
           </div>

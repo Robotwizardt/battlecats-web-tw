@@ -51,7 +51,7 @@ export interface SaveData {
   equippedStyle: number; // 0..7 — equipped Ototo Base style (裝飾)
   styleLevels: Record<number, number>; // cannonId -> style Lv (0 = not developed)
   talentOrbsOwned: Record<number, number>; // orbId -> owned count
-  catEquippedOrbs: Record<number, number[]>; // assetId -> [(slot) orbId] (0 = empty slot)
+  catEquippedOrbs: Record<number, number[]>; // assetId -> [(slot) orbId] (-1 = empty slot)
   claimedTimedRewards: Record<string, number[]>; // stageCode -> claimed score thresholds
   stageBestTimedScores: Record<string, number>; // stageCode -> best ItF timed score
   doorPullCount: number; // 福引拉繩 count -> Flower Cat at 100 pulls
@@ -63,6 +63,9 @@ export interface SaveData {
 }
 
 export const SAVE_STORAGE_KEY = 'nyanko_web_tw_1570_save_v1';
+export const EMPTY_ORB_SLOT = -1;
+const TALENT_ORB_TYPE_COUNT = 62; // 62 orb types × 5 grades (D=0..S=4) = 310 orbs in talent_orbs.json
+const TALENT_ORB_GRADE_LABELS = ['D', 'C', 'B', 'A', 'S'] as const;
 export const BASE_CAT_LEVEL_CAP = 30;
 export const MAX_CATSEYE_CAP = 50;
 export const MAX_DARK_CATSEYE_CAP = 60;
@@ -194,7 +197,7 @@ const UNIT_EXP_TIER_MULTS = [10, 20, 30, 35, 40, 45, 50, 55, 60, 65] as const;
 /** Authentic Day-1 zero-start save: begins with only Lv.1 Cat (#000) and progresses step-by-step like the real game! */
 export function createDefaultSave(): SaveData {
   return {
-    version: 12,
+    version: 13,
     xp: 0,
     np: 0,
     catfood: 30,
@@ -363,7 +366,7 @@ export function normalizeSave(raw: unknown): SaveData {
   while (lineup.length < 10) lineup.push(null);
 
   return {
-    version: 12,
+    version: 13,
     xp: typeof r.xp === 'number' && Number.isFinite(r.xp) ? Math.max(0, Math.floor(r.xp)) : def.xp,
     np: typeof r.np === 'number' && Number.isFinite(r.np) ? Math.max(0, Math.floor(r.np)) : def.np,
     catfood: typeof r.catfood === 'number' && Number.isFinite(r.catfood) ? Math.max(0, Math.floor(r.catfood)) : def.catfood,
@@ -485,11 +488,18 @@ export function normalizeSave(raw: unknown): SaveData {
     catEquippedOrbs: (() => {
       const src = r.catEquippedOrbs;
       if (!src || typeof src !== 'object') return {} as Record<number, number[]>;
+      const isLegacyZeroEmpty = typeof r.version !== 'number' || r.version < 13;
       const out: Record<number, number[]> = {};
       for (const [key, value] of Object.entries(src)) {
         const assetId = Number(key);
         if (!Number.isFinite(assetId) || !Array.isArray(value)) continue;
-        out[assetId] = value.filter((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
+        const mapped = value.map((n) => {
+          if (typeof n !== 'number' || !Number.isFinite(n)) return EMPTY_ORB_SLOT;
+          const id = Math.trunc(n);
+          if (isLegacyZeroEmpty && id === 0) return EMPTY_ORB_SLOT;
+          return id >= 0 ? id : EMPTY_ORB_SLOT;
+        });
+        if (mapped.some((id) => id >= 0)) out[assetId] = mapped;
       }
       return out;
     })(),
@@ -932,10 +942,12 @@ export interface StageRewardResult {
   xpEarned: number;
   catfoodEarned: number;
   ticketEarned: boolean;
+  rareTicketsEarned?: number;
   firstClear: boolean;
   treasureDropped: TreasureGrade;
   treasureUpgraded: boolean;
   droppedItemIds?: number[];
+  droppedOrbId?: number;
   unlockedCatAssetId?: number;
   unlockedTrueFormAssetId?: number;
   dojoScore?: number;
@@ -945,6 +957,24 @@ export interface StageRewardResult {
   timedScore?: number;
   /** Timed-score reward tiers newly claimed by this clear. */
   timedRewardsClaimed?: TimedScoreRewardDef[];
+}
+
+/** Pick a Talent Orb id (0..309) of grade `minGrade..maxGrade` (0=D..4=S), only once Talents are unlocked (ItF3 Moon). */
+function rollTalentOrbDrop(
+  save: SaveData,
+  minGrade: number,
+  maxGrade: number,
+  rollFn: () => number,
+  radarBoost = false,
+): number | undefined {
+  if (!getFeatureUnlocks(save).talents) return undefined;
+  const lo = Math.max(0, Math.min(4, minGrade));
+  const hi = Math.max(lo, Math.min(4, maxGrade));
+  const span = hi - lo + 1;
+  const rawGrade = lo + (Math.floor(Math.max(0, rollFn()) * span) % span);
+  const gradeId = Math.min(4, rawGrade + (radarBoost ? 1 : 0));
+  const typeIdx = Math.floor(Math.max(0, rollFn()) * TALENT_ORB_TYPE_COUNT) % TALENT_ORB_TYPE_COUNT;
+  return typeIdx * 5 + gradeId;
 }
 
 export function applyStageVictoryToSave(
@@ -1347,11 +1377,13 @@ export function claimUserRankRewardInSave(
   let catfood = save.catfood;
   let normalTickets = save.normalTickets;
   let rareTickets = save.rareTickets;
+  let platinumTickets = save.platinumTickets;
   let leadership = save.leadership + 1; // Every User Rank milestone grants +1 Leadership flag!
   const items = { ...save.items };
 
   const rid = milestone.rewardId;
   const amt = Math.max(1, milestone.amount);
+  let extraNote = '';
 
   if (rid === 6) {
     xp += amt;
@@ -1361,13 +1393,30 @@ export function claimUserRankRewardInSave(
     rareTickets += amt;
   } else if (rid === 22) {
     catfood += amt;
+  } else if (rid === 29) {
+    platinumTickets += amt;
   } else if (rid === 105) {
     leadership += amt;
+  } else if (rid === 145) {
+    // Legend Ticket -> granted as Platinum Ticket usable in Platinum Gacha
+    platinumTickets += amt;
+    extraNote = `，已折算白金轉蛋券 ×${amt}`;
+  } else if (rid === 157) {
+    // Platinum Shards: every 10 shards auto-synthesize 1 Platinum Ticket
+    items[157] = (items[157] ?? 0) + amt;
+    if (items[157] >= 10) {
+      const crafted = Math.floor(items[157] / 10);
+      items[157] -= crafted * 10;
+      platinumTickets += crafted;
+      extraNote = `，集滿 10 碎片自動合成白金券 ×${crafted}`;
+    }
   } else if (
     (rid >= 0 && rid <= 5) ||
     (rid >= 30 && rid <= 44) ||
     (rid >= 50 && rid <= 58) ||
-    (rid >= 85 && rid <= 91)
+    (rid >= 85 && rid <= 91) ||
+    rid === 140 ||
+    (rid >= 187 && rid <= 194)
   ) {
     items[rid] = (items[rid] ?? 0) + amt;
   } else {
@@ -1377,13 +1426,14 @@ export function claimUserRankRewardInSave(
 
   return {
     ok: true,
-    summary: `${milestone.message}（另附首領旗 ×1）`,
+    summary: `${milestone.message}（另附首領旗 ×1${extraNote}）`,
     next: {
       ...save,
       xp,
       catfood,
       normalTickets,
       rareTickets,
+      platinumTickets,
       leadership,
       items,
       claimedRankRewards: [...save.claimedRankRewards, milestone.rank].sort((a, b) => a - b),
@@ -1395,6 +1445,9 @@ export function upgradeCannonInSave(
   save: SaveData,
   cannon: CannonDef,
 ): { next: SaveData; ok: boolean; error?: string } {
+  if (cannon.id === 0) {
+    return { next: save, ok: false, error: '普通貓咪砲請於「升級 → 貓咪城科技」強化' };
+  }
   const curLv = save.cannonLevels[cannon.id] ?? 0;
   if (curLv >= cannon.maxLevel) {
     return { next: save, ok: false, error: '已達最高等級' };
@@ -1789,6 +1842,12 @@ export function applyEventVictoryToSave(
   droppedItemIds.push(matId);
   nextItems[matId] = (nextItems[matId] ?? 0) + 1;
 
+  const droppedOrbId = rollTalentOrbDrop(save, 0, 2, rollFn, Boolean(loadout?.treasureRadar));
+  const nextOrbsOwned =
+    typeof droppedOrbId === 'number'
+      ? { ...save.talentOrbsOwned, [droppedOrbId]: (save.talentOrbsOwned[droppedOrbId] ?? 0) + 1 }
+      : save.talentOrbsOwned;
+
   return {
     reward: {
       xpEarned,
@@ -1798,6 +1857,7 @@ export function applyEventVictoryToSave(
       treasureDropped: 0,
       treasureUpgraded: false,
       droppedItemIds,
+      droppedOrbId,
       unlockedCatAssetId,
       unlockedTrueFormAssetId,
     },
@@ -1807,6 +1867,7 @@ export function applyEventVictoryToSave(
       catfood: save.catfood + catfoodEarned,
       leadership: save.leadership + leadershipBonus,
       items: nextItems,
+      talentOrbsOwned: nextOrbsOwned,
       unlockedAssetIds,
       catLevels,
       catPlusLevels,
@@ -1875,6 +1936,12 @@ export function applyAkuVictoryToSave(
   droppedItemIds.push(matId);
   nextItems[matId] = (nextItems[matId] ?? 0) + 1;
 
+  const droppedOrbId = rollTalentOrbDrop(save, 1, 2, rollFn, Boolean(loadout?.treasureRadar));
+  const nextOrbsOwned =
+    typeof droppedOrbId === 'number'
+      ? { ...save.talentOrbsOwned, [droppedOrbId]: (save.talentOrbsOwned[droppedOrbId] ?? 0) + 1 }
+      : save.talentOrbsOwned;
+
   return {
     reward: {
       xpEarned,
@@ -1884,6 +1951,7 @@ export function applyAkuVictoryToSave(
       treasureDropped: 0,
       treasureUpgraded: false,
       droppedItemIds,
+      droppedOrbId,
     },
     next: {
       ...save,
@@ -1891,6 +1959,7 @@ export function applyAkuVictoryToSave(
       catfood: save.catfood + catfoodEarned,
       leadership: save.leadership + leadershipBonus,
       items: nextItems,
+      talentOrbsOwned: nextOrbsOwned,
       clearedStages: { ...save.clearedStages, [stage.code]: prevClears + 1 },
     },
   };
@@ -1974,15 +2043,24 @@ export function applyTowerVictoryToSave(
   droppedItemIds.push(matId);
   nextItems[matId] = (nextItems[matId] ?? 0) + 1;
 
+  const isHighTower = fl.tower === 'infernal' || fl.floor >= 30;
+  const droppedOrbId = rollTalentOrbDrop(save, isHighTower ? 2 : 0, isHighTower ? 4 : 2, rollFn, Boolean(loadout?.treasureRadar));
+  const nextOrbsOwned =
+    typeof droppedOrbId === 'number'
+      ? { ...save.talentOrbsOwned, [droppedOrbId]: (save.talentOrbsOwned[droppedOrbId] ?? 0) + 1 }
+      : save.talentOrbsOwned;
+
   return {
     reward: {
       xpEarned,
       catfoodEarned,
       ticketEarned: rareTicketsGain > 0,
+      rareTicketsEarned: rareTicketsGain > 0 ? rareTicketsGain : undefined,
       firstClear,
       treasureDropped: 0,
       treasureUpgraded: false,
       droppedItemIds,
+      droppedOrbId,
       unlockedCatAssetId,
       unlockedTrueFormAssetId,
     },
@@ -1993,6 +2071,7 @@ export function applyTowerVictoryToSave(
       rareTickets: save.rareTickets + rareTicketsGain,
       leadership: save.leadership + leadershipGain,
       items: nextItems,
+      talentOrbsOwned: nextOrbsOwned,
       unlockedAssetIds,
       catLevels,
       catPlusLevels,
@@ -2172,6 +2251,7 @@ export interface ShrineOfferingResult {
   rewardLabel: string;
   itemId?: number;
   itemCount?: number;
+  droppedOrbId?: number;
   rareTickets?: number;
   catfood?: number;
   goldPityTriggered: boolean;
@@ -2287,6 +2367,19 @@ export function offerToShrineInSave(
     }
   }
 
+  // Bonus Talent Orb drop on 1m/3m/5m Shrine offerings once ItF Ch.3 Moon (Talents) is unlocked
+  let droppedOrbId: number | undefined;
+  let nextOrbsOwned = save.talentOrbsOwned;
+  if (tier !== '100k') {
+    const [minG, maxG] = tier === '5m' ? [2, 3] : tier === '3m' ? [1, 2] : [0, 1];
+    droppedOrbId = rollTalentOrbDrop(save, minG, maxG, rng, false);
+    if (typeof droppedOrbId === 'number') {
+      nextOrbsOwned = { ...save.talentOrbsOwned, [droppedOrbId]: (save.talentOrbsOwned[droppedOrbId] ?? 0) + 1 };
+      const gLabel = TALENT_ORB_GRADE_LABELS[droppedOrbId % 5] ?? 'D';
+      rewardLabel = `${rewardLabel} + 本能玉【${gLabel}】`;
+    }
+  }
+
   return {
     ok: true,
     result: {
@@ -2294,6 +2387,7 @@ export function offerToShrineInSave(
       rewardLabel,
       itemId,
       itemCount,
+      droppedOrbId,
       rareTickets: rareTicketsGain,
       catfood: catfoodGain,
       goldPityTriggered,
@@ -2305,6 +2399,7 @@ export function offerToShrineInSave(
       catfood,
       rareTickets,
       items: nextItems,
+      talentOrbsOwned: nextOrbsOwned,
       shrineXp: nextShrineXp,
       shrineOfferings: nextOfferings,
       shrineGoldPity: nextPity,
@@ -2421,6 +2516,12 @@ export function applyArchiveVictoryToSave(
   for (let i = 0; i < matCount; i++) droppedItemIds.push(matId);
   nextItems[matId] = (nextItems[matId] ?? 0) + matCount;
 
+  const droppedOrbId = rollTalentOrbDrop(save, 0, 1, rollFn, Boolean(loadout?.treasureRadar));
+  const nextOrbsOwned =
+    typeof droppedOrbId === 'number'
+      ? { ...save.talentOrbsOwned, [droppedOrbId]: (save.talentOrbsOwned[droppedOrbId] ?? 0) + 1 }
+      : save.talentOrbsOwned;
+
   return {
     reward: {
       xpEarned,
@@ -2430,6 +2531,7 @@ export function applyArchiveVictoryToSave(
       treasureDropped: 0,
       treasureUpgraded: false,
       droppedItemIds,
+      droppedOrbId,
       unlockedCatAssetId,
     },
     next: {
@@ -2437,6 +2539,7 @@ export function applyArchiveVictoryToSave(
       xp: save.xp + xpEarned,
       catfood: save.catfood + catfoodEarned,
       items: nextItems,
+      talentOrbsOwned: nextOrbsOwned,
       unlockedAssetIds,
       catLevels,
       catPlusLevels,
@@ -2593,6 +2696,9 @@ export function upgradeOtotoPartInSave(
   let label: string;
 
   if (part === 'gun') {
+    if (cannon.id === 0) {
+      return { ok: false, error: '普通貓咪砲請於「升級 → 貓咪城科技」強化', next: save };
+    }
     curLv = save.cannonLevels[cannon.id] ?? 0;
     maxLv = cannon.maxLevel ?? cannon.levels?.length ?? 0;
     recipes = cannon.levels;
@@ -2712,7 +2818,7 @@ export function combineTalentOrbsInSave(
     return { ok: false, error: '此本能玉已達最高階級', next: save };
   }
   const owned = save.talentOrbsOwned[orb.id] ?? 0;
-  if (owned < mergeCount) {
+  if (!save.sandboxMode && owned < mergeCount) {
     return { ok: false, error: `本能玉數量不足（需要 ${mergeCount} 個，目前 ${owned} 個）`, next: save };
   }
   const nextOrb = orbsData.orbs.find(
@@ -2748,13 +2854,16 @@ export function equipTalentOrbInSave(
   }
 
   const slots = [...(save.catEquippedOrbs[assetId] ?? [])];
-  while (slots.length < maxSlots) slots.push(0);
-  const prevOrbId = slots[slotIndex] ?? 0;
+  while (slots.length < maxSlots) slots.push(EMPTY_ORB_SLOT);
+  const prevOrbId = slots[slotIndex] ?? EMPTY_ORB_SLOT;
+  if (prevOrbId === orbId) {
+    return { ok: false, error: '此欄位已裝著相同的本能玉', next: save };
+  }
 
   const nextOwned: Record<number, number> = { ...save.talentOrbsOwned };
   let nextNp = save.np;
   if (!save.sandboxMode) {
-    if (prevOrbId > 0 && prevOrbId !== orbId) {
+    if (prevOrbId >= 0) {
       const { grade: prevGrade } = getOrbGrade(prevOrbId, orbsData);
       const removeCost = prevGrade?.removeNp ?? 10;
       if (nextNp < removeCost) {
@@ -2788,23 +2897,26 @@ export function unequipTalentOrbInSave(
   orbsData: TalentOrbsData,
 ): { ok: boolean; error?: string; next: SaveData } {
   const slots = [...(save.catEquippedOrbs[assetId] ?? [])];
-  const orbId = slots[slotIndex] ?? 0;
-  if (!orbId) return { ok: false, error: '此欄位沒有本能玉', next: save };
+  const orbId = slots[slotIndex] ?? EMPTY_ORB_SLOT;
+  if (orbId < 0) return { ok: false, error: '此欄位沒有本能玉', next: save };
   const { grade } = getOrbGrade(orbId, orbsData);
   const cost = save.sandboxMode ? 0 : (grade?.removeNp ?? 10);
   if (save.np < cost) {
     return { ok: false, error: `NP 不足（拆卸本能玉需要 ${cost} NP）`, next: save };
   }
-  slots[slotIndex] = 0;
+  slots[slotIndex] = EMPTY_ORB_SLOT;
   const nextOwned = { ...save.talentOrbsOwned };
   nextOwned[orbId] = (nextOwned[orbId] ?? 0) + 1;
+  const nextEquipped = { ...save.catEquippedOrbs };
+  if (slots.some((id) => id >= 0)) nextEquipped[assetId] = slots;
+  else delete nextEquipped[assetId];
   return {
     ok: true,
     next: {
       ...save,
       np: save.np - cost,
       talentOrbsOwned: nextOwned,
-      catEquippedOrbs: { ...save.catEquippedOrbs, [assetId]: slots },
+      catEquippedOrbs: nextEquipped,
     },
   };
 }

@@ -1311,16 +1311,26 @@ export class BattleEngine {
               wave.attackerAbilities,
               wave.attackerTargets,
               wave.attackerCursed,
-              false,
-              null,
+              Boolean(wave.attackerStrengthened),
+              wave.attackerWeakenMult ?? null,
               other,
               this.rng,
               true,
               this.bonuses.traitFruits,
               this.bonuses,
             );
+            let waveDmg = calc.damage;
+            if (other.side === 'cat' && !calc.isMetalReduced) {
+              waveDmg = applyDefenderResistance(
+                waveDmg,
+                wave.attackerTraits ?? [],
+                other,
+                this.bonuses.traitFruits,
+                this.bonuses,
+              );
+            }
             const waveResMult = Math.max(0.1, 1 - (other.abilities.waveResist ?? 0) / 100);
-            let waveDmg = Math.max(1, Math.round(calc.damage * waveResMult));
+            waveDmg = Math.max(1, Math.round(waveDmg * waveResMult));
             // Ototo Style (wave) + Talent Orb wave resistance for cats
             if (wave.side === 'enemy' && other.side === 'cat') {
               const stylePct = this.styleEffect === 'wave' ? Math.min(20, this.styleLevel) : 0;
@@ -1328,28 +1338,39 @@ export class BattleEngine {
               const cut = Math.min(0.9, Math.max(0, (stylePct + orbPct) / 100));
               if (cut > 0) waveDmg = Math.max(1, Math.round(waveDmg * (1 - cut)));
             }
-            const proc = applyOnHitProcs(
-              wave.side,
-              wave.attackerAbilities,
-              wave.attackerTargets,
-              wave.attackerCursed,
-              other,
-              this.rng,
-              this.bonuses.traitFruits,
-              this.bonuses,
-              this.styleEffect,
-              this.styleLevel,
+            const breaksBarrier = Boolean(
+              wave.attackerAbilities.barrierBreaker && this.rng.chance(wave.attackerAbilities.barrierBreaker.prob),
             );
+            const piercesShield = Boolean(
+              wave.attackerAbilities.shieldPierce && this.rng.chance(wave.attackerAbilities.shieldPierce.prob),
+            );
+            const blockedByDefense =
+              (other.barrierHp > 0 && !breaksBarrier && waveDmg < other.barrierHp) ||
+              (other.shieldHp > 0 && !piercesShield);
+            const proc = !blockedByDefense
+              ? applyOnHitProcs(
+                  wave.side,
+                  wave.attackerAbilities,
+                  wave.attackerTargets,
+                  wave.attackerCursed,
+                  other,
+                  this.rng,
+                  this.bonuses.traitFruits,
+                  this.bonuses,
+                  this.styleEffect,
+                  this.styleLevel,
+                )
+              : { triggeredKb: false, kbDistMult: 1 };
             this.applyDirectDamage(
               other,
               waveDmg,
               proc.triggeredKb,
               Boolean(wave.attackerAbilities.extraMoney),
-              calc.isCrit ? 'crit' : calc.isMetalKiller ? 'metalKiller' : 'hit',
+              calc.isCrit ? 'crit' : calc.isSavage ? 'savage' : calc.isMetalKiller ? 'metalKiller' : 'hit',
               calc.isCrit,
               Boolean(wave.attackerAbilities.zombieKiller && !wave.attackerCursed),
-              Boolean(wave.attackerAbilities.barrierBreaker && this.rng.chance(wave.attackerAbilities.barrierBreaker.prob)),
-              Boolean(wave.attackerAbilities.shieldPierce && this.rng.chance(wave.attackerAbilities.shieldPierce.prob)),
+              breaksBarrier,
+              piercesShield,
               proc.kbDistMult,
             );
           }
@@ -1357,8 +1378,17 @@ export class BattleEngine {
 
         const oppBaseX = wave.side === 'cat' ? this.enemyBaseX : this.catBaseX;
         if (Math.abs(oppBaseX - segX) <= 160) {
-          const baseDmg = wave.attackerAbilities.baseDestroyer ? wave.damage * 4 : wave.damage;
-          this.damageBase(oppSide, baseDmg);
+          let baseDmg = wave.damage;
+          if (wave.attackerStrengthened && wave.attackerAbilities.strengthen) {
+            baseDmg *= (100 + wave.attackerAbilities.strengthen.multiplier) / 100;
+          }
+          if (wave.attackerWeakenMult != null) {
+            baseDmg *= wave.attackerWeakenMult / 100;
+          }
+          if (wave.attackerAbilities.baseDestroyer) {
+            baseDmg *= 4;
+          }
+          this.damageBase(oppSide, Math.max(1, Math.round(baseDmg)), wave.attackerTraits);
         }
       }
 
@@ -1394,7 +1424,10 @@ export class BattleEngine {
                 damage: surge.damage,
                 attackerAbilities: other.abilities,
                 attackerTargets: other.targets,
+                attackerTraits: other.traits,
                 attackerCursed: other.curseTimer > 0,
+                attackerStrengthened: other.strengthenActive,
+                attackerWeakenMult: other.weakenTimer > 0 ? other.weakenMultiplier : null,
                 counteredUids: new Set([other.uid]),
               });
             }
@@ -1405,16 +1438,26 @@ export class BattleEngine {
               surge.attackerAbilities,
               surge.attackerTargets,
               surge.attackerCursed,
-              false,
-              null,
+              Boolean(surge.attackerStrengthened),
+              surge.attackerWeakenMult ?? null,
               other,
               this.rng,
               true,
               this.bonuses.traitFruits,
               this.bonuses,
             );
+            let surgeDmg = calc.damage;
+            if (other.side === 'cat' && !calc.isMetalReduced) {
+              surgeDmg = applyDefenderResistance(
+                surgeDmg,
+                surge.attackerTraits ?? [],
+                other,
+                this.bonuses.traitFruits,
+                this.bonuses,
+              );
+            }
             const surgeResMult = Math.max(0.1, 1 - (other.abilities.surgeResist ?? 0) / 100);
-            let surgeDmg = Math.max(1, Math.round(calc.damage * surgeResMult));
+            surgeDmg = Math.max(1, Math.round(surgeDmg * surgeResMult));
             // Ototo Style (surge) + Talent Orb surge resistance for cats
             if (surge.side === 'enemy' && other.side === 'cat') {
               const stylePct = this.styleEffect === 'surge' ? Math.min(20, this.styleLevel) : 0;
@@ -1422,28 +1465,39 @@ export class BattleEngine {
               const cut = Math.min(0.9, Math.max(0, (stylePct + orbPct) / 100));
               if (cut > 0) surgeDmg = Math.max(1, Math.round(surgeDmg * (1 - cut)));
             }
-            const proc = applyOnHitProcs(
-              surge.side,
-              surge.attackerAbilities,
-              surge.attackerTargets,
-              surge.attackerCursed,
-              other,
-              this.rng,
-              this.bonuses.traitFruits,
-              this.bonuses,
-              this.styleEffect,
-              this.styleLevel,
+            const breaksBarrier = Boolean(
+              surge.attackerAbilities.barrierBreaker && this.rng.chance(surge.attackerAbilities.barrierBreaker.prob),
             );
+            const piercesShield = Boolean(
+              surge.attackerAbilities.shieldPierce && this.rng.chance(surge.attackerAbilities.shieldPierce.prob),
+            );
+            const blockedByDefense =
+              (other.barrierHp > 0 && !breaksBarrier && surgeDmg < other.barrierHp) ||
+              (other.shieldHp > 0 && !piercesShield);
+            const proc = !blockedByDefense
+              ? applyOnHitProcs(
+                  surge.side,
+                  surge.attackerAbilities,
+                  surge.attackerTargets,
+                  surge.attackerCursed,
+                  other,
+                  this.rng,
+                  this.bonuses.traitFruits,
+                  this.bonuses,
+                  this.styleEffect,
+                  this.styleLevel,
+                )
+              : { triggeredKb: false, kbDistMult: 1 };
             this.applyDirectDamage(
               other,
               surgeDmg,
               proc.triggeredKb,
               Boolean(surge.attackerAbilities.extraMoney),
-              calc.isCrit ? 'crit' : calc.isMetalKiller ? 'metalKiller' : 'hit',
+              calc.isCrit ? 'crit' : calc.isSavage ? 'savage' : calc.isMetalKiller ? 'metalKiller' : 'hit',
               calc.isCrit,
               Boolean(surge.attackerAbilities.zombieKiller && !surge.attackerCursed),
-              false,
-              false,
+              breaksBarrier,
+              piercesShield,
               proc.kbDistMult,
             );
           }
@@ -1487,38 +1541,59 @@ export class BattleEngine {
               exp.attackerAbilities,
               exp.attackerTargets,
               exp.attackerCursed,
-              false,
-              null,
+              Boolean(exp.attackerStrengthened),
+              exp.attackerWeakenMult ?? null,
               other,
               this.rng,
               true,
               this.bonuses.traitFruits,
               this.bonuses,
             );
+            let finalExpDmg = calc.damage;
+            if (other.side === 'cat' && !calc.isMetalReduced) {
+              finalExpDmg = applyDefenderResistance(
+                finalExpDmg,
+                exp.attackerTraits ?? [],
+                other,
+                this.bonuses.traitFruits,
+                this.bonuses,
+              );
+            }
             const expResMult = Math.max(0.1, 1 - (other.abilities.explosionResist ?? 0) / 100);
-            const finalExpDmg = Math.max(1, Math.round(calc.damage * expResMult));
-            const proc = applyOnHitProcs(
-              exp.side,
-              exp.attackerAbilities,
-              exp.attackerTargets,
-              exp.attackerCursed,
-              other,
-              this.rng,
-              this.bonuses.traitFruits,
-              this.bonuses,
-              this.styleEffect,
-              this.styleLevel,
+            finalExpDmg = Math.max(1, Math.round(finalExpDmg * expResMult));
+            const breaksBarrier = Boolean(
+              exp.attackerAbilities.barrierBreaker && this.rng.chance(exp.attackerAbilities.barrierBreaker.prob),
             );
+            const piercesShield = Boolean(
+              exp.attackerAbilities.shieldPierce && this.rng.chance(exp.attackerAbilities.shieldPierce.prob),
+            );
+            const blockedByDefense =
+              (other.barrierHp > 0 && !breaksBarrier && finalExpDmg < other.barrierHp) ||
+              (other.shieldHp > 0 && !piercesShield);
+            const proc = !blockedByDefense
+              ? applyOnHitProcs(
+                  exp.side,
+                  exp.attackerAbilities,
+                  exp.attackerTargets,
+                  exp.attackerCursed,
+                  other,
+                  this.rng,
+                  this.bonuses.traitFruits,
+                  this.bonuses,
+                  this.styleEffect,
+                  this.styleLevel,
+                )
+              : { triggeredKb: false, kbDistMult: 1 };
             this.applyDirectDamage(
               other,
               finalExpDmg,
               proc.triggeredKb,
               Boolean(exp.attackerAbilities.extraMoney),
-              calc.isCrit ? 'crit' : 'explosion',
+              calc.isCrit ? 'crit' : calc.isSavage ? 'savage' : 'explosion',
               calc.isCrit,
               Boolean(exp.attackerAbilities.zombieKiller && !exp.attackerCursed),
-              Boolean(exp.attackerAbilities.barrierBreaker && this.rng.chance(exp.attackerAbilities.barrierBreaker.prob)),
-              Boolean(exp.attackerAbilities.shieldPierce && this.rng.chance(exp.attackerAbilities.shieldPierce.prob)),
+              breaksBarrier,
+              piercesShield,
               proc.kbDistMult,
             );
           }
@@ -1527,8 +1602,17 @@ export class BattleEngine {
         const oppBaseX = exp.side === 'cat' ? this.enemyBaseX : this.catBaseX;
         const baseDist = Math.abs(oppBaseX - exp.centerX);
         if (baseDist >= minDist && baseDist <= maxDist) {
-          const baseDmg = exp.attackerAbilities.baseDestroyer ? stageRawDmg * 4 : stageRawDmg;
-          this.damageBase(oppSide, baseDmg);
+          let baseDmg = stageRawDmg;
+          if (exp.attackerStrengthened && exp.attackerAbilities.strengthen) {
+            baseDmg *= (100 + exp.attackerAbilities.strengthen.multiplier) / 100;
+          }
+          if (exp.attackerWeakenMult != null) {
+            baseDmg *= exp.attackerWeakenMult / 100;
+          }
+          if (exp.attackerAbilities.baseDestroyer) {
+            baseDmg *= 4;
+          }
+          this.damageBase(oppSide, Math.max(1, Math.round(baseDmg)), exp.attackerTraits);
         }
       }
 
@@ -1938,6 +2022,7 @@ export class BattleEngine {
     }
 
     if (hitSomething && useAbility) {
+      const attackerWeakenMult = attacker.weakenTimer > 0 ? attacker.weakenMultiplier : null;
       if (attacker.abilities.wave && this.rng.chance(attacker.abilities.wave.prob)) {
         const w = attacker.abilities.wave;
         const baseWaveDmg = w.isMini ? Math.max(1, Math.round(rawDamage * 0.2)) : rawDamage;
@@ -1953,7 +2038,10 @@ export class BattleEngine {
           isMini: w.isMini,
           attackerAbilities: attacker.abilities,
           attackerTargets: attacker.targets,
+          attackerTraits: attacker.traits,
           attackerCursed: attacker.curseTimer > 0,
+          attackerStrengthened: attacker.strengthenActive,
+          attackerWeakenMult,
           hitUids: new Set(),
           blocked: false,
         });
@@ -1975,7 +2063,10 @@ export class BattleEngine {
           isMini: Boolean(s.isMini),
           attackerAbilities: attacker.abilities,
           attackerTargets: attacker.targets,
+          attackerTraits: attacker.traits,
           attackerCursed: attacker.curseTimer > 0,
+          attackerStrengthened: attacker.strengthenActive,
+          attackerWeakenMult,
           counteredUids: new Set(),
         });
         this.emit('wave');
@@ -1994,7 +2085,10 @@ export class BattleEngine {
           damage: rawDamage,
           attackerAbilities: attacker.abilities,
           attackerTargets: attacker.targets,
+          attackerTraits: attacker.traits,
           attackerCursed: attacker.curseTimer > 0,
+          attackerStrengthened: attacker.strengthenActive,
+          attackerWeakenMult,
           hitUids: new Set(),
         });
         this.effects.push({
@@ -2262,6 +2356,7 @@ export class BattleEngine {
     ent.state = 'dead';
     ent.deadTimer = 0;
     // Authentic PONOS Death Surge (e.g. Aku Gory/Peng/Bear): spawns surge on enemy death!
+    const entWeakenMult = ent.weakenTimer > 0 ? ent.weakenMultiplier : null;
     if (ent.abilities.deathSurge && this.rng.chance(ent.abilities.deathSurge.prob)) {
       const ds = ent.abilities.deathSurge;
       const offset = this.rng.nextInt(ds.start, ds.start + Math.max(0, ds.range));
@@ -2277,7 +2372,10 @@ export class BattleEngine {
         isMini: false,
         attackerAbilities: ent.abilities,
         attackerTargets: ent.targets,
+        attackerTraits: ent.traits,
         attackerCursed: false,
+        attackerStrengthened: ent.strengthenActive,
+        attackerWeakenMult: entWeakenMult,
         counteredUids: new Set(),
       });
       this.emit('wave');
@@ -2302,7 +2400,10 @@ export class BattleEngine {
           isMini: true,
           attackerAbilities: ent.abilities,
           attackerTargets: ent.targets,
+          attackerTraits: ent.traits,
           attackerCursed: false,
+          attackerStrengthened: ent.strengthenActive,
+          attackerWeakenMult: entWeakenMult,
           counteredUids: new Set(),
         });
         this.emit('wave');

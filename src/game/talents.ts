@@ -60,20 +60,20 @@ export function applyTalentsToUnit(
     switch (def.abilityId) {
       case 1: // Weaken
         ab.weaken = {
-          prob: Math.max(ab.weaken?.prob ?? 0, p1 || 50),
+          prob: Math.min(100, (ab.weaken?.prob ?? 0) + p1),
           duration: (ab.weaken?.duration ?? 0) + p2,
           multiplier: p3 > 0 ? p3 : (ab.weaken?.multiplier ?? 50),
         };
         break;
       case 2: // Freeze
         ab.freeze = {
-          prob: Math.max(ab.freeze?.prob ?? 0, p1 || 30),
+          prob: Math.min(100, (ab.freeze?.prob ?? 0) + p1),
           duration: (ab.freeze?.duration ?? 0) + p2,
         };
         break;
       case 3: // Slow
         ab.slow = {
-          prob: Math.max(ab.slow?.prob ?? 0, p1 || 30),
+          prob: Math.min(100, (ab.slow?.prob ?? 0) + p1),
           duration: (ab.slow?.duration ?? 0) + p2,
         };
         break;
@@ -92,9 +92,9 @@ export function applyTalentsToUnit(
       case 8: // Knockback
         ab.knockback = { prob: Math.min(100, (ab.knockback?.prob ?? 0) + p1) };
         break;
-      case 10: // Strengthen
+      case 10: // Strengthen (SkillAcquisition p1 = % HP lost, so remaining HP threshold = 100 - p1)
         ab.strengthen = {
-          hpPercent: ab.strengthen?.hpPercent ?? (p1 || 50),
+          hpPercent: ab.strengthen?.hpPercent ?? (p1 > 0 ? Math.max(1, 100 - p1) : 50),
           multiplier: (ab.strengthen?.multiplier ?? 0) + p2,
         };
         break;
@@ -219,7 +219,7 @@ export function applyTalentsToUnit(
         break;
       case 60: // Curse
         ab.curse = {
-          prob: Math.max(ab.curse?.prob ?? 0, p1 || 50),
+          prob: Math.min(100, (ab.curse?.prob ?? 0) + p1),
           duration: (ab.curse?.duration ?? 0) + p2,
         };
         break;

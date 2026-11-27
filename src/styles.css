@@ -2043,6 +2043,35 @@ button {
   margin-top: 14px;
 }
 
+.bc-pause-actions .bc-gold-btn {
+  height: auto;
+  min-height: 42px;
+  padding: 6px 10px;
+  line-height: 1.25;
+}
+
+.bc-pause-actions .bc-gold-btn.refund-btn {
+  font-size: 13px;
+}
+
+.bc-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  z-index: 95;
+  padding: 9px 22px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ffe347 0%, #e8a400 100%);
+  border: 3px solid #2b1608;
+  color: #2b1608;
+  font-size: 15px;
+  font-weight: 900;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 .bc-gold-btn {
   height: 42px;
   padding: 0 16px;

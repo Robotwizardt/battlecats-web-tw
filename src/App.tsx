@@ -219,6 +219,11 @@ export default function App() {
     arStage: ArchiveStageDef | null = null,
     returnTo: 'allstages' | 'map' | 'admin' = 'allstages',
   ) => {
+    if (!save.lineup.some((id) => id !== null)) {
+      soundManager.playSfxId(UI_SFX.cancel);
+      flashBattleError('編隊不可為空，請先至「編隊」放入至少 1 隻貓咪！');
+      return;
+    }
     if (returnTo === 'admin') {
       setActiveBattleLoadout({ ...EMPTY_BATTLE_LOADOUT });
       setActiveBattleEnergyCost(0);
@@ -246,6 +251,11 @@ export default function App() {
   };
 
   const handleRetryBattle = () => {
+    if (!save.lineup.some((id) => id !== null)) {
+      soundManager.playSfxId(UI_SFX.cancel);
+      flashBattleError('編隊不可為空，請先至「編隊」放入至少 1 隻貓咪！');
+      return;
+    }
     if (activeArchiveStage && archiveReturnScreen === 'admin') {
       setActiveBattleLoadout({ ...EMPTY_BATTLE_LOADOUT });
       setBattleRunToken((n) => n + 1);
@@ -269,6 +279,11 @@ export default function App() {
   };
 
   const handleAdvanceMainlineStage = (nextCh: number, nextSt: number, energyCost: number, restrictionError?: string) => {
+    if (!save.lineup.some((id) => id !== null)) {
+      soundManager.playSfxId(UI_SFX.cancel);
+      flashBattleError('編隊不可為空，請先至「編隊」放入至少 1 隻貓咪！');
+      return;
+    }
     if (restrictionError) {
       soundManager.playSfxId(UI_SFX.cancel);
       flashBattleError(restrictionError);

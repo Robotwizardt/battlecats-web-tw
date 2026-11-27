@@ -35,7 +35,7 @@ import {
 } from '../game/saveStore';
 import { applyTalentsToUnit } from '../game/talents';
 import { applyTalentOrbsToUnit } from '../game/talentOrbs';
-import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, CharaGroupDef, DojoStageDef, Enemy, EventStageDef, SolSubChapterDef, StageDef, TalentDef, TalentOrbsData, TowerFloorDef, TreasureChapterDef, Unit } from '../game/types';
+import type { ArchiveStageDef, BattleItemsLoadout, CannonDef, CatCombo, CatfruitStageDef, CharaGroupDef, DojoStageDef, Enemy, EventStageDef, GameItemDef, SolSubChapterDef, StageDef, TalentDef, TalentOrbDef, TalentOrbsData, TowerFloorDef, TreasureChapterDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { SpriteNumber } from './ponos/SpriteNumber';
@@ -89,6 +89,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
   const talentsReq = useJson<Record<string, TalentDef[]>>('/data/talents.json');
   const cannonsReq = useJson<CannonDef[]>('/data/cannons.json');
   const orbsReq = useJson<TalentOrbsData>('/data/talent_orbs.json');
+  const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const treasuresReq = useJson<TreasureChapterDef[]>('/data/treasures.json');
   const charaGroupsReq = useJson<Record<string, CharaGroupDef>>('/data/charagroups.json');
 
@@ -174,6 +175,26 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     }
     return m;
   }, [unitsReq.data]);
+
+  const itemById = useMemo(() => {
+    const m = new Map<number, GameItemDef>();
+    for (const it of itemsReq.data ?? []) m.set(it.id, it);
+    return m;
+  }, [itemsReq.data]);
+
+  const orbById = useMemo(() => {
+    const m = new Map<number, TalentOrbDef>();
+    for (const orb of orbsReq.data?.orbs ?? []) m.set(orb.id, orb);
+    return m;
+  }, [orbsReq.data]);
+
+  const droppedItemSummary = useMemo(() => {
+    const raw = lastReward?.droppedItemIds;
+    if (!raw || raw.length === 0) return [];
+    const counts = new Map<number, number>();
+    for (const id of raw) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return Array.from(counts.entries()).map(([itemId, count]) => ({ itemId, count }));
+  }, [lastReward]);
 
   const activeLineup = useMemo(() => {
     const list: { unit: Unit; formIndex: number; level: number }[] = [];
@@ -325,7 +346,10 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       activeLineup.length > 0 &&
       enemiesMap.size > 0 &&
       cannonsReq.data &&
-      orbsReq.data,
+      orbsReq.data &&
+      treasuresReq.data &&
+      combosReq.data &&
+      talentsReq.data,
   );
   const battleKey = [
     chapterIdx,
@@ -599,6 +623,25 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
         <div className="error-box">
           <b>戰鬥資料載入失敗</b>
           <p>{unitsReq.error ?? enemiesReq.error ?? chaptersReq.error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (unitsReq.data && activeLineup.length === 0) {
+    return (
+      <div className="bc-screen-center">
+        <div className="ponos-native-dialog" style={{ maxWidth: 440, textAlign: 'center' }}>
+          <h2>無法出擊</h2>
+          <p className="ponos-native-desc">目前出擊編隊沒有任何貓咪，請先前往編隊加入至少 1 隻貓咪。</p>
+          <div className="ponos-dialog-btns">
+            <button type="button" className="bc-gold-btn primary" onClick={() => onNavigate('lineup')}>
+              前往編隊
+            </button>
+            <button type="button" className="bc-gold-btn" onClick={onExitToMap}>
+              返回地圖
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -961,6 +1004,11 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               <SpriteNumber value={String(lastReward.xpEarned)} font="moneyBig" scale={0.94} gap={-2} />
               <span className="ribbon-zh">經驗值!!</span>
               {lastReward.catfoodEarned > 0 ? <span className="ribbon-bonus">貓罐頭 +{lastReward.catfoodEarned}</span> : null}
+              {lastReward.rareTicketsEarned && lastReward.rareTicketsEarned > 0 ? (
+                <span className="ribbon-bonus">稀有轉蛋券 +{lastReward.rareTicketsEarned}</span>
+              ) : lastReward.ticketEarned ? (
+                <span className="ribbon-bonus">貓咪轉蛋券 +1</span>
+              ) : null}
               {lastReward.treasureDropped > 0 ? (
                 <span className="ribbon-bonus">
                   {TREASURE_ICONS[lastReward.treasureDropped]} {TREASURE_NAMES[lastReward.treasureDropped]}
@@ -969,6 +1017,27 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               {typeof lastReward.unlockedCatAssetId === 'number' ? (
                 <span className="ribbon-bonus">
                   解鎖 {unitByAsset.get(lastReward.unlockedCatAssetId)?.name ?? `貓咪 #${lastReward.unlockedCatAssetId}`}
+                </span>
+              ) : null}
+              {typeof lastReward.unlockedTrueFormAssetId === 'number' ? (
+                <span className="ribbon-bonus">
+                  三階解鎖{' '}
+                  {unitByAsset.get(lastReward.unlockedTrueFormAssetId)?.forms[2]?.name ??
+                    unitByAsset.get(lastReward.unlockedTrueFormAssetId)?.name ??
+                    `貓咪 #${lastReward.unlockedTrueFormAssetId}`}
+                </span>
+              ) : null}
+              {droppedItemSummary.map(({ itemId, count }) => {
+                const it = itemById.get(itemId);
+                return (
+                  <span key={`drop-${itemId}`} className="ribbon-bonus">
+                    {it?.name ?? `道具 #${itemId}`} ×{count}
+                  </span>
+                );
+              })}
+              {typeof lastReward.droppedOrbId === 'number' ? (
+                <span className="ribbon-bonus">
+                  本能玉 {orbById.get(lastReward.droppedOrbId)?.name ?? `#${lastReward.droppedOrbId}`}
                 </span>
               ) : null}
               {typeof lastReward.dojoScore === 'number' ? (
@@ -1138,6 +1207,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                         ? { ok: true, errors: [] }
                         : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, nextCh.costMult, nextSt.restriction, charaGroupsReq.data);
                       const errMsg = !restCheck.ok ? `編隊不符出擊限制：${restCheck.errors[0] ?? ''}` : undefined;
+                      if (!errMsg) setMenuOpen(false);
                       onChangeStage(nextChIdx, 0, nextSt.energy || 0, errMsg);
                     }}
                   >
@@ -1160,6 +1230,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                         ? { ok: true, errors: [] }
                         : validateLineupForRestriction(save.lineup, save.catForms, unitByAsset, currentChapter.costMult, nextSt.restriction, charaGroupsReq.data);
                       const errMsg = !restCheck.ok ? `編隊不符出擊限制：${restCheck.errors[0] ?? ''}` : undefined;
+                      if (!errMsg) setMenuOpen(false);
                       onChangeStage(chapterIdx, nextStIdx, nextSt.energy || 0, errMsg);
                     }}
                   >

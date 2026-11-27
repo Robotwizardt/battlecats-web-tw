@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  EMPTY_ORB_SLOT,
   combineTalentOrbsInSave,
   equipTalentOrbInSave,
   hasTrueFormUnlocked,
@@ -141,8 +142,8 @@ export function TalentOrbModal({ unit, save, orbsData, updateSave, onClose }: Ta
         {/* SLOT SELECTOR BAR */}
         <div className="bc-orb-slots" style={{ display: 'flex', gap: 10 }}>
           {Array.from({ length: maxSlots }, (_, idx) => {
-            const orbId = equippedIds[idx] ?? 0;
-            const orb = orbId ? orbById.get(orbId) : undefined;
+            const orbId = equippedIds[idx] ?? EMPTY_ORB_SLOT;
+            const orb = orbId >= 0 ? orbById.get(orbId) : undefined;
             const removeNp = orb ? gradeOf(orb)?.removeNp ?? 10 : 10;
             const isActive = idx === slot;
             const colors = GRADE_COLORS[orb?.gradeLabel ?? 'D'];
@@ -243,7 +244,7 @@ export function TalentOrbModal({ unit, save, orbsData, updateSave, onClose }: Ta
         >
           {visibleOrbs.length === 0 ? (
             <div style={{ fontSize: 13, color: '#e9d8b4', textAlign: 'center', padding: '18px 0' }}>
-              目前沒有這個階級的本能玉，可透過關卡獎勵或轉蛋取得。
+              目前沒有這個階級的本能玉，通關未來3月球後可透過魔界篇 / 貓咪高塔 / 活動關卡或貓咪神社取得。
             </div>
           ) : (
             visibleOrbs.map(({ orb, count }) => {
