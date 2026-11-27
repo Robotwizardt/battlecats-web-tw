@@ -699,8 +699,13 @@ const RATE_LIMIT_RULES = {
     windowMs: 10_000,
     error: '存檔同步過於頻繁，請稍後再試',
   },
-  'LOGIN_USER': {
+  'LOGIN_USER_IP': {
     limit: 10,
+    windowMs: 60_000,
+    error: '此帳號登入嘗試過於頻繁，請稍後再試',
+  },
+  'LOGIN_USER_GLOBAL': {
+    limit: 60,
     windowMs: 60_000,
     error: '此帳號登入嘗試過於頻繁，請稍後再試',
   },
@@ -967,15 +972,34 @@ async function handleRequest(req, res) {
     const username = normalizeUsername(body.username);
     const password = body.password;
     if (username) {
-      const userRule = RATE_LIMIT_RULES.LOGIN_USER;
-      const userBucket = `LOGIN_USER|${username.toLowerCase()}`;
-      const userLimit = consumeRateLimit(userBucket, userRule.limit, userRule.windowMs);
-      if (!userLimit.allowed) {
+      const normalizedUser = username.toLowerCase();
+      const ipUserRule = RATE_LIMIT_RULES.LOGIN_USER_IP;
+      const ipUserLimit = consumeRateLimit(
+        `LOGIN_USER_IP|${getClientIp(req)}|${normalizedUser}`,
+        ipUserRule.limit,
+        ipUserRule.windowMs
+      );
+      if (!ipUserLimit.allowed) {
         sendJson(
           res,
           429,
-          { error: userRule.error },
-          { 'Retry-After': String(userLimit.retryAfterSeconds) }
+          { error: ipUserRule.error },
+          { 'Retry-After': String(ipUserLimit.retryAfterSeconds) }
+        );
+        return;
+      }
+      const globalUserRule = RATE_LIMIT_RULES.LOGIN_USER_GLOBAL;
+      const globalUserLimit = consumeRateLimit(
+        `LOGIN_USER_GLOBAL|${normalizedUser}`,
+        globalUserRule.limit,
+        globalUserRule.windowMs
+      );
+      if (!globalUserLimit.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: globalUserRule.error },
+          { 'Retry-After': String(globalUserLimit.retryAfterSeconds) }
         );
         return;
       }

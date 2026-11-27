@@ -2291,14 +2291,14 @@ export class BattleEngine {
       }
       const deathSurgeProb = orb?.deathSurgeProb ?? 0;
       if (deathSurgeProb > 0 && this.rng.chance(deathSurgeProb)) {
-        // Friendly Lv1 mini-surge erupts where the cat fell
+        // Friendly Lv1 mini-surge (20% attack damage) erupts where the cat fell
         this.surges.push({
           id: this.nextEffectId++,
           side: 'cat',
           x: Math.max(this.enemyBaseX, Math.min(this.catBaseX, ent.x)),
           remainingFrames: SURGE_TICK_FRAMES,
           tickTimer: 0,
-          damage: Math.max(1, ent.attacks[0]?.damage ?? 100),
+          damage: Math.max(1, Math.round((ent.attacks[0]?.damage ?? 100) * 0.2)),
           isMini: true,
           attackerAbilities: ent.abilities,
           attackerTargets: ent.targets,

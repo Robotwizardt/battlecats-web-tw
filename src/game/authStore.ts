@@ -302,7 +302,9 @@ export function useAccountSaveStore(): AccountSaveStore {
   const pushTimerRef = useRef<number | null>(null);
   const syncRequestRef = useRef(0);
   const inFlightPushRef = useRef(false);
+  const inFlightPushPromiseRef = useRef<Promise<void> | null>(null);
   const pendingPushRef = useRef(false);
+  const loggingOutRef = useRef(false);
   const lastSyncedAtRef = useRef<number | null>(null);
   const saveConflictRef = useRef<SaveConflictState | null>(null);
 
@@ -363,39 +365,54 @@ export function useAccountSaveStore(): AccountSaveStore {
         baseUpdatedAt:
           options.baseUpdatedAt !== undefined ? options.baseUpdatedAt : lastSyncedAtRef.current,
       };
-      inFlightPushRef.current = true;
+      if (!options.keepalive) {
+        inFlightPushRef.current = true;
+      }
       pendingPushRef.current = false;
       dirtyRef.current = false;
       let shouldFollowUp = false;
-      try {
-        const result = await apiPushSave(snapshot, effectiveOptions);
-        if (userRef.current?.id !== userId || requestId !== syncRequestRef.current) return;
-        if (result.conflict) {
-          clearPushTimer();
+      let pushTask: Promise<void> | null = null;
+      pushTask = (async () => {
+        try {
+          const result = await apiPushSave(snapshot, effectiveOptions);
+          if (userRef.current?.id !== userId || requestId !== syncRequestRef.current) return;
+          if (result.conflict) {
+            clearPushTimer();
+            dirtyRef.current = true;
+            setSaveConflict({
+              serverSave: result.serverSave,
+              serverUpdatedAt: result.serverUpdatedAt,
+            });
+            setSyncStatus('error');
+            return;
+          }
+          setLastSyncedAtValue(result.updatedAt);
+          shouldFollowUp = dirtyRef.current || pendingPushRef.current;
+          setSyncStatus(shouldFollowUp ? 'syncing' : 'synced');
+        } catch {
+          if (requestId !== syncRequestRef.current) return;
           dirtyRef.current = true;
-          setSaveConflict({
-            serverSave: result.serverSave,
-            serverUpdatedAt: result.serverUpdatedAt,
-          });
-          setSyncStatus('error');
-          return;
+          if (userRef.current?.id === userId) setSyncStatus('error');
+        } finally {
+          if (!options.keepalive) {
+            if (requestId === syncRequestRef.current) {
+              inFlightPushRef.current = false;
+            }
+            if (inFlightPushPromiseRef.current === pushTask) {
+              inFlightPushPromiseRef.current = null;
+            }
+          }
         }
-        setLastSyncedAtValue(result.updatedAt);
-        shouldFollowUp = dirtyRef.current || pendingPushRef.current;
-        setSyncStatus(shouldFollowUp ? 'syncing' : 'synced');
-      } catch {
-        if (requestId !== syncRequestRef.current) return;
-        dirtyRef.current = true;
-        if (userRef.current?.id === userId) setSyncStatus('error');
-      } finally {
-        if (requestId === syncRequestRef.current) {
-          inFlightPushRef.current = false;
-        }
+      })();
+      if (!options.keepalive) {
+        inFlightPushPromiseRef.current = pushTask;
       }
+      await pushTask;
 
       if (
         shouldFollowUp &&
         !options.keepalive &&
+        !loggingOutRef.current &&
         userRef.current?.id === userId &&
         !saveConflictRef.current
       ) {
@@ -439,6 +456,7 @@ export function useAccountSaveStore(): AccountSaveStore {
         setSyncStatus('error');
         return;
       }
+      if (loggingOutRef.current) return;
       setSyncStatus('syncing');
       schedulePush(currentUser.id);
     },
@@ -510,25 +528,7 @@ export function useAccountSaveStore(): AccountSaveStore {
       setAuthReady(true);
 
       if (needPush) {
-        try {
-          const result = await apiPushSave(active, { baseUpdatedAt: 0 });
-          if (cancelled || userRef.current?.id !== nextUser.id) return;
-          if (result.conflict) {
-            dirtyRef.current = true;
-            setSaveConflict({
-              serverSave: result.serverSave,
-              serverUpdatedAt: result.serverUpdatedAt,
-            });
-            setSyncStatus('error');
-            return;
-          }
-          setLastSyncedAtValue(result.updatedAt);
-          setSyncStatus('synced');
-        } catch {
-          if (cancelled || userRef.current?.id !== nextUser.id) return;
-          dirtyRef.current = true;
-          setSyncStatus('error');
-        }
+        await flushSave(nextUser.id, { baseUpdatedAt: 0 });
       }
     };
 
@@ -536,7 +536,7 @@ export function useAccountSaveStore(): AccountSaveStore {
     return () => {
       cancelled = true;
     };
-  }, [setSave, setSaveConflict, setLastSyncedAtValue, setSyncStatus, setUser]);
+  }, [flushSave, setSave, setSaveConflict, setLastSyncedAtValue, setSyncStatus, setUser]);
 
   // Keep guest local saves and the active user's local cache hydrated + role-sanitized.
   useEffect(() => {
@@ -610,33 +610,19 @@ export function useAccountSaveStore(): AccountSaveStore {
       setSave(active);
       persistUserCache(nextUser.id, active);
       dirtyRef.current = false;
-      setLastSyncedAtValue(result.updatedAt ?? Date.now());
       setSaveConflict(null);
-      setSyncStatus('synced');
 
-      if (!result.save) {
-        try {
-          const pushed = await apiPushSave(active, { baseUpdatedAt: 0 });
-          if (userRef.current?.id !== nextUser.id) return;
-          if (pushed.conflict) {
-            dirtyRef.current = true;
-            setSaveConflict({
-              serverSave: pushed.serverSave,
-              serverUpdatedAt: pushed.serverUpdatedAt,
-            });
-            setSyncStatus('error');
-            return;
-          }
-          setLastSyncedAtValue(pushed.updatedAt);
-          setSyncStatus('synced');
-        } catch {
-          if (userRef.current?.id !== nextUser.id) return;
-          dirtyRef.current = true;
-          setSyncStatus('error');
-        }
+      if (result.save) {
+        setLastSyncedAtValue(result.updatedAt ?? Date.now());
+        setSyncStatus('synced');
+        return;
       }
+
+      setLastSyncedAtValue(null);
+      setSyncStatus('syncing');
+      await flushSave(nextUser.id, { baseUpdatedAt: 0 });
     },
-    [clearPushTimer, setSave, setSaveConflict, setLastSyncedAtValue, setSyncStatus, setUser],
+    [clearPushTimer, flushSave, setSave, setSaveConflict, setLastSyncedAtValue, setSyncStatus, setUser],
   );
 
   const login = useCallback(
@@ -664,64 +650,63 @@ export function useAccountSaveStore(): AccountSaveStore {
       // Brand-new account (e.g. an admin created from the CLI) starts with a default save and syncs it.
       setLastSyncedAtValue(null);
       setSyncStatus('syncing');
-      try {
-        const pushed = await apiPushSave(active, { baseUpdatedAt: 0 });
-        if (userRef.current?.id !== nextUser.id) return;
-        if (pushed.conflict) {
-          dirtyRef.current = true;
-          setSaveConflict({
-            serverSave: pushed.serverSave,
-            serverUpdatedAt: pushed.serverUpdatedAt,
-          });
-          setSyncStatus('error');
-          return;
-        }
-        setLastSyncedAtValue(pushed.updatedAt);
-        setSyncStatus('synced');
-      } catch {
-        if (userRef.current?.id !== nextUser.id) return;
-        dirtyRef.current = true;
-        setSyncStatus('error');
-      }
+      await flushSave(nextUser.id, { baseUpdatedAt: 0 });
     },
-    [clearPushTimer, setSave, setSaveConflict, setLastSyncedAtValue, setSyncStatus, setUser],
+    [clearPushTimer, flushSave, setSave, setSaveConflict, setLastSyncedAtValue, setSyncStatus, setUser],
   );
 
   const logout = useCallback(async () => {
     const currentUser = userRef.current;
-    const hadConflict = Boolean(saveConflictRef.current);
-    const shouldPushBeforeLogout = dirtyRef.current && !hadConflict;
-    const baseUpdatedAt = lastSyncedAtRef.current;
     clearPushTimer();
-    syncRequestRef.current += 1;
-    inFlightPushRef.current = false;
     pendingPushRef.current = false;
-    setSaveConflict(null);
-
-    if (currentUser) {
-      if (shouldPushBeforeLogout) {
-        try {
-          await apiPushSave(saveRef.current, {
-            baseUpdatedAt: baseUpdatedAt ?? 0,
-          });
-        } catch {
-          // The user cache still holds the latest local save; never block logout or clobber newer cloud saves.
+    loggingOutRef.current = true;
+    try {
+      if (currentUser) {
+        const activePush = inFlightPushPromiseRef.current;
+        if (activePush) {
+          try {
+            await activePush;
+          } catch {
+            // Best-effort wait so the in-flight save settles before the session cookie is revoked.
+          }
         }
+        const shouldPushBeforeLogout =
+          dirtyRef.current && !saveConflictRef.current && userRef.current?.id === currentUser.id;
+        if (shouldPushBeforeLogout) {
+          try {
+            await apiPushSave(saveRef.current, {
+              baseUpdatedAt: lastSyncedAtRef.current ?? 0,
+            });
+          } catch {
+            // The user cache still holds the latest local save; never block logout or clobber newer cloud saves.
+          }
+        }
+        syncRequestRef.current += 1;
+        inFlightPushRef.current = false;
+        inFlightPushPromiseRef.current = null;
+        setSaveConflict(null);
+        try {
+          await apiLogout();
+        } catch {
+          // Offline logout is intentionally graceful; the local session view still returns to guest mode.
+        }
+      } else {
+        syncRequestRef.current += 1;
+        inFlightPushRef.current = false;
+        inFlightPushPromiseRef.current = null;
+        setSaveConflict(null);
       }
-      try {
-        await apiLogout();
-      } catch {
-        // Offline logout is intentionally graceful; the local session view still returns to guest mode.
-      }
-    }
 
-    dirtyRef.current = false;
-    setUser(null);
-    const guest = sanitizeSaveForRole(loadSave(), false);
-    setSave(guest);
-    persistSave(guest);
-    setLastSyncedAtValue(null);
-    setSyncStatus('local');
+      dirtyRef.current = false;
+      setUser(null);
+      const guest = sanitizeSaveForRole(loadSave(), false);
+      setSave(guest);
+      persistSave(guest);
+      setLastSyncedAtValue(null);
+      setSyncStatus('local');
+    } finally {
+      loggingOutRef.current = false;
+    }
   }, [clearPushTimer, setSave, setSaveConflict, setLastSyncedAtValue, setSyncStatus, setUser]);
 
   const manualSyncNow = useCallback(async () => {

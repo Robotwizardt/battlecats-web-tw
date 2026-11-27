@@ -478,6 +478,15 @@ function countDojoStagesCleared(save: SaveData): number {
   return Object.values(save.dojoBestScores ?? {}).filter((v) => (v ?? 0) > 0).length;
 }
 
+/** Number of distinct Behemoth Culling stages (`rq-000-*` / `rq-001-*` / `rq-002-*`) cleared at least once. */
+function countBehemothStagesCleared(save: SaveData): number {
+  let count = 0;
+  for (const [code, clears] of Object.entries(save.clearedStages)) {
+    if ((clears ?? 0) > 0 && /^rq-00[0-2]-\d+$/.test(code)) count++;
+  }
+  return count;
+}
+
 /** Consecutive owned cats starting at `firstAssetId` (used by 「獲得 N 隻〇〇」 missions). */
 function countOwnedFrom(save: SaveData, firstAssetId: number, max: number): number {
   const owned = new Set(save.unlockedAssetIds);
@@ -574,9 +583,9 @@ export function evaluateOfficialMission(
       raw = countMainlineGoldTreasures(save, v0 - 3000);
       break;
     // 28: clear `progressTarget` stages of quest group conditionValues[0]
-    //     (37 = Cat Dojo 貓咪道場 / 31 = Ultra Beast 超獸討伐, which this build has no stages for)
+    //     (37 = Cat Dojo 貓咪道場 / 31 = Behemoth Culling 超獸討伐 rq-000..002)
     case 28:
-      raw = v0 === 37 ? countDojoStagesCleared(save) : 0;
+      raw = v0 === 37 ? countDojoStagesCleared(save) : v0 === 31 ? countBehemothStagesCleared(save) : 0;
       break;
     // 0 挑戰指定關卡 N 次 / 6 降臨關卡 / 10 轉蛋次數 / 15 聯組 / 19 邀請 / 20 貓咪券關卡 /
     // 22 測驗 / 24 EX 編成 / 26 活動轉蛋 / 27 基地問答 / 30 異次元競技場 / 31 帳號綁定 /

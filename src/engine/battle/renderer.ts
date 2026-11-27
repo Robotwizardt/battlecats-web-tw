@@ -199,22 +199,23 @@ export function renderBattleCanvas(
     const baseW = 128 * scale * 2.15;
     const baseH = 256 * scale * 2.15;
 
-    if (side === 'cat' && engine.cannonBeam.active && assets.cannonCastleAnim) {
-      const cAnim = assets.cannonCastleAnim.bundle.anims['00'] ?? null;
-      const dur = cAnim ? Math.max(1, cAnim.duration) : 24;
-      const f = Math.min(dur, Math.floor((engine.cannonBeam.elapsed / engine.cannonBeam.duration) * dur));
-      drawAnimFrame(ctx, assets.cannonCastleAnim, cAnim, f, {
-        x: sx + baseW * 0.32,
-        y: groundY - 22,
-        scale: scale * 1.65,
-        flipX: false,
-      });
-    } else if (img && img.complete && img.naturalWidth > 1) {
+    if (img && img.complete && img.naturalWidth > 1) {
       if (side === 'cat') {
         ctx.drawImage(img, sx - baseW * 0.16, groundY - baseH - 18, baseW, baseH);
       } else {
         ctx.drawImage(img, sx - baseW * 0.84, groundY - baseH - 18, baseW, baseH);
       }
+    }
+    if (side === 'cat' && engine.cannonBeam.active && assets.cannonCastleAnim) {
+      const cAnim = assets.cannonCastleAnim.bundle.anims['00'] ?? null;
+      const dur = cAnim ? Math.max(1, cAnim.duration) : 24;
+      const f = Math.min(dur, Math.floor((engine.cannonBeam.elapsed / engine.cannonBeam.duration) * dur));
+      drawAnimFrame(ctx, assets.cannonCastleAnim, cAnim, f, {
+        x: sx + baseW * 0.02,
+        y: groundY - 20,
+        scale: scale * 1.35,
+        flipX: false,
+      });
     }
 
     // 1:1 Android 13: ONLY crisp img001_tw castle HP digits floating cleanly above castle (never colliding with top-right buttons!)
