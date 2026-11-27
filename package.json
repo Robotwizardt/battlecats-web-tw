@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build --outDir dist_stage && mkdir -p dist && rsync -a --delete-after dist_stage/ dist/ && rm -rf dist_stage",
+    "build": "tsc --noEmit && vite build --outDir dist_stage && node tools/sync_dist.mjs",
     "preview": "vite preview",
     "data:extract": "python3 tools/extract_apk.py --apk data/apk/bc_tw_15.7.0.xapk --version 15.7.0 --cc TW --out data/tw-15.7.0",
     "data:build": "python3 tools/build_data.py --raw data/tw-15.7.0/raw --out public/data --assets public/assets",

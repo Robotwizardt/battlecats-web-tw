@@ -70,9 +70,14 @@ export function renderBattleCanvas(
   assets: BattleRenderAssets,
   camera: BattleCamera,
   useTwoRows = false,
+  logicalW = 1280,
+  logicalH = 720,
 ): void {
-  const w = ctx.canvas.width;
-  const h = ctx.canvas.height;
+  const w = logicalW;
+  const h = logicalH;
+  const dprX = ctx.canvas.width / w;
+  const dprY = ctx.canvas.height / h;
+  ctx.setTransform(dprX, 0, 0, dprY, 0, 0);
   // 1:1 Android 13 ground line: keep castles & all walking units cleanly ABOVE both 1-row & 2-row docks,
   // and keep castle HP digits cleanly BELOW the top-right SPEED UP / Cat God buttons!
   const groundY = Math.round(h * (useTwoRows ? 0.675 : 0.715));

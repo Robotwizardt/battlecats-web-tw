@@ -21,6 +21,14 @@ async function loadTsBundle() {
       export { BattleEngine } from ${JSON.stringify(path.join(ROOT, 'src/engine/battle/battleEngine.ts'))};
       export { applyTalentsToUnit } from ${JSON.stringify(path.join(ROOT, 'src/game/talents.ts'))};
       export { applyTalentOrbsToUnit } from ${JSON.stringify(path.join(ROOT, 'src/game/talentOrbs.ts'))};
+      export { evaluateTrack, evaluatePose } from ${JSON.stringify(path.join(ROOT, 'src/engine/anim/player.ts'))};
+      export {
+        getAnimCacheStats,
+        setAnimCacheLimit,
+        clearAnimCache,
+        pinAnimKeys,
+        unpinAnimKeys,
+      } from ${JSON.stringify(path.join(ROOT, 'src/engine/anim/loader.ts'))};
       export {
         EMPTY_ORB_SLOT,
         createDefaultSave,
@@ -480,4 +488,65 @@ test('User Rank high-tier rewards & Ototo normal cannon id=0 upgrade guard', asy
   const fUp = upgradeOtotoPartInSave(foundSave, normalCannon, 'foundation');
   assert.equal(fUp.ok, true);
   assert.equal(fUp.next.foundationLevels[0], 2);
+});
+
+
+test('Anim engine: evaluateTrack binary search & evaluatePose frame cache reuse', async () => {
+  const { evaluateTrack, evaluatePose } = await modPromise;
+  const track = {
+    partId: 0,
+    modId: 4,
+    loop: 1,
+    minVal: 0,
+    maxVal: 0,
+    keyframes: [
+      [0, 0, 0, 0],
+      [10, 100, 0, 0],
+      [10, 200, 0, 0], // duplicate timestamp step
+      [20, 300, 0, 0],
+    ],
+  };
+  assert.equal(evaluateTrack(track, 0), 0);
+  assert.equal(evaluateTrack(track, 5), 50);
+  assert.equal(evaluateTrack(track, 10), 200);
+  assert.equal(evaluateTrack(track, 15), 250);
+  assert.equal(evaluateTrack(track, 25), 300);
+
+  const bundle = {
+    key: 'test_cat',
+    image: '',
+    cuts: [{ x: 0, y: 0, w: 32, h: 32 }],
+    model: {
+      scaleUnit: 1000,
+      angleUnit: 3600,
+      opacityUnit: 255,
+      baseX: 0,
+      baseY: 0,
+      parts: [
+        {
+          parent: -1,
+          unitId: 0,
+          imgcut: 0,
+          zDepth: 0,
+          posX: 0,
+          posY: 0,
+          pivX: 0,
+          pivY: 0,
+          scaleX: 1000,
+          scaleY: 1000,
+          angle: 0,
+          opacity: 255,
+          glow: 0,
+          name: 'root',
+        },
+      ],
+    },
+    anims: {},
+  };
+  const anim = { id: '00', label: 'walk', duration: 20, tracks: [track] };
+  const pose1 = evaluatePose(bundle, anim, 5);
+  const pose2 = evaluatePose(bundle, anim, 5);
+  // Exact same array reference returned from WeakMap pose cache
+  assert.strictEqual(pose1, pose2);
+  assert.equal(pose1[0].matrix[4], 50);
 });

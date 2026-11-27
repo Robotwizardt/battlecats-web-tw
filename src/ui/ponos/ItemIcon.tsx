@@ -148,6 +148,8 @@ export function ItemIcon({
         <img
           src={src}
           alt={alt ?? ''}
+          loading="lazy"
+          decoding="async"
           draggable={false}
           style={{
             width: '100%',

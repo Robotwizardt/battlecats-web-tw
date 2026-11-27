@@ -4750,7 +4750,7 @@ def main() -> None:
 
     dump("units.json", units)
     dump("enemies.json", enemies)
-    dump("stages_eoc1.json", stages_eoc1)
+    # stages_eoc1.json superseded by stages_eoc.json (unused in src/)
     dump("stages_eoc.json", eoc_chapters)
     dump("world_map.json", world_map_data)
     dump("cotc_map.json", cotc_map_data)
@@ -4758,7 +4758,7 @@ def main() -> None:
     dump("combos.json", combos_data)
     dump("gacha.json", gacha_pools)
     dump("items.json", items_data)
-    dump("item_shop.json", item_shop_data)
+    # item_shop.json removed with ItemShopModal in Milestone G (unused in src/)
     dump("medals.json", medals_data)
     dump("missions_official.json", official_missions_data)
     dump("talent_orbs.json", talent_orbs_data)

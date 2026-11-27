@@ -10,6 +10,7 @@ export interface UnitIconProps {
   fallback?: ReactNode;
   /** Crop the 128x128 uni*.png transparent padding (9,21,110,85) to fill container edge-to-edge. Default true. */
   cropUni?: boolean;
+  loading?: 'lazy' | 'eager';
 }
 
 /**
@@ -29,6 +30,7 @@ export function UnitIcon({
   style,
   fallback,
   cropUni = true,
+  loading = 'lazy',
 }: UnitIconProps) {
   if (!src) {
     return (
@@ -68,6 +70,8 @@ export function UnitIcon({
       <img
         src={src}
         alt={alt ?? ''}
+        loading={loading}
+        decoding="async"
         draggable={false}
         style={
           isUni

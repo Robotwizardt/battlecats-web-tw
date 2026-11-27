@@ -205,5 +205,5 @@ export default defineConfig({
     },
     watch: { ignored: ['**/data/**', '**/public/assets/**', '**/dist/**'] },
   },
-  build: { target: 'es2022' },
+  build: { target: 'es2022', copyPublicDir: false },
 });

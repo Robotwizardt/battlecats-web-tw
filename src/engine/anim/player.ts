@@ -112,15 +112,22 @@ export function evaluateTrack(track: MaTrack, frame: number): number | null {
     }
   }
 
-  for (let i = 0; i < kfs.length - 1; i++) {
-    if (tf >= kfs[i][0] && tf <= kfs[i + 1][0]) {
-      if (tf === kfs[i + 1][0] && i + 1 < kfs.length - 1) {
-        continue;
-      }
-      return interpolateSegment(kfs, i, tf);
+  // Binary search for the rightmost segment containing tf (matches duplicate-frame semantics)
+  let lo = 0;
+  let hi = kfs.length - 2;
+  let seg = kfs.length - 2;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (tf < kfs[mid][0]) {
+      hi = mid - 1;
+    } else if (tf > kfs[mid + 1][0] || (tf === kfs[mid + 1][0] && mid + 1 < kfs.length - 1)) {
+      lo = mid + 1;
+    } else {
+      seg = mid;
+      break;
     }
   }
-  return kfs[kfs.length - 1][1];
+  return interpolateSegment(kfs, seg, tf);
 }
 
 interface WorkingPart {
@@ -145,7 +152,28 @@ interface WorkingPart {
  * Evaluate all bones of a PONOS model at a given 30Hz animation frame.
  * Returns parts sorted by draw order (zDepth ascending, tie-break by bone index).
  */
+// WeakMap pose cache keyed by (bundle -> anim|null -> quantized 0.5-frame index).
+// Multiple identical cats/enemies on screen reuse the same evaluated bone pose with zero GC churn.
+const MAX_CACHED_FRAMES_PER_ANIM = 96;
+const NULL_ANIM_KEY = {} as MaAnim;
+const poseCache = new WeakMap<AnimBundle, WeakMap<MaAnim, Map<number, EvaluatedPart[]>>>();
+
 export function evaluatePose(bundle: AnimBundle, anim: MaAnim | null, frame: number): EvaluatedPart[] {
+  const qFrame = Math.round(frame * 2);
+  const animKey = anim ?? NULL_ANIM_KEY;
+  let byAnim = poseCache.get(bundle);
+  if (!byAnim) {
+    byAnim = new WeakMap();
+    poseCache.set(bundle, byAnim);
+  }
+  let byFrame = byAnim.get(animKey);
+  if (!byFrame) {
+    byFrame = new Map();
+    byAnim.set(animKey, byFrame);
+  }
+  const cached = byFrame.get(qFrame);
+  if (cached) return cached;
+
   const { parts, scaleUnit, angleUnit, opacityUnit, baseX = 0, baseY = 0 } = bundle.model;
   const n = parts.length;
   const su = scaleUnit || 1000;
@@ -282,5 +310,10 @@ export function evaluatePose(bundle: AnimBundle, anim: MaAnim | null, frame: num
   }
 
   out.sort((a, b) => (a.zDepth !== b.zDepth ? a.zDepth - b.zDepth : a.index - b.index));
+  if (byFrame.size >= MAX_CACHED_FRAMES_PER_ANIM) {
+    const oldest = byFrame.keys().next().value;
+    if (oldest !== undefined) byFrame.delete(oldest);
+  }
+  byFrame.set(qFrame, out);
   return out;
 }

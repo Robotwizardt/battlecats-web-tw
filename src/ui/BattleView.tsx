@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { loadAnimByKey, type LoadedAnimBundle } from '../engine/anim';
+import { loadAnimByKey, pinAnimKeys, unpinAnimKeys, type LoadedAnimBundle } from '../engine/anim';
 import { soundManager, UI_SFX, type AudioPrefs } from '../engine/audio/soundManager';
 import {
   BattleEngine,
@@ -476,6 +476,13 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       keys.add(`enemy_${String(w.enemyId).padStart(3, '0')}_e`);
     }
 
+    // Pin active stage animation keys in global LRU cache & drop stale entries locally
+    const pinnedKeys = [...keys];
+    pinAnimKeys(pinnedKeys);
+    for (const oldKey of [...assetsRef.current.anims.keys()]) {
+      if (!keys.has(oldKey)) assetsRef.current.anims.delete(oldKey);
+    }
+
     for (const key of keys) {
       if (assetsRef.current.anims.has(key)) {
         const cached = assetsRef.current.anims.get(key)!;
@@ -495,6 +502,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
 
     return () => {
       alive = false;
+      unpinAnimKeys(pinnedKeys);
     };
   }, [dataReady, battleKey, runToken, syncHud]);
 
@@ -521,7 +529,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
           }
           if (steps > 0) {
             hudTick += steps;
-            if (hudTick >= 2 || engine.outcome !== 'playing') {
+            if (hudTick >= 3 || engine.outcome !== 'playing') {
               hudTick = 0;
               syncHud(engine);
             }
@@ -530,9 +538,24 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
 
         const canvas = canvasRef.current;
         if (canvas) {
+          const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+          const targetW = Math.round(CANVAS_W * dpr);
+          const targetH = Math.round(CANVAS_H * dpr);
+          if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+          }
           const ctx = canvas.getContext('2d');
           if (ctx) {
-            renderBattleCanvas(ctx, engine, assetsRef.current, cameraRef.current, engine.slots.length > 5);
+            renderBattleCanvas(
+              ctx,
+              engine,
+              assetsRef.current,
+              cameraRef.current,
+              engine.slots.length > 5,
+              CANVAS_W,
+              CANVAS_H,
+            );
           }
         }
       }
