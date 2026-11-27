@@ -94,11 +94,15 @@ function parseAnimBundleOnDemand(key: string): Record<string, unknown> | null {
     });
   }
   const unitLine = (modLines[3 + partCount] ?? '1000,3600,255').split(',');
+  const confCount = cellInt((modLines[4 + partCount] ?? '0').split(',')[0]);
+  const confCols = confCount > 0 ? (modLines[5 + partCount] ?? '').split(',') : [];
   const model = {
     parts,
     scaleUnit: cellInt(unitLine[0]) || 1000,
     angleUnit: cellInt(unitLine[1]) || 3600,
     opacityUnit: cellInt(unitLine[2]) || 255,
+    baseX: confCols.length >= 4 ? cellInt(confCols[2]) : 0,
+    baseY: confCols.length >= 4 ? cellInt(confCols[3]) : 0,
   };
 
   const anims: Record<string, unknown> = {};

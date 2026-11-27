@@ -276,7 +276,9 @@ export function renderBattleCanvas(
     const sx = worldToScreenX(ent.x);
     if (sx < -240 || sx > w + 240) continue;
     const laneOffset = (ent.zLayer - 4.5) * 3.6;
-    const sy = groundY + laneOffset - ent.kbJumpY * scale;
+    // With authentic mamodel confs[0] foot anchoring, (0, 0) is the unit's feet/shadow.
+    // groundY + 6 places walking lanes at y≈508..534 (1-row) right in front of the 497px castle doors, matching Android 13 (496..544).
+    const sy = groundY + 6 + laneOffset - ent.kbJumpY * scale;
 
     if (ent.state === 'warped') continue;
 
@@ -288,7 +290,7 @@ export function renderBattleCanvas(
         const dur = Math.max(1, anim04.duration);
         drawAnimFrame(ctx, loaded, anim04, Math.min(ent.animFrame, dur), {
           x: sx,
-          y: sy - 24,
+          y: sy,
           scale: scale * 1.12,
           flipX: false,
           alpha: 0.92,
@@ -314,7 +316,7 @@ export function renderBattleCanvas(
         const dur = Math.max(1, anim05.duration);
         drawAnimFrame(ctx, loaded, anim05, Math.min(ent.animFrame, dur), {
           x: sx,
-          y: sy - 24,
+          y: sy,
           scale: scale * 1.12,
           flipX: false,
           alpha: 0.85,
@@ -382,7 +384,7 @@ export function renderBattleCanvas(
           : ent.animFrame % (dur + 1);
       drawAnimFrame(ctx, loaded, anim, frame, {
         x: sx,
-        y: sy - 24,
+        y: sy,
         scale: scale * 1.12,
         flipX: false,
         alpha: ent.isSpirit ? 0.88 : ent.hitFlashTimer > 0 ? 0.62 : 1,

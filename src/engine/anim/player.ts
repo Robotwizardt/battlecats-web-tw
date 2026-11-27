@@ -125,6 +125,7 @@ export function evaluateTrack(track: MaTrack, frame: number): number | null {
 
 interface WorkingPart {
   parent: number;
+  unitId: number;
   imgcut: number;
   zDepth: number;
   posX: number;
@@ -145,7 +146,7 @@ interface WorkingPart {
  * Returns parts sorted by draw order (zDepth ascending, tie-break by bone index).
  */
 export function evaluatePose(bundle: AnimBundle, anim: MaAnim | null, frame: number): EvaluatedPart[] {
-  const { parts, scaleUnit, angleUnit, opacityUnit } = bundle.model;
+  const { parts, scaleUnit, angleUnit, opacityUnit, baseX = 0, baseY = 0 } = bundle.model;
   const n = parts.length;
   const su = scaleUnit || 1000;
   const au = angleUnit || 3600;
@@ -153,6 +154,7 @@ export function evaluatePose(bundle: AnimBundle, anim: MaAnim | null, frame: num
 
   const working: WorkingPart[] = parts.map((p, idx) => ({
     parent: p.parent,
+    unitId: p.unitId,
     imgcut: p.imgcut,
     zDepth: p.zDepth,
     // Root bone's mamodel posX/posY is editor canvas offset, not runtime world translation
@@ -237,7 +239,11 @@ export function evaluatePose(bundle: AnimBundle, anim: MaAnim | null, frame: num
     const sx = (wp.scaleX / su) * (wp.flipH ? -1 : 1);
     const sy = (wp.scaleY / su) * (wp.flipV ? -1 : 1);
     const rad = (wp.angle / au) * Math.PI * 2;
-    const localMat = makeLocalMat(wp.posX, wp.posY, rad, sx, sy);
+    let localMat = makeLocalMat(wp.posX, wp.posY, rad, sx, sy);
+    // Apply PONOS mamodel confs[0] ground/collision anchor in root bone local space so (0, 0) sits at unit feet.
+    if (idx === 0 && (baseX !== 0 || baseY !== 0)) {
+      localMat = mulMat(localMat, [1, 0, 0, 1, -baseX, -baseY]);
+    }
     const localOp = Math.max(0, Math.min(1, wp.opacity / ou));
 
     const parentIdx = wp.parent;
@@ -261,7 +267,8 @@ export function evaluatePose(bundle: AnimBundle, anim: MaAnim | null, frame: num
   for (let i = 0; i < n; i++) {
     const { mat, op } = resolve(i);
     const wp = working[i];
-    if (wp.imgcut < 0 || wp.imgcut >= bundle.cuts.length || op <= 0.001) continue;
+    // Dummy container bones (unitId === -1, e.g. ダミー親) never render a sprite in PONOS/BCU.
+    if (wp.unitId < 0 || wp.imgcut < 0 || wp.imgcut >= bundle.cuts.length || op <= 0.001) continue;
     out.push({
       index: i,
       imgcut: wp.imgcut,

@@ -4248,11 +4248,22 @@ def parse_mamodel(path: Path) -> dict | None:
         units_cols = [cell_int(c) for c in lines[idx].split(",")]
         if len(units_cols) >= 3 and units_cols[0] and units_cols[1] and units_cols[2]:
             scale_unit, angle_unit, opacity_unit = int(units_cols[0]), int(units_cols[1]), int(units_cols[2])
+        idx += 1
+    base_x, base_y = 0, 0
+    if idx < len(lines):
+        conf_count = cell_int(lines[idx].split(",")[0]) or 0
+        if conf_count > 0 and idx + 1 < len(lines):
+            conf_cols = [cell_int(c) for c in lines[idx + 1].split(",")]
+            if len(conf_cols) >= 4:
+                base_x = int(conf_cols[2] or 0)
+                base_y = int(conf_cols[3] or 0)
     return {
         "parts": parts,
         "scaleUnit": scale_unit,
         "angleUnit": angle_unit,
         "opacityUnit": opacity_unit,
+        "baseX": base_x,
+        "baseY": base_y,
     }
 
 
@@ -4398,7 +4409,7 @@ def export_anim_bundles(
                 existing = json.loads(bundle_path.read_text(encoding="utf-8"))
             except Exception:
                 existing = None
-            if existing and existing.get("anims"):
+            if existing and existing.get("anims") and isinstance(existing.get("model"), dict) and "baseY" in existing["model"]:
                 png_name = Path(str(existing.get("image") or "")).name
                 if png_name and (out_dir / png_name).exists():
                     stats["reused"] += 1
@@ -4501,7 +4512,7 @@ def export_anim_bundles(
                 existing = json.loads(bundle_path.read_text(encoding="utf-8"))
             except Exception:
                 existing = None
-            if existing and existing.get("anims"):
+            if existing and existing.get("anims") and isinstance(existing.get("model"), dict) and "baseY" in existing["model"]:
                 png_name = Path(str(existing.get("image") or "")).name
                 if png_name and (out_dir / png_name).exists():
                     continue

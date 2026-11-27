@@ -28,6 +28,8 @@ export interface MaModel {
   scaleUnit: number;
   angleUnit: number;
   opacityUnit: number;
+  baseX?: number;
+  baseY?: number;
 }
 
 /** [frame, value, easeMode, easePower] */
