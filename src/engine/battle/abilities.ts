@@ -143,15 +143,28 @@ export function calculateHitDamage(
   let isSavage = false;
   if (useAbility) {
     if (attackerAbilities.crit) {
-      const critProb = Math.min(100, attackerAbilities.crit.prob + (attackerSide === 'cat' ? (bonuses?.critUpPct ?? 0) : 0));
+      const orbCritBoost = orb?.critUpPct ?? 0;
+      const baseCrit = attackerAbilities.crit.prob + (attackerSide === 'cat' ? (bonuses?.critUpPct ?? 0) : 0);
+      const critProb = Math.min(
+        100,
+        orbCritBoost > 0 ? Math.max(baseCrit + 1, Math.round(baseCrit * (1 + orbCritBoost / 100))) : baseCrit,
+      );
       if (rng.chance(critProb)) {
         isCrit = true;
         dmg *= 2.0;
       }
     }
-    if (attackerAbilities.savageBlow && rng.chance(attackerAbilities.savageBlow.prob)) {
-      isSavage = true;
-      dmg *= (100 + attackerAbilities.savageBlow.multiplier) / 100;
+    if (attackerAbilities.savageBlow) {
+      const orbSavageBoost = orb?.savageUpPct ?? 0;
+      const baseSav = attackerAbilities.savageBlow.prob;
+      const savProb = Math.min(
+        100,
+        orbSavageBoost > 0 ? Math.max(baseSav + 1, Math.round(baseSav * (1 + orbSavageBoost / 100))) : baseSav,
+      );
+      if (rng.chance(savProb)) {
+        isSavage = true;
+        dmg *= (100 + attackerAbilities.savageBlow.multiplier) / 100;
+      }
     }
   }
 
@@ -278,6 +291,8 @@ export function applyOnHitProcs(
   const sageResistMult =
     attackerSide === 'cat' && target.traits.includes('超贤者') && !attackerAbilities.sageSlayer ? 0.3 : 1;
 
+  const targetOrb = target.side === 'cat' && target.curseTimer <= 0 ? target.abilities.orbEffects : undefined;
+
   if (
     attackerAbilities.knockback &&
     !target.abilities.knockbackImmunity &&
@@ -285,7 +300,8 @@ export function applyOnHitProcs(
   ) {
     res.triggeredKb = true;
     const comboKb = attackerSide === 'cat' ? 1 + (bonuses?.kbUpPct ?? 0) / 100 : 1;
-    const talentKbRes = Math.max(0.1, 1 - (target.abilities.kbResist ?? 0) / 100);
+    const totalKbRes = Math.min(90, (target.abilities.kbResist ?? 0) + (targetOrb?.kbResistPct ?? 0));
+    const talentKbRes = Math.max(0.1, 1 - totalKbRes / 100);
     res.kbDistMult = comboKb * sageResistMult * talentKbRes;
   }
 
@@ -295,7 +311,8 @@ export function applyOnHitProcs(
     rng.chance(attackerAbilities.freeze.prob)
   ) {
     const comboFrz = attackerSide === 'cat' ? 1 + (bonuses?.freezeUpPct ?? 0) / 100 : 1;
-    const talentFrzRes = Math.max(0.1, 1 - (target.abilities.freezeResist ?? 0) / 100);
+    const totalFrzRes = Math.min(90, (target.abilities.freezeResist ?? 0) + (targetOrb?.freezeResistPct ?? 0));
+    const talentFrzRes = Math.max(0.1, 1 - totalFrzRes / 100);
     const dur = Math.max(1, Math.round(attackerAbilities.freeze.duration * fruitDurMult * comboFrz * sageResistMult * talentFrzRes * styleMult('freeze')));
     target.freezeTimer = Math.max(target.freezeTimer, dur);
   }
@@ -306,7 +323,8 @@ export function applyOnHitProcs(
     rng.chance(attackerAbilities.slow.prob)
   ) {
     const comboSlw = attackerSide === 'cat' ? 1 + (bonuses?.slowUpPct ?? 0) / 100 : 1;
-    const talentSlwRes = Math.max(0.1, 1 - (target.abilities.slowResist ?? 0) / 100);
+    const totalSlwRes = Math.min(90, (target.abilities.slowResist ?? 0) + (targetOrb?.slowResistPct ?? 0));
+    const talentSlwRes = Math.max(0.1, 1 - totalSlwRes / 100);
     const dur = Math.max(1, Math.round(attackerAbilities.slow.duration * fruitDurMult * comboSlw * sageResistMult * talentSlwRes * styleMult('slow')));
     target.slowTimer = Math.max(target.slowTimer, dur);
   }
@@ -317,7 +335,8 @@ export function applyOnHitProcs(
     rng.chance(attackerAbilities.weaken.prob)
   ) {
     const comboWkn = attackerSide === 'cat' ? 1 + (bonuses?.weakenUpPct ?? 0) / 100 : 1;
-    const talentWknRes = Math.max(0.1, 1 - (target.abilities.weakenResist ?? 0) / 100);
+    const totalWknRes = Math.min(90, (target.abilities.weakenResist ?? 0) + (targetOrb?.weakenResistPct ?? 0));
+    const talentWknRes = Math.max(0.1, 1 - totalWknRes / 100);
     const dur = Math.max(1, Math.round(attackerAbilities.weaken.duration * fruitDurMult * comboWkn * sageResistMult * talentWknRes * styleMult('weaken')));
     target.weakenTimer = Math.max(target.weakenTimer, dur);
     target.weakenMultiplier = attackerAbilities.weaken.multiplier;
@@ -328,7 +347,8 @@ export function applyOnHitProcs(
     !target.abilities.curseImmunity &&
     rng.chance(attackerAbilities.curse.prob)
   ) {
-    const talentCurseRes = Math.max(0.1, 1 - (target.abilities.curseResist ?? 0) / 100);
+    const totalCurseRes = Math.min(90, (target.abilities.curseResist ?? 0) + (targetOrb?.curseResistPct ?? 0));
+    const talentCurseRes = Math.max(0.1, 1 - totalCurseRes / 100);
     const dur = Math.max(1, Math.round(attackerAbilities.curse.duration * fruitDurMult * sageResistMult * talentCurseRes * styleMult('curse')));
     target.curseTimer = Math.max(target.curseTimer, dur);
   }

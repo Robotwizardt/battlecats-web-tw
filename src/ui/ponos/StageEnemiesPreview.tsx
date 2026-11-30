@@ -52,6 +52,10 @@ export function StageEnemiesPreview({ stage, chapterEnemyMult = 1, onClose }: Pr
 
     const byId = new Map<number, AggregatedEnemyRow>();
     for (const w of stage.waves ?? []) {
+      const enemyObj = enemyMap.get(w.enemyId);
+      if (enemyObj && (enemyObj.speed ?? 1) === 0 && (enemyObj.damage ?? 0) === 0 && (enemyObj.range ?? 0) === 0) {
+        continue;
+      }
       const mult = ((w.magnification || 100) / 100) * chapterEnemyMult;
       const isBoss = (w.bossType ?? 0) > 0;
       const existing = byId.get(w.enemyId);
@@ -112,8 +116,8 @@ export function StageEnemiesPreview({ stage, chapterEnemyMult = 1, onClose }: Pr
                   </div>
                   <div className="bc-stage-preview-traits">
                     {(e?.traits && e.traits.length > 0 ? e.traits : ['無屬性']).map((tr) => (
-                      <span key={displayTrait(tr)} className="bc-stage-preview-trait">
-                        {tr}
+                      <span key={tr} className="bc-stage-preview-trait">
+                        {displayTrait(tr)}
                       </span>
                     ))}
                     <span className="bc-stage-preview-trait">倍率 {pctLabel}%</span>

@@ -500,7 +500,7 @@ export class BattleEngine {
       maxHp: scaledHp,
       kbs: Math.max(1, form.kbs ?? 1),
       kbRemaining: Math.max(1, form.kbs ?? 1),
-      speed: Math.max(1, Math.round((form.speed ?? 10) * this.bonuses.speedMult) + (mergedAbilities.orbEffects?.speedUp ?? 0)),
+      speed: Math.max(1, Math.round((form.speed ?? 10) * this.bonuses.speedMult * (1 + (mergedAbilities.orbEffects?.speedUp ?? 0) / 100))),
       range: Math.max(20, form.range ?? 140),
       width: Math.max(40, form.width ?? 320),
       areaAttack: form.areaAttack,
@@ -1008,6 +1008,13 @@ export class BattleEngine {
   ): void {
     const enemyDef = this.enemiesDb.get(enemyId);
     if (!enemyDef) return;
+    // Skip non-combat 0-speed dummy base placeholders (e.g. Aku Altar e=574 ダミー, e=632 ダミー)
+    // so they never walk off the enemy base or act as a 100k HP invisible meatshield blocking single-target cats.
+    const rawSpeed = enemyDef.speed ?? 5;
+    if (rawSpeed === 0 && (enemyDef.damage ?? 0) === 0 && (enemyDef.range ?? 0) === 0) {
+      return;
+    }
+    const isStationaryTurret = rawSpeed === 0;
     const treasureEnemyMult = this.getTreasureEnemyMultiplier(enemyDef);
     const effectiveChapterMult = this.chapterEnemyMult * treasureEnemyMult;
     const computed = computeEnemyStats(enemyDef, magnification, effectiveChapterMult, atkMagnification);
@@ -1026,14 +1033,14 @@ export class BattleEngine {
       formIndex: 0,
       animKey,
       name: enemyDef.name,
-      x: this.enemyBaseX + this.rng.nextInt(0, 18),
+      x: isStationaryTurret ? this.enemyBaseX : this.enemyBaseX + this.rng.nextInt(0, 18),
       dir: 1,
       zLayer,
       hp: computed.hp,
       maxHp: computed.hp,
       kbs: Math.max(1, enemyDef.kbs ?? 1),
       kbRemaining: Math.max(1, enemyDef.kbs ?? 1),
-      speed: Math.max(1, enemyDef.speed ?? 5),
+      speed: isStationaryTurret ? 0 : Math.max(1, rawSpeed),
       range: Math.max(20, enemyDef.range ?? 110),
       width: Math.max(40, enemyDef.width ?? 320),
       areaAttack: enemyDef.areaAttack,
@@ -1043,7 +1050,7 @@ export class BattleEngine {
       moneyDrop: computed.moneyDrop,
       traits: enemyDef.traits,
       targets: [],
-      abilities: ab,
+      abilities: isStationaryTurret ? { ...ab, knockbackImmunity: true } : ab,
       state: 'walk',
       animId: '00',
       animFrame: 0,
@@ -1559,7 +1566,8 @@ export class BattleEngine {
                 this.bonuses,
               );
             }
-            const expResMult = Math.max(0.1, 1 - (other.abilities.explosionResist ?? 0) / 100);
+            const orbExpRes = other.side === 'cat' && other.curseTimer <= 0 ? (other.abilities.orbEffects?.explosionResistPct ?? 0) : 0;
+            const expResMult = Math.max(0.1, 1 - Math.min(90, (other.abilities.explosionResist ?? 0) + orbExpRes) / 100);
             finalExpDmg = Math.max(1, Math.round(finalExpDmg * expResMult));
             const breaksBarrier = Boolean(
               exp.attackerAbilities.barrierBreaker && this.rng.chance(exp.attackerAbilities.barrierBreaker.prob),
@@ -1791,6 +1799,12 @@ export class BattleEngine {
       return;
     }
 
+    if (ent.speed <= 0) {
+      ent.state = 'idle';
+      ent.animId = '01';
+      ent.animFrame += 1;
+      return;
+    }
     ent.state = 'walk';
     ent.animId = '00';
     ent.animFrame += 1;
@@ -1921,8 +1935,17 @@ export class BattleEngine {
       }
 
       const weakenMult = attacker.weakenTimer > 0 ? attacker.weakenMultiplier : null;
+      const atkOrb = attacker.side === 'cat' && attacker.curseTimer <= 0 ? attacker.abilities.orbEffects : undefined;
+      let effectiveRawDmg = rawDamage;
+      if (
+        atkOrb?.lowHpAtkBonusPct &&
+        atkOrb.lowHpThresholdPct &&
+        (attacker.hp / Math.max(1, attacker.maxHp)) * 100 <= atkOrb.lowHpThresholdPct
+      ) {
+        effectiveRawDmg = Math.max(1, Math.round(effectiveRawDmg * (1 + atkOrb.lowHpAtkBonusPct / 100)));
+      }
       const calc = calculateHitDamage(
-        rawDamage,
+        effectiveRawDmg,
         attacker.side,
         attacker.abilities,
         attacker.targets,
@@ -1940,12 +1963,23 @@ export class BattleEngine {
         finalDmg = applyDefenderResistance(finalDmg, attacker.traits, target, this.bonuses.traitFruits, this.bonuses);
       }
 
+      const orbShieldUp = atkOrb?.shieldBreakUpPct ?? 0;
       const breaksBarrier =
         useAbility &&
-        Boolean(attacker.abilities.barrierBreaker && this.rng.chance(attacker.abilities.barrierBreaker.prob));
+        Boolean(
+          attacker.abilities.barrierBreaker &&
+            this.rng.chance(Math.min(100, attacker.abilities.barrierBreaker.prob + Math.round(orbShieldUp * 0.2))),
+        );
       const piercesShield =
         useAbility &&
-        Boolean(attacker.abilities.shieldPierce && this.rng.chance(attacker.abilities.shieldPierce.prob));
+        Boolean(
+          attacker.abilities.shieldPierce &&
+            this.rng.chance(Math.min(100, attacker.abilities.shieldPierce.prob + Math.round(orbShieldUp * 0.2))),
+        );
+      // Content=17 Shield Break Up orb also boosts direct damage dealt to Alien Barriers / Aku Shields
+      if (orbShieldUp > 0 && (target.barrierHp > 0 || target.shieldHp > 0)) {
+        finalDmg = Math.max(1, Math.round(finalDmg * (1 + orbShieldUp / 100)));
+      }
 
       const blockedByDefense =
         (target.barrierHp > 0 && !breaksBarrier && finalDmg < target.barrierHp) ||
@@ -1978,6 +2012,7 @@ export class BattleEngine {
         breaksBarrier,
         piercesShield,
         proc.kbDistMult,
+        atkOrb?.killMoneyUpPct ?? 0,
       );
 
       // Toxic proc (% target maxHp true damage unless target has toxicImmunity, reduced by toxicResist talent)
@@ -1990,7 +2025,8 @@ export class BattleEngine {
         !target.abilities.toxicImmunity &&
         this.rng.chance(attacker.abilities.toxic.prob)
       ) {
-        const toxResMult = Math.max(0.1, 1 - (target.abilities.toxicResist ?? 0) / 100);
+        const orbToxRes = target.side === 'cat' && target.curseTimer <= 0 ? (target.abilities.orbEffects?.toxicResistPct ?? 0) : 0;
+        const toxResMult = Math.max(0.1, 1 - Math.min(90, (target.abilities.toxicResist ?? 0) + orbToxRes) / 100);
         // Ototo Style (toxic) reduces enemy toxic %HP damage on our cats
         const styleToxicMult =
           attacker.side === 'enemy' && target.side === 'cat' && this.styleEffect === 'toxic'
@@ -2004,18 +2040,21 @@ export class BattleEngine {
       }
 
       // Warp proc (if target still alive and not warp-immune)
+      const orbWarpRes = target.side === 'cat' && target.curseTimer <= 0 ? (target.abilities.orbEffects?.warpResistPct ?? 0) : 0;
+      const warpResFactor = Math.max(0.1, 1 - Math.min(90, orbWarpRes) / 100);
       if (
         useAbility &&
         !blockedByDefense &&
         target.hp > 0 &&
         attacker.abilities.warp &&
         !target.abilities.warpBlocker &&
-        this.rng.chance(attacker.abilities.warp.prob)
+        this.rng.chance(Math.round(attacker.abilities.warp.prob * warpResFactor))
       ) {
         const w = attacker.abilities.warp;
-        const dist = this.rng.nextInt(w.minDist ?? 200, Math.max(w.minDist ?? 200, w.maxDist ?? 400));
+        const rawDist = this.rng.nextInt(w.minDist ?? 200, Math.max(w.minDist ?? 200, w.maxDist ?? 400));
+        const dist = Math.round(rawDist * warpResFactor);
         target.state = 'warped';
-        target.warpTimer = Math.max(15, w.duration || 45);
+        target.warpTimer = Math.max(10, Math.round((w.duration || 45) * warpResFactor));
         target.warpTargetX = Math.max(this.enemyBaseX, Math.min(this.catBaseX, target.x + attacker.dir * dist));
         this.effects.push({ id: this.nextEffectId++, x: target.x, yOffset: -50, life: 16, maxLife: 16, kind: 'warp' });
       }
@@ -2174,6 +2213,7 @@ export class BattleEngine {
     breaksBarrier: boolean,
     piercesShield: boolean,
     kbDistMult = 1,
+    killMoneyUpPct = 0,
   ): void {
     // Soulstrike attacking a reviving Zombie corpse directly damages its revival pool!
     if (target.state === 'reviving') {
@@ -2284,8 +2324,10 @@ export class BattleEngine {
       damage: dmg,
     });
 
-    if (target.hp <= 0 && !target.survivedUsed && target.abilities.survive) {
-      if (this.rng.chance(target.abilities.survive.prob)) {
+    const orbSurviveProb = target.side === 'cat' && target.curseTimer <= 0 ? (target.abilities.orbEffects?.surviveProb ?? 0) : 0;
+    const totalSurviveProb = Math.min(100, (target.abilities.survive?.prob ?? 0) + orbSurviveProb);
+    if (target.hp <= 0 && !target.survivedUsed && totalSurviveProb > 0) {
+      if (this.rng.chance(totalSurviveProb)) {
         target.survivedUsed = true;
         target.hp = 1;
         this.effects.push({
@@ -2316,8 +2358,9 @@ export class BattleEngine {
           kind: 'zombieKill',
         });
       }
-      if (target.side === 'enemy' && extraMoney) {
-        target.moneyDrop *= 2;
+      if (target.side === 'enemy') {
+        if (extraMoney) target.moneyDrop *= 2;
+        if (killMoneyUpPct > 0) target.moneyDrop = Math.round(target.moneyDrop * (1 + killMoneyUpPct / 100));
       }
       this.triggerKnockback(target, 12, 10);
       return;

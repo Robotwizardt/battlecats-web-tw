@@ -21,6 +21,7 @@ async function loadTsBundle() {
       export { BattleEngine } from ${JSON.stringify(path.join(ROOT, 'src/engine/battle/battleEngine.ts'))};
       export { applyTalentsToUnit } from ${JSON.stringify(path.join(ROOT, 'src/game/talents.ts'))};
       export { applyTalentOrbsToUnit } from ${JSON.stringify(path.join(ROOT, 'src/game/talentOrbs.ts'))};
+      export { executeGachaRoll } from ${JSON.stringify(path.join(ROOT, 'src/game/gacha.ts'))};
       export { evaluateTrack, evaluatePose } from ${JSON.stringify(path.join(ROOT, 'src/engine/anim/player.ts'))};
       export {
         getAnimCacheStats,
@@ -574,4 +575,123 @@ test('Bulk upgrade (+10): spends exact XP and respects level cap', async () => {
   const bulk2 = upgradeCatBulkInSave(bulk1.next, cat0, 10);
   assert.equal(bulk2.ok, false);
   assert.equal(bulk2.levelsGained, 0);
+});
+
+
+test('Batch A: Combos exclude 126 deprecated rows, all 26 orb contents active, speedUp %, 0-speed turrets & 11-pull preserves Legend Rare', async () => {
+  const { BattleEngine, applyTalentOrbsToUnit, createDefaultSave, executeGachaRoll } = await modPromise;
+
+  // 1. Combos count: 391 - 126 retired (col[1] < 0) = 265 active official combos; no duplicate 5-cat 貓咪軍團
+  const combos = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/combos.json'), 'utf8'));
+  assert.ok(combos.length >= 250 && combos.length <= 280, `Expected ~265 active combos, got ${combos.length}`);
+  const catArmyCombos = combos.filter((c) => c.name === '貓咪軍團');
+  assert.equal(catArmyCombos.length, 1, `Expected 1 active 貓咪軍團 combo, got ${catArmyCombos.length}`);
+
+  // 2. Units & Catfruit Traditional Chinese normalization
+  const units = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/units.json'), 'utf8'));
+  const simpFallbackUnits = units.filter((u) => (u.forms ?? []).some((f) => /猫 \d+ 第\d+形态/.test(f.name || '')));
+  assert.equal(simpFallbackUnits.length, 0, 'No unit form should use simplified fallback name');
+  const catfruit = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/stages_catfruit.json'), 'utf8'));
+  assert.equal(catfruit.some((s) => (s.name || '').includes('の')), false, 'Catfruit stage titles should not contain の');
+
+  // 3. All 26 orb contents produce concrete OrbCombatEffects
+  const orbsData = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/talent_orbs.json'), 'utf8'));
+  const dummyForm = {
+    name: 'OrbTester',
+    description: '',
+    icon: '',
+    hp: 10000,
+    damage: 1000,
+    range: 200,
+    cost: 100,
+    speed: 10,
+    kbs: 2,
+    width: 320,
+    collisionStart: 0,
+    areaAttack: true,
+    cooldownFrames: 60,
+    cooldownSeconds: 2,
+    attackInterval: 30,
+    foreswing: 5,
+    attacks: [{ damage: 1000, foreswing: 5, useAbility: true }],
+    targets: ['红'],
+    abilities: [],
+    combatAbilities: {},
+  };
+  const dummyUnit = { id: 1, assetId: 0, name: 'OrbTester', rarity: 'rare', rarityLabel: '稀有', icon: '', upgradeCosts: [], levelCurve: [], forms: [dummyForm, dummyForm, dummyForm] };
+
+  for (let c = 0; c <= 25; c++) {
+    const sampleOrb = orbsData.orbs.find((o) => o.content === c && o.gradeId === 4);
+    assert.ok(sampleOrb, `Missing S-grade orb for content=${c}`);
+    const resUnit = applyTalentOrbsToUnit(dummyUnit, 2, [sampleOrb.id], orbsData);
+    const eff = resUnit.forms[2].combatAbilities.orbEffects;
+    assert.ok(eff && Object.keys(eff).length > 0, `Orb content=${c} (${sampleOrb.contentName}) must apply effects`);
+  }
+
+  // 4. Speed orb (content=11, S=15%) multiplies speed instead of flat +15
+  const speedOrbS = orbsData.orbs.find((o) => o.content === 11 && o.gradeId === 4);
+  const fastUnit = applyTalentOrbsToUnit(dummyUnit, 2, [speedOrbS.id], orbsData);
+  // 5. 0-speed dummy placeholder (damage=0, range=0) is skipped; 0-speed combat turret stays anchored at enemyBaseX
+  const dummyBaseEnemy = {
+    id: 574, tUnitRow: 574, name: 'ダミー', hp: 100000, damage: 0, range: 0, speed: 0, kbs: 1,
+    width: 320, collisionStart: 0, money: 0, areaAttack: false, foreswing: 0, attackInterval: 30,
+    attacks: [{ damage: 0, foreswing: 1, useAbility: false }], description: '', traits: [], combatAbilities: {},
+  };
+  const surgeTurretEnemy = {
+    id: 524, tUnitRow: 524, name: 'ダミー', hp: 1500, damage: 120, range: 2000, speed: 0, kbs: 1,
+    width: 320, collisionStart: 0, money: 0, areaAttack: true, foreswing: 10, attackInterval: 90,
+    attacks: [{ damage: 120, foreswing: 10, useAbility: true }], description: '', traits: [], combatAbilities: {},
+  };
+  const stage = {
+    id: 1, code: 'aku-test', name: 'Aku Test', width: 3000, baseHp: 100000, maxEnemies: 10,
+    bgId: 0, castleId: 0, bgmId: 3, bossBgmId: -1, bossBgmHpPercent: 0, noContinues: false,
+    energy: 0, minSpawnInterval: 10, maxSpawnInterval: 10,
+    waves: [
+      { enemyId: 574, tUnitRow: 574, count: 1, startFrame: 1, minRespawn: 1, maxRespawn: 1, baseHpPercent: 100, zMin: 0, zMax: 0, bossType: 0, magnification: 100 },
+      { enemyId: 524, tUnitRow: 524, count: 1, startFrame: 1, minRespawn: 1, maxRespawn: 1, baseHpPercent: 100, zMin: 0, zMax: 0, bossType: 0, magnification: 100 },
+    ],
+  };
+  const eng = new BattleEngine({
+    stage,
+    lineup: [{ unit: fastUnit, formIndex: 2, level: 1 }],
+    enemies: new Map([[574, dummyBaseEnemy], [524, surgeTurretEnemy]]),
+    units: new Map([[0, fastUnit]]),
+    seed: 99,
+    chapterCostMult: 1,
+    chapterEnemyMult: 1,
+    catBaseHp: 0,
+  });
+  eng.money = 1000;
+  assert.equal(eng.spawnSlot(0), true);
+  const spawnedCat = eng.entities.find((e) => e.side === 'cat');
+  // Base speed 10 * 1.15 = 12 (NOT 10 + 15 = 25!)
+  assert.equal(spawnedCat.speed, 12, `Expected 10 * 1.15 = 12 speed, got ${spawnedCat.speed}`);
+
+  for (let i = 0; i < 20; i++) eng.step();
+  assert.equal(eng.entities.some((e) => e.entityId === 574), false, '0-dmg/0-range dummy base placeholder must not spawn as a blocker');
+  const turret = eng.entities.find((e) => e.entityId === 524);
+  assert.ok(turret, '0-speed combat turret must spawn');
+  assert.equal(turret.speed, 0);
+  assert.equal(turret.x, eng.enemyBaseX, '0-speed combat turret must stay anchored at enemyBaseX');
+
+  // 6. 11-pull guaranteed Uber must NOT downgrade a natural Legend Rare on slot 11
+  const mockPool = {
+    id: 'test',
+    name: 'Test Legend Banner',
+    subtitle: '',
+    currency: 'catfood',
+    ticketType: 'rareTicket',
+    singleCost: 150,
+    multiCost: 1500,
+    multiCount: 11,
+    guaranteedUber: true,
+    rates: { rare: 0, super_rare: 0, uber_rare: 0, legend_rare: 100 },
+    pools: { rare: [37], super_rare: [38], uber_rare: [72], legend_rare: [448] },
+  };
+  const unitMap = new Map(units.map((u) => [u.assetId, u]));
+  const gachaSave = { ...createDefaultSave(), catfood: 1500 };
+  const roll = executeGachaRoll(gachaSave, mockPool, unitMap, 'multi', false, () => 0.1);
+  assert.equal(roll.ok, true);
+  assert.equal(roll.items.length, 11);
+  assert.equal(roll.items[10].rarity, 'legend_rare', '11th pull Legend Rare must not be overwritten with uber_rare');
 });

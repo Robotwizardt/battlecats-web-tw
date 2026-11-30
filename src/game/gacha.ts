@@ -125,7 +125,7 @@ export function executeGachaRoll(
 
     let rarity = pickRarity(pool.rates, rng());
     // 11-pull guaranteed Uber (authentic: the last slot of an 11-pull is always an Uber Rare or better).
-    if (mode === 'multi' && pool.guaranteedUber && i === count - 1 && (pool.pools.uber_rare?.length ?? 0) > 0) {
+    if (mode === 'multi' && pool.guaranteedUber && i === count - 1 && rarity !== 'legend_rare' && (pool.pools.uber_rare?.length ?? 0) > 0) {
       rarity = 'uber_rare';
     }
     let candidates = pool.pools[rarity] ?? [];

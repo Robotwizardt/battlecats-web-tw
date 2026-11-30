@@ -17,10 +17,26 @@ export interface OrbCombatEffects {
   costDownPct?: number;
   cashBackPct?: number;
   cooldownDownPct?: number;
-  speedUp?: number;
+  speedUp?: number; // % movement speed increase (content=11)
   waveResistPct?: number;
   surgeResistPct?: number;
   deathSurgeProb?: number;
+  // Remaining 14 official PONOS 15.7.0 orb contents (6..10, 15..17, 20..25)
+  kbResistPct?: number;          // content=6
+  freezeResistPct?: number;      // content=7
+  slowResistPct?: number;        // content=8
+  weakenResistPct?: number;      // content=9
+  lowHpAtkBonusPct?: number;     // content=10 (e.g. +5%..+60% when HP <= threshold)
+  lowHpThresholdPct?: number;    // content=10 (e.g. 95%..70%)
+  curseResistPct?: number;       // content=15
+  toxicResistPct?: number;       // content=16
+  shieldBreakUpPct?: number;     // content=17 (+% dmg vs barrier/shield & breaker bonus)
+  warpResistPct?: number;        // content=20
+  explosionResistPct?: number;   // content=21
+  killMoneyUpPct?: number;       // content=22 (+% enemy kill bounty)
+  surviveProb?: number;          // content=23 (lethal strike survive chance %)
+  critUpPct?: number;            // content=24 (relative +% crit chance boost)
+  savageUpPct?: number;          // content=25 (relative +% savage blow chance boost)
 }
 
 export interface CombatAbilities {

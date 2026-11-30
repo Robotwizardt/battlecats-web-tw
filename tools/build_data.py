@@ -533,7 +533,7 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
             name = localized[form_index][0] if form_index < len(localized) else ""
             desc = localized[form_index][1] if form_index < len(localized) else ""
             if not name:
-                name = f"猫 {cat_id} 第{form_index + 1}形态"
+                name = f"貓 {cat_id} 第{form_index + 1}形態"
 
             targets = [label for attr, label in TARGETS if getattr(cs, attr, False)]
             abilities = [label for attr, label in ABILITIES if ability_on(attr, getattr(cs, attr, None))]
@@ -1734,11 +1734,11 @@ def build_catfruit_stages(raw: Path) -> list[dict]:
     data_dir = raw / "DataLocal"
     # Official Weekday Catfruit Maps: RS097 Green, RS098 Purple, RS099 Red, RS100 Blue, RS101 Yellow, RS162 Elder
     specs = [
-        (98, "進化の紫色貓薄荷", 30, 35, 40, "#a855f7", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
-        (99, "進化の紅色貓薄荷", 31, 36, 40, "#ef4444", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
-        (100, "進化の藍色貓薄荷", 32, 37, 40, "#3b82f6", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
-        (97, "進化の綠色貓薄荷", 33, 38, 40, "#22c55e", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
-        (101, "進化の黃色貓薄荷", 34, 39, 40, "#eab308", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (98, "進化的紫色貓薄荷", 30, 35, 40, "#a855f7", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (99, "進化的紅色貓薄荷", 31, 36, 40, "#ef4444", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (100, "進化的藍色貓薄荷", 32, 37, 40, "#3b82f6", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (97, "進化的綠色貓薄荷", 33, 38, 40, "#22c55e", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
+        (101, "進化的黃色貓薄荷", 34, 39, 40, "#eab308", [(0, "初級", 50), (1, "上級", 100), (2, "超上級", 200)]),
         (162, "進化的古代貓薄荷", 41, 42, 40, "#84cc16", [(0, "極難", 200)]),
     ]
     out: list[dict] = []
@@ -2101,7 +2101,9 @@ def build_combos(raw: Path) -> list[dict]:
             continue
         vals = [cell_int(c) if cell_int(c) is not None else -1 for c in row[:16]]
         name_id = vals[0]
-        if name_id < 0:
+        unlock_flag = vals[1]
+        # PONOS NyancomboData.csv marks removed/deprecated combos with col[1] < 0 (126 retired combos)
+        if name_id < 0 or unlock_flag < 0:
             continue
         reqs: list[dict] = []
         for pair in range(5):
@@ -4488,7 +4490,7 @@ def export_anim_bundles(
                 kind="cat",
                 entity_id=u["id"],
                 asset_id=u["assetId"],
-                name=f"{form['name']} (#{u['id']:03d} 第{fi + 1}形态)",
+                name=f"{form['name']} (#{u['id']:03d} 第{fi + 1}形態)",
                 form_index=fi,
                 form_letter=fl,
             )
