@@ -16,6 +16,7 @@ import type {
 } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
+import { StageEnemiesPreview } from './ponos/StageEnemiesPreview';
 import { BattlePrepBar } from './ponos/BattlePrepBar';
 import { ItemIcon } from './ponos/ItemIcon';
 import { UnitIcon } from './ponos/UnitIcon';
@@ -81,6 +82,7 @@ export function AllStagesScreen({
   const [page, setPage] = useState(0);
   const [selectedMapCode, setSelectedMapCode] = useState<string | null>(null);
   const [loadingStageCode, setLoadingStageCode] = useState<string | null>(null);
+  const [previewStage, setPreviewStage] = useState<ArchiveStageDef | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [customStages, setCustomStages] = useState<CustomStageRecord[]>([]);
 
@@ -177,6 +179,25 @@ export function AllStagesScreen({
     }
     return visibleCustomGroups[0] ?? filteredCustomGroups[0] ?? null;
   }, [category, filteredCustomGroups, selectedMapCode, visibleCustomGroups]);
+
+  const handlePreviewOfficial = async (map: StageCatalogMap, stEntry: StageCatalogStageEntry) => {
+    setLocalError(null);
+    setLoadingStageCode(stEntry.code);
+    try {
+      const pack = await loadStagePack(map.pack);
+      const packMap = pack[map.mapCode];
+      const fullStage = packMap?.stages.find((s) => s.code === stEntry.code);
+      if (!fullStage) {
+        setLocalError(`找不到關卡資料：${stEntry.code}`);
+        return;
+      }
+      setPreviewStage(fullStage);
+    } catch (err) {
+      setLocalError(`載入敵人情報失敗：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setLoadingStageCode(null);
+    }
+  };
 
   const handleLaunch = async (map: StageCatalogMap, stEntry: StageCatalogStageEntry) => {
     setLocalError(null);
@@ -530,14 +551,25 @@ export function AllStagesScreen({
                           ) : null}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="bc-gold-btn primary"
-                        disabled={isBusy}
-                        onClick={() => void handleLaunch(selectedMap, st)}
-                      >
-                        {isBusy ? '載入中…' : '出擊 →'}
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="bc-stage-preview-btn compact"
+                          disabled={isBusy}
+                          onClick={() => void handlePreviewOfficial(selectedMap, st)}
+                          title="查看本關敵人陣容"
+                        >
+                          情報
+                        </button>
+                        <button
+                          type="button"
+                          className="bc-gold-btn primary"
+                          disabled={isBusy}
+                          onClick={() => void handleLaunch(selectedMap, st)}
+                        >
+                          {isBusy ? '載入中…' : '出擊 →'}
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -548,6 +580,9 @@ export function AllStagesScreen({
           )}
         </div>
       </div>
+      {previewStage ? (
+        <StageEnemiesPreview stage={previewStage} onClose={() => setPreviewStage(null)} />
+      ) : null}
     </div>
   );
 }

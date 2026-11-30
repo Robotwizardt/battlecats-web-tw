@@ -353,7 +353,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
           <div className="ponos-tray-head">
             <span className="tray-title-sprite">
               <SpriteCut cut={IMG029.equippableText} scale={0.82} />
-              <small>（持有 {unlockedUnits.length} 隻 · 點擊放入 #{selectedSlot + 1}）</small>
+              <small>（持有 {unlockedUnits.length} 隻 · {save.lineup[selectedSlot] !== null ? `點擊替換 #${selectedSlot + 1}` : `點擊放入 #${selectedSlot + 1}`}）</small>
             </span>
             {activeCombos.length > 0 ? (
               <button
@@ -362,7 +362,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
                 onClick={() => setComboModalOpen(true)}
                 title="點選查看貓咪聯組圖鑑"
               >
-                發動聯組 ({activeCombos.length})：{activeCombos.map((c) => c.name).join('、')}
+                發動聯組 ({activeCombos.length})：{activeCombos.map((c) => `${c.name}${c.effectName ? `（${c.effectName}${c.levelLabel ?? ''}）` : ''}`).join('、')}
               </button>
             ) : (
               <span className="ponos-combo-inline muted">前排 1–5 格可發動貓咪聯組</span>

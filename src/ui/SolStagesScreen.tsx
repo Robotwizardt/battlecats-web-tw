@@ -12,6 +12,7 @@ import {
 import type { BattleItemsLoadout, SolSubChapterDef, StageDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
+import { StageEnemiesPreview } from './ponos/StageEnemiesPreview';
 import { BattlePrepBar } from './ponos/BattlePrepBar';
 import { IMG006 } from './ponos/cuts';
 
@@ -43,6 +44,7 @@ export function SolStagesScreen({
   const [saga, setSaga] = useState<'sol' | 'ul' | 'zl'>('sol');
   const [selectedSubIdx, setSelectedSubIdx] = useState(0);
   const [selectedCrown, setSelectedCrown] = useState(1);
+  const [previewStage, setPreviewStage] = useState<StageDef | null>(null);
 
   const unitByAsset = useMemo(() => {
     const m = new Map<number, Unit>();
@@ -225,21 +227,38 @@ export function SolStagesScreen({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="bc-gold-btn"
-                    disabled={!canLaunch}
-                    onClick={() => onLaunchSolStage(sub, st, crown)}
-                    title={!prevCleared ? '請先通關前一關' : !restCheck.ok ? '請調整編隊以符合出擊限制' : '開始戰鬥'}
-                  >
-                    {!prevCleared ? '未解鎖' : !restCheck.ok ? '限制：編隊不符' : '出擊'}
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className="bc-stage-preview-btn compact"
+                      onClick={() => setPreviewStage(st)}
+                      title="查看本關敵人陣容與冠數倍率"
+                    >
+                      情報
+                    </button>
+                    <button
+                      type="button"
+                      className="bc-gold-btn"
+                      disabled={!canLaunch}
+                      onClick={() => onLaunchSolStage(sub, st, crown)}
+                      title={!prevCleared ? '請先通關前一關' : !restCheck.ok ? '請調整編隊以符合出擊限制' : '開始戰鬥'}
+                    >
+                      {!prevCleared ? '未解鎖' : !restCheck.ok ? '限制：編隊不符' : '出擊'}
+                    </button>
+                  </div>
                 </div>
               );
             })}
           </div>
         </div>
       </div>
+      {previewStage ? (
+        <StageEnemiesPreview
+          stage={previewStage}
+          chapterEnemyMult={crownMult / 100}
+          onClose={() => setPreviewStage(null)}
+        />
+      ) : null}
     </div>
   );
 }

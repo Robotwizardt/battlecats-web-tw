@@ -28,6 +28,7 @@ const TRAIT_DISPLAY_TW: Record<string, string> = {
   异星: '異星戰士',
   '异星(星)': '異星(星)',
   古代: '古代種',
+  魔: '惡魔',
   恶魔: '惡魔',
   无: '無屬性',
   白: '無屬性',
@@ -35,6 +36,7 @@ const TRAIT_DISPLAY_TW: Record<string, string> = {
   超兽: '超獸',
   超生命体: '超生命體',
   超贤者: '超賢者',
+  怪人: '怪人',
   魔女: '魔女',
   使徒: '使徒',
 };

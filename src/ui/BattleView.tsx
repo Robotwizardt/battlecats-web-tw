@@ -794,6 +794,14 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
         </button>
 
         <span className="bc-official-stage-title">{currentStage.name}</span>
+        {snapshot.maxCats < 50 ? (
+          <span
+            className={`bc-battle-cap-pill ${snapshot.catCount >= snapshot.maxCats ? 'full' : ''}`}
+            title="本關卡限制同時出擊上限"
+          >
+            出擊 {snapshot.catCount}/{snapshot.maxCats}
+          </span>
+        ) : null}
 
         {battleItems?.catCpu ? (
           <button
@@ -902,6 +910,12 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               </span>
             </div>
           ))}
+        </div>
+      ) : null}
+
+      {snapshot.outcome === 'playing' && snapshot.catCount >= snapshot.maxCats ? (
+        <div className={`bc-battle-cap-banner ${useTwoRows ? '' : 'one-row'}`} role="status">
+          無法再出擊了！（{snapshot.catCount}/{snapshot.maxCats}）
         </div>
       ) : null}
 

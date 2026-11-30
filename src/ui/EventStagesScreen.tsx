@@ -3,6 +3,7 @@ import type { SaveData } from '../game/saveStore';
 import type { BattleItemsLoadout, EventStageDef, GameItemDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
+import { StageEnemiesPreview } from './ponos/StageEnemiesPreview';
 import { BattlePrepBar } from './ponos/BattlePrepBar';
 import { ItemIcon } from './ponos/ItemIcon';
 import { UnitIcon } from './ponos/UnitIcon';
@@ -14,6 +15,7 @@ interface Props {
   onSelectStage: (stage: EventStageDef) => void;
   onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
   onUseLeadership: () => void;
+  onOpenLineup?: () => void;
   battleError?: string | null;
   onBack: () => void;
 }
@@ -24,6 +26,7 @@ export function EventStagesScreen({
   onSelectStage,
   onToggleBattleItem,
   onUseLeadership,
+  onOpenLineup,
   battleError,
   onBack,
 }: Props) {
@@ -31,6 +34,7 @@ export function EventStagesScreen({
   const unitsReq = useJson<Unit[]>('/data/units.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const [catTab, setCatTab] = useState<'crazed' | 'manic' | 'xp' | 'behemoth'>('crazed');
+  const [previewStage, setPreviewStage] = useState<EventStageDef | null>(null);
 
   const itemById = useMemo(() => {
     const m = new Map<number, GameItemDef>();
@@ -78,6 +82,9 @@ export function EventStagesScreen({
 
         <div className="bc-resource-pills">
           <span className="pill-gold">XP {save.xp.toLocaleString()}</span>
+          {onOpenLineup ? (
+            <button type="button" className="bc-gold-btn" onClick={onOpenLineup}>編隊</button>
+          ) : null}
         </div>
       </div>
 
@@ -115,12 +122,14 @@ export function EventStagesScreen({
                   : false;
 
             return (
-              <button
+              <div
                 key={st.code}
-                type="button"
+                role="button"
+                tabIndex={0}
                 className={`bc-ev-card ${clears > 0 ? 'cleared' : ''}`}
                 style={{ borderLeftColor: st.color }}
                 onClick={() => onSelectStage(st)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectStage(st); } }}
               >
                 <div className="bc-ev-head">
                   {rewardForm?.icon || rewardUnit?.icon ? (
@@ -144,6 +153,15 @@ export function EventStagesScreen({
                     <div className="bc-ev-name-row">
                       <b>{st.name}</b>
                       <span className="lv-tag">{st.difficulty}</span>
+                      <button
+                        type="button"
+                        className="bc-stage-preview-btn compact"
+                        style={{ marginLeft: 'auto' }}
+                        onClick={(e) => { e.stopPropagation(); setPreviewStage(st); }}
+                        title="查看本關敵人陣容"
+                      >
+                        情報
+                      </button>
                     </div>
                     {st.stageSubtitle ? <span className="bc-ev-sub">{st.stageSubtitle}</span> : null}
                     <div className="bc-ev-reward-line">
@@ -167,11 +185,14 @@ export function EventStagesScreen({
                   <span>統率力 {st.energy}</span>
                   <span>通關 {clears} 次</span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
       </div>
+      {previewStage ? (
+        <StageEnemiesPreview stage={previewStage} onClose={() => setPreviewStage(null)} />
+      ) : null}
     </div>
   );
 }

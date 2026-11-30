@@ -13567,3 +13567,79 @@ button {
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
 }
+
+/* === Batch B Readability, Bottom Clearance & Battle Cap Banner === */
+.bc-aku-card .cf-card-meta,
+.bc-ev-card .cf-card-meta,
+.bc-dojo-card .cf-card-meta,
+.bc-tower-card .cf-card-meta,
+.bc-aku-card .bc-aku-meta,
+.bc-ev-card .bc-ev-meta,
+.bc-dojo-card .bc-dojo-meta,
+.bc-tower-card .bc-tower-meta {
+  color: #e8dec8 !important;
+  opacity: 0.94;
+}
+.bc-aku-card .bc-aku-sub,
+.bc-ev-card .bc-ev-sub,
+.bc-dojo-card .bc-dojo-desc {
+  color: #f3e8d2 !important;
+  opacity: 0.92;
+}
+.bc-aku-card:disabled,
+.bc-aku-card.is-disabled,
+.bc-tower-card:disabled,
+.bc-tower-card.is-disabled {
+  opacity: 0.68 !important;
+  cursor: not-allowed;
+}
+.bc-aku-card.is-disabled:hover,
+.bc-tower-card.is-disabled:hover {
+  transform: none !important;
+}
+.bc-aku-card .bc-aku-lock,
+.bc-tower-card .bc-tower-lock {
+  color: #fde68a !important;
+  font-weight: 800;
+}
+.ponos-sub-scroll {
+  padding-bottom: 92px !important;
+}
+.bc-gama-grid.real-1to1 {
+  padding-bottom: 92px !important;
+}
+.bc-battle-cap-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 186px;
+  transform: translateX(-50%);
+  z-index: 35;
+  padding: 5px 16px;
+  border-radius: 999px;
+  border: 2px solid #000;
+  background: rgba(24, 14, 10, 0.88);
+  color: #fde047;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 0 #000;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.bc-battle-cap-banner.one-row {
+  bottom: 112px;
+}
+.bc-battle-cap-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 2px solid #000;
+  background: rgba(20, 14, 10, 0.78);
+  color: #fef08a;
+  font-size: 12px;
+  font-weight: 900;
+}
+.bc-battle-cap-pill.full {
+  background: rgba(153, 27, 27, 0.9);
+  color: #fff;
+}

@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { SaveData } from '../game/saveStore';
 import type { BattleItemsLoadout, CatfruitStageDef, GameItemDef } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
+import { StageEnemiesPreview } from './ponos/StageEnemiesPreview';
 import { BattlePrepBar } from './ponos/BattlePrepBar';
 import { ItemIcon } from './ponos/ItemIcon';
 import { IMG006 } from './ponos/cuts';
@@ -13,13 +14,15 @@ interface Props {
   onSelectStage: (stage: CatfruitStageDef) => void;
   onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
   onUseLeadership: () => void;
+  onOpenLineup?: () => void;
   battleError?: string | null;
   onBack: () => void;
 }
 
-export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleBattleItem, onUseLeadership, battleError, onBack }: Props) {
+export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleBattleItem, onUseLeadership, onOpenLineup, battleError, onBack }: Props) {
   const stagesReq = useJson<CatfruitStageDef[]>('/data/stages_catfruit.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
+  const [previewStage, setPreviewStage] = useState<CatfruitStageDef | null>(null);
 
   const itemById = useMemo(() => {
     const m = new Map<number, GameItemDef>();
@@ -44,6 +47,11 @@ export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleB
         </button>
 
         <div className="bc-base-banner-title">星期貓薄荷關卡 · 農三階進化素材</div>
+        {onOpenLineup ? (
+          <div className="bc-resource-pills">
+            <button type="button" className="bc-gold-btn" onClick={onOpenLineup}>編隊</button>
+          </div>
+        ) : null}
       </div>
 
       {battleError ? <div className="bc-toast">{battleError}</div> : null}
@@ -66,16 +74,28 @@ export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleB
                   : '必掉：果實 ×1 ＋ 彩虹 ×1';
 
             return (
-              <button
+              <div
                 key={st.code}
-                type="button"
+                role="button"
+                tabIndex={0}
                 className="bc-cf-stage-card"
                 style={{ borderLeftColor: st.color }}
                 onClick={() => onSelectStage(st)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectStage(st); } }}
               >
                 <div className="cf-card-head">
                   <b>{st.name}</b>
-                  <span className="cf-diff">{st.difficulty}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="bc-stage-preview-btn compact"
+                      onClick={(e) => { e.stopPropagation(); setPreviewStage(st); }}
+                      title="查看本關敵人陣容"
+                    >
+                      情報
+                    </button>
+                    <span className="cf-diff">{st.difficulty}</span>
+                  </div>
                 </div>
                 <div className="cf-card-drops">
                   {seed?.icon ? (
@@ -100,11 +120,14 @@ export function CatfruitStagesScreen({ save, maxEnergy, onSelectStage, onToggleB
                   <span>統率力 {st.energy}</span>
                   <span>已通關 {clears} 次</span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
       </div>
+      {previewStage ? (
+        <StageEnemiesPreview stage={previewStage} onClose={() => setPreviewStage(null)} />
+      ) : null}
     </div>
   );
 }

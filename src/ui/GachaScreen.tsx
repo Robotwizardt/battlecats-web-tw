@@ -259,6 +259,9 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
             })}
           </div>
 
+          <span className="gacha-pool-counter" title="左右切換或橫向捲動可查看全部轉蛋卡池">
+            {Math.max(1, pools.findIndex((p) => p.id === poolId) + 1)} / {pools.length}
+          </span>
           <button
             type="button"
             className="gacha-info-btn"
@@ -608,17 +611,41 @@ const GACHA_CSS = `
   overflow: hidden;
 }
 .ponos-gacha-root .gacha-capsule-tab .tab-bnr-bg { opacity: 0.34; filter: saturate(0.9); }
+.ponos-gacha-root .gacha-capsule-tab {
+  color: #f8efd8;
+  border-color: rgba(255, 224, 140, 0.45);
+}
+.ponos-gacha-root .gacha-capsule-tab:hover {
+  border-color: rgba(255, 227, 71, 0.85);
+}
 .ponos-gacha-root .gacha-capsule-tab .tab-label {
   position: relative;
+  color: #fff4d6;
   font-size: 15px;
-  -webkit-text-stroke: 2.2px #000000;
+  font-weight: 900;
+  -webkit-text-stroke: 2.4px #000000;
   paint-order: stroke fill;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 138px;
 }
-.ponos-gacha-root .gacha-capsule-tab.active .tab-label { font-size: 16px; }
+.ponos-gacha-root .gacha-capsule-tab.active .tab-label {
+  color: #fffbe6;
+  font-size: 16px;
+}
+.ponos-gacha-root .gacha-pool-counter {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 227, 71, 0.65);
+  background: rgba(18, 10, 26, 0.84);
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
 
 .ponos-gacha-root .ponos-gacha-banner-sub {
   display: flex;

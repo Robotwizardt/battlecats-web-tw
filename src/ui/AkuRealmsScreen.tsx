@@ -5,8 +5,10 @@ import {
   type SaveData,
 } from '../game/saveStore';
 import type { BattleItemsLoadout, StageDef } from '../game/types';
+import { useState } from 'react';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
+import { StageEnemiesPreview } from './ponos/StageEnemiesPreview';
 import { BattlePrepBar } from './ponos/BattlePrepBar';
 import { IMG006 } from './ponos/cuts';
 
@@ -16,6 +18,7 @@ interface Props {
   onSelectStage: (stage: StageDef) => void;
   onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
   onUseLeadership: () => void;
+  onOpenLineup?: () => void;
   battleError?: string | null;
   onBack: () => void;
 }
@@ -26,10 +29,12 @@ export function AkuRealmsScreen({
   onSelectStage,
   onToggleBattleItem,
   onUseLeadership,
+  onOpenLineup,
   battleError,
   onBack,
 }: Props) {
   const akuReq = useJson<StageDef[]>('/data/stages_aku.json');
+  const [previewStage, setPreviewStage] = useState<StageDef | null>(null);
 
   if (!akuReq.data) {
     return <div className="bc-screen-center loading">載入魔界篇（49 關）資料中…</div>;
@@ -56,6 +61,9 @@ export function AkuRealmsScreen({
             {sealBroken ? '祭壇封印已完全解除！' : `惡魔祭壇封印：Lv.${altarCap} 上限`}
           </span>
           <span className="pill-dark">已解放 {cleared} / 49</span>
+          {onOpenLineup ? (
+            <button type="button" className="bc-gold-btn" onClick={onOpenLineup}>編隊</button>
+          ) : null}
         </div>
       </div>
 
@@ -81,17 +89,28 @@ export function AkuRealmsScreen({
             const unlocked = isAkuStageUnlocked(save, st.id);
             const isFinal = st.id === 48;
             return (
-              <button
+              <div
                 key={st.code}
-                type="button"
-                disabled={!unlocked}
-                className={`bc-aku-card ${clears > 0 ? 'cleared' : ''} ${isFinal ? 'final' : ''}`}
-                onClick={() => onSelectStage(st)}
+                role="button"
+                tabIndex={unlocked ? 0 : -1}
+                aria-disabled={!unlocked}
+                className={`bc-aku-card ${clears > 0 ? 'cleared' : ''} ${isFinal ? 'final' : ''} ${!unlocked ? 'is-disabled' : ''}`}
+                onClick={() => { if (unlocked) onSelectStage(st); }}
+                onKeyDown={(e) => { if (unlocked && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelectStage(st); } }}
               >
                 <div className="bc-aku-head">
                   <span className="bc-aku-num">#{String(st.id + 1).padStart(2, '0')}</span>
                   <b>{st.name}</b>
                   {isFinal ? <span className="lv-tag">破封最終戰</span> : null}
+                  <button
+                    type="button"
+                    className="bc-stage-preview-btn compact"
+                    style={{ marginLeft: 'auto' }}
+                    onClick={(e) => { e.stopPropagation(); setPreviewStage(st); }}
+                    title="查看本關敵人陣容"
+                  >
+                    情報
+                  </button>
                   {!unlocked ? <span className="bc-aku-lock">未解鎖</span> : null}
                 </div>
                 <div className="cf-card-meta">
@@ -99,11 +118,14 @@ export function AkuRealmsScreen({
                   <span>統率力 {st.energy}</span>
                   <span>通關 {clears} 次</span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
       </div>
+      {previewStage ? (
+        <StageEnemiesPreview stage={previewStage} onClose={() => setPreviewStage(null)} />
+      ) : null}
     </div>
   );
 }

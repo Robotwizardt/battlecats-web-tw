@@ -7,6 +7,7 @@ import {
 import type { BattleItemsLoadout, GameItemDef, TowerDef, TowerFloorDef, TowerStagesData } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
+import { StageEnemiesPreview } from './ponos/StageEnemiesPreview';
 import { BattlePrepBar } from './ponos/BattlePrepBar';
 import { ItemIcon } from './ponos/ItemIcon';
 import { IMG006 } from './ponos/cuts';
@@ -17,6 +18,7 @@ interface Props {
   onSelectFloor: (floor: TowerFloorDef) => void;
   onToggleBattleItem: (key: keyof BattleItemsLoadout) => void;
   onUseLeadership: () => void;
+  onOpenLineup?: () => void;
   battleError?: string | null;
   onBack: () => void;
 }
@@ -27,12 +29,14 @@ export function TowerScreen({
   onSelectFloor,
   onToggleBattleItem,
   onUseLeadership,
+  onOpenLineup,
   battleError,
   onBack,
 }: Props) {
   const towerReq = useJson<TowerStagesData>('/data/stages_tower.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const [selectedKey, setSelectedKey] = useState<string>('heavenly');
+  const [previewFloor, setPreviewFloor] = useState<TowerFloorDef | null>(null);
 
   const itemById = useMemo(() => {
     const m = new Map<number, GameItemDef>();
@@ -98,6 +102,9 @@ export function TowerScreen({
           <span className="pill-gold">
             本塔：{highestCur}/{floors.length}F · 全塔：{totalClearedAll}/{totalFloorsAll}F
           </span>
+                  {onOpenLineup ? (
+            <button type="button" className="bc-gold-btn" onClick={onOpenLineup}>編隊</button>
+          ) : null}
         </div>
       </div>
 
@@ -145,12 +152,13 @@ export function TowerScreen({
             const rewardItem = typeof fl.reward.itemId === 'number' ? itemById.get(fl.reward.itemId) : null;
 
             return (
-              <button
-                key={fl.code}
-                type="button"
-                disabled={!unlocked}
-                className={`bc-tower-card ${activeTower.key === 'infernal' ? 'infernal' : 'heavenly'} ${cleared ? 'cleared' : ''} ${isBoss ? 'boss' : ''}`}
-                onClick={() => onSelectFloor(fl)}
+              <div
+                role="button"
+                tabIndex={unlocked ? 0 : -1}
+                aria-                key={fl.code}
+                                                className={`bc-tower-card ${activeTower.key === 'infernal' ? 'infernal' : 'heavenly'} ${cleared ? 'cleared' : ''} ${isBoss ? 'boss' : ''} ${!unlocked ? 'is-disabled' : ''}`}
+                onClick={() => { if (unlocked) onSelectFloor(fl); }}
+                onKeyDown={(e) => { if (unlocked && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelectFloor(fl); } }}
               >
                 <div className="bc-tower-head">
                   <span className="bc-tower-floor" style={{ background: activeTower.color, color: '#111' }}>
@@ -159,6 +167,15 @@ export function TowerScreen({
                   <b>{fl.name}</b>
                   {isBoss ? <span className="lv-tag">BOSS</span> : null}
                   {!unlocked ? <span>未解鎖</span> : cleared ? <span className="ok">已通關</span> : null}
+                  <button
+                    type="button"
+                    className="bc-stage-preview-btn compact"
+                    style={{ marginLeft: 'auto' }}
+                    onClick={(e) => { e.stopPropagation(); setPreviewFloor(fl); }}
+                    title="查看本層敵人陣容"
+                  >
+                    情報
+                  </button>
                 </div>
                 <div className="bc-tower-reward">
                   {rewardItem?.icon ? <ItemIcon src={rewardItem.icon} alt={rewardItem.name} size={22} /> : null}
@@ -168,11 +185,14 @@ export function TowerScreen({
                   <span>城HP {fl.baseHp.toLocaleString()}</span>
                   <span>統率力 {fl.energy}</span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
       </div>
+      {previewFloor ? (
+        <StageEnemiesPreview stage={previewFloor} onClose={() => setPreviewFloor(null)} />
+      ) : null}
     </div>
   );
 }

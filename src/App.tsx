@@ -128,7 +128,7 @@ function screenToHash(next: Screen): string {
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>(readInitialScreen);
-  const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map'>('base');
+  const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map' | 'sol' | 'aku' | 'tower' | 'events' | 'catfruit' | 'dojo' | 'allstages'>('base');
   const [prevHubScreen, setPrevHubScreen] = useState<'chapters' | 'base'>('base');
   const [upgradeTab, setUpgradeTab] = useState<'cats' | 'shop' | 'catfruit' | 'storage' | 'tech'>('cats');
   const [guideInitialTab, setGuideInitialTab] = useState<'cats' | 'enemies'>('cats');
@@ -509,7 +509,7 @@ export default function App() {
               setActiveCatfruitStage(null);
               go('map', UI_SFX.confirm);
             }}
-            onOpenLineup={() => go('lineup', UI_SFX.tap)}
+            onOpenLineup={() => { setPrevGameScreen('allstages'); go('lineup', UI_SFX.tap); }}
             onOpenUpgrade={() => {
               setUpgradeTab('cats');
               go('upgrade', UI_SFX.tap);
@@ -575,7 +575,7 @@ export default function App() {
             onUseLeadership={handleUseLeadership}
             battleError={battleError}
             onBack={() => go('base', UI_SFX.cancel)}
-            onOpenLineup={() => go('lineup', UI_SFX.tap)}
+            onOpenLineup={() => { setPrevGameScreen('allstages'); go('lineup', UI_SFX.tap); }}
             onOpenUpgrade={() => {
               setUpgradeTab('cats');
               go('upgrade', UI_SFX.tap);
@@ -595,6 +595,7 @@ export default function App() {
               onSelectStage={(st) => launchBattle(st.energy || 0, st)}
               onToggleBattleItem={handleToggleBattleItem}
               onUseLeadership={handleUseLeadership}
+              onOpenLineup={() => { setPrevGameScreen('catfruit'); go('lineup', UI_SFX.confirm); }}
               battleError={battleError}
               onBack={() => go('base', UI_SFX.cancel)}
             />
@@ -662,7 +663,7 @@ export default function App() {
               onLaunchSolStage={(sub, st, crown) => launchBattle(st.energy || 0, null, { sub, stage: st, crown })}
               onToggleBattleItem={handleToggleBattleItem}
               onUseLeadership={handleUseLeadership}
-              onOpenLineup={() => go('lineup', UI_SFX.tap)}
+              onOpenLineup={() => { setPrevGameScreen('sol'); go('lineup', UI_SFX.confirm); }}
               battleError={battleError}
               onBack={() => go(prevHubScreen, UI_SFX.cancel)}
             />
@@ -681,6 +682,7 @@ export default function App() {
               onSelectStage={(st) => launchBattle(st.energy || 0, null, null, st)}
               onToggleBattleItem={handleToggleBattleItem}
               onUseLeadership={handleUseLeadership}
+              onOpenLineup={() => { setPrevGameScreen('events'); go('lineup', UI_SFX.confirm); }}
               battleError={battleError}
               onBack={() => go(prevHubScreen, UI_SFX.cancel)}
             />
@@ -699,6 +701,7 @@ export default function App() {
               onSelectStage={(st) => launchBattle(st.energy || 0, null, null, null, st)}
               onToggleBattleItem={handleToggleBattleItem}
               onUseLeadership={handleUseLeadership}
+              onOpenLineup={() => { setPrevGameScreen('aku'); go('lineup', UI_SFX.confirm); }}
               battleError={battleError}
               onBack={() => go(prevHubScreen, UI_SFX.cancel)}
             />
@@ -717,6 +720,7 @@ export default function App() {
               onSelectFloor={(fl) => launchBattle(fl.energy || 0, null, null, null, null, fl)}
               onToggleBattleItem={handleToggleBattleItem}
               onUseLeadership={handleUseLeadership}
+              onOpenLineup={() => { setPrevGameScreen('tower'); go('lineup', UI_SFX.confirm); }}
               battleError={battleError}
               onBack={() => go(prevHubScreen, UI_SFX.cancel)}
             />
@@ -735,7 +739,7 @@ export default function App() {
               onLaunchStage={(st) => launchBattle(st.energy || 0, null, null, null, null, null, null, st, 'allstages')}
               onToggleBattleItem={handleToggleBattleItem}
               onUseLeadership={handleUseLeadership}
-              onOpenLineup={() => go('lineup', UI_SFX.tap)}
+              onOpenLineup={() => { setPrevGameScreen('allstages'); go('lineup', UI_SFX.tap); }}
               battleError={battleError}
               onBack={() => go(prevHubScreen, UI_SFX.cancel)}
             />
@@ -786,6 +790,7 @@ export default function App() {
               onSelectDojo={(st) => launchBattle(st.energy || 0, null, null, null, null, null, st)}
               onToggleBattleItem={handleToggleBattleItem}
               onUseLeadership={handleUseLeadership}
+              onOpenLineup={() => { setPrevGameScreen('dojo'); go('lineup', UI_SFX.confirm); }}
               battleError={battleError}
               onBack={() => go(prevHubScreen, UI_SFX.cancel)}
             />
