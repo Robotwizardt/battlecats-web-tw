@@ -63,10 +63,12 @@ test('Server API integration: health, auth, save conflict (409), RBAC, admin & c
   });
 
   try {
-    // 1. Health endpoint checks SQLite
+    // 1. Health endpoint checks SQLite (both GET & HEAD)
     const health = await waitForHealth(baseUrl);
     assert.equal(health.ok, true);
     assert.equal(health.db, 'ok');
+    const headHealth = await fetch(`${baseUrl}/api/health`, { method: 'HEAD' });
+    assert.equal(headHealth.status, 200);
 
     // 2. Register regular user with sandboxMode=true attempt -> server must strip sandboxMode!
     const regRes = await fetch(`${baseUrl}/api/auth/register`, {
@@ -223,6 +225,210 @@ test('Server API integration: health, auth, save conflict (409), RBAC, admin & c
     assert.equal(dbBackupRes.status, 200);
     const dbBuf = Buffer.from(await dbBackupRes.arrayBuffer());
     assert.equal(dbBuf.subarray(0, 16).toString('utf8'), 'SQLite format 3\0');
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((r) => child.once('exit', r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Server API concurrency, remaining routes, CSRF/auth guards, rate-limiting (429) & read latency', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bc-srv-sec-'));
+  const dbPath = path.join(tmpDir, 'test-sec.db');
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const originHeaders = { Origin: baseUrl, 'Content-Type': 'application/json' };
+
+  const child = spawn(process.execPath, [path.join(ROOT, 'server/index.mjs')], {
+    env: {
+      ...process.env,
+      BC_PORT: String(port),
+      BC_BIND_HOSTS: '127.0.0.1',
+      BC_DB_PATH: dbPath,
+      BC_ADMIN_USER: 'secadmin',
+      BC_ADMIN_PASSWORD: 'sec-admin-password-123',
+      NODE_ENV: 'test',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  try {
+    await waitForHealth(baseUrl);
+
+    // 1. Unauthenticated guards -> 401
+    for (const p of ['/api/save', '/api/save/backups', '/api/admin/users', '/api/admin/audit-logs', '/api/admin/db-backup']) {
+      const r = await fetch(`${baseUrl}${p}`);
+      assert.equal(r.status, 401, `Expected 401 for unauthenticated GET ${p}, got ${r.status}`);
+    }
+
+    // Admin login
+    const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: originHeaders,
+      body: JSON.stringify({ username: 'secadmin', password: 'sec-admin-password-123' }),
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminCookie = extractSessionCookie(adminLogin);
+
+    // 2. CSRF cross-origin rejection on admin mutation -> 403
+    const csrfRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ username: 'eviluser', password: 'password123', role: 'user' }),
+    });
+    assert.equal(csrfRes.status, 403, `Cross-origin admin mutation must be blocked with 403, got ${csrfRes.status}`);
+
+    // 3. Malformed JSON -> 400
+    const badJson = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: originHeaders,
+      body: '{invalid-json',
+    });
+    assert.equal(badJson.status, 400);
+
+    // 4. Admin creates user -> login -> role promote/demote -> reset-password -> logout-all -> delete
+    const createUser = await fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: { ...originHeaders, Cookie: adminCookie },
+      body: JSON.stringify({ username: 'bobtest', password: 'bob-password-1', role: 'user' }),
+    });
+    assert.equal(createUser.status, 201);
+    const createdUser = (await createUser.json()).user;
+
+    const bobLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: originHeaders,
+      body: JSON.stringify({ username: 'bobtest', password: 'bob-password-1' }),
+    });
+    assert.equal(bobLogin.status, 200);
+    const bobCookie = extractSessionCookie(bobLogin);
+
+    // 5. Concurrent PUT /api/save race (10 concurrent writes with same baseUpdatedAt -> exactly 1x 200, 9x 409!)
+    const bobSaveInit = await (await fetch(`${baseUrl}/api/save`, { headers: { Cookie: bobCookie } })).json();
+    const raceResults = await Promise.all(
+      Array.from({ length: 10 }, (_, idx) =>
+        fetch(`${baseUrl}/api/save`, {
+          method: 'PUT',
+          headers: { ...originHeaders, Cookie: bobCookie },
+          body: JSON.stringify({
+            save: { version: 13, xp: 100 + idx },
+            baseUpdatedAt: bobSaveInit.updatedAt,
+          }),
+        }).then((r) => r.status),
+      ),
+    );
+    const okCount = raceResults.filter((s) => s === 200).length;
+    const conflictCount = raceResults.filter((s) => s === 409).length;
+    assert.equal(okCount, 1, `Expected exactly 1 winner in 10-way concurrent save race, got ${raceResults}`);
+    assert.equal(conflictCount, 9, `Expected 9x 409 conflicts in 10-way race, got ${raceResults}`);
+
+    // 6. 20 concurrent GET /api/save read latency benchmark (all 200, P95 < 150ms)
+    const latencies = await Promise.all(
+      Array.from({ length: 20 }, async () => {
+        const t0 = performance.now();
+        const r = await fetch(`${baseUrl}/api/save`, { headers: { Cookie: bobCookie } });
+        assert.equal(r.status, 200);
+        await r.json();
+        return performance.now() - t0;
+      }),
+    );
+    latencies.sort((a, b) => a - b);
+    const p95 = latencies[Math.floor(latencies.length * 0.95)];
+    assert.ok(p95 < 150, `Expected 20-way concurrent GET /api/save P95 < 150ms, got ${p95.toFixed(1)}ms`);
+
+    // 7. Admin role change, reset-password, logout-all, and user delete
+    const roleUp = await fetch(`${baseUrl}/api/admin/users/${createdUser.id}/role`, {
+      method: 'POST',
+      headers: { ...originHeaders, Cookie: adminCookie },
+      body: JSON.stringify({ role: 'admin' }),
+    });
+    assert.equal(roleUp.status, 200);
+    const roleDown = await fetch(`${baseUrl}/api/admin/users/${createdUser.id}/role`, {
+      method: 'POST',
+      headers: { ...originHeaders, Cookie: adminCookie },
+      body: JSON.stringify({ role: 'user' }),
+    });
+    assert.equal(roleDown.status, 200);
+
+    const logoutAll = await fetch(`${baseUrl}/api/admin/users/${createdUser.id}/logout-all`, {
+      method: 'POST',
+      headers: { ...originHeaders, Cookie: adminCookie },
+    });
+    assert.equal(logoutAll.status, 200);
+    const bobAfterKick = await fetch(`${baseUrl}/api/save`, { headers: { Cookie: bobCookie } });
+    assert.equal(bobAfterKick.status, 401, 'Session must be invalidated immediately after logout-all');
+
+    const resetPw = await fetch(`${baseUrl}/api/admin/users/${createdUser.id}/reset-password`, {
+      method: 'POST',
+      headers: { ...originHeaders, Cookie: adminCookie },
+      body: JSON.stringify({ newPassword: 'bob-reset-password-2' }),
+    });
+    assert.equal(resetPw.status, 200);
+    const bobRelogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: originHeaders,
+      body: JSON.stringify({ username: 'bobtest', password: 'bob-reset-password-2' }),
+    });
+    assert.equal(bobRelogin.status, 200);
+    const bobCookie2 = extractSessionCookie(bobRelogin);
+
+    // Self logout invalidates session
+    const bobLogout = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { ...originHeaders, Cookie: bobCookie2 },
+    });
+    assert.equal(bobLogout.status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/save`, { headers: { Cookie: bobCookie2 } })).status, 401);
+
+    // Delete user
+    const delUser = await fetch(`${baseUrl}/api/admin/users/${createdUser.id}`, {
+      method: 'DELETE',
+      headers: { ...originHeaders, Cookie: adminCookie },
+    });
+    assert.equal(delUser.status, 200);
+
+    // 8. Admin stage update & delete lifecycle
+    const stPayload = {
+      code: 'stage-lifecycle',
+      name: 'V1 Stage',
+      mapName: 'Lifecycle Map',
+      published: true,
+      stage: { width: 3200, baseHp: 10000, maxEnemies: 5, bgId: 0, castleId: 0, bgmId: 3, bossBgmId: -1, bossBgmHpPercent: 0, energy: 10, waves: [{ enemyId: 0, count: 1, startFrame: 30, intervalMin: 30, intervalMax: 30, baseHpPercent: 100, isBoss: false, hpMult: 100, atkMult: 100 }] },
+    };
+    const stCreate = await fetch(`${baseUrl}/api/admin/stages`, {
+      method: 'POST',
+      headers: { ...originHeaders, Cookie: adminCookie },
+      body: JSON.stringify(stPayload),
+    });
+    assert.equal(stCreate.status, 201);
+    const stId = (await stCreate.json()).stage.id;
+    const stUpd = await fetch(`${baseUrl}/api/admin/stages/${stId}`, {
+      method: 'PUT',
+      headers: { ...originHeaders, Cookie: adminCookie },
+      body: JSON.stringify({ ...stPayload, name: 'V2 Stage', published: false }),
+    });
+    assert.equal(stUpd.status, 200);
+    assert.equal((await (await fetch(`${baseUrl}/api/custom-stages`)).json()).stages.length, 0, 'Unpublished stage must be hidden from public list');
+    const stDel = await fetch(`${baseUrl}/api/admin/stages/${stId}`, {
+      method: 'DELETE',
+      headers: { ...originHeaders, Cookie: adminCookie },
+    });
+    assert.equal(stDel.status, 200);
+
+    // 9. Login rate limiting triggers 429 after rapid failures
+    let saw429 = false;
+    for (let i = 0; i < 25; i++) {
+      const r = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: originHeaders,
+        body: JSON.stringify({ username: 'secadmin', password: 'wrong-password' }),
+      });
+      if (r.status === 429) {
+        saw429 = true;
+        break;
+      }
+    }
+    assert.equal(saw429, true, 'Rapid failed login burst must trigger 429 rate limit');
   } finally {
     child.kill('SIGTERM');
     await new Promise((r) => child.once('exit', r));

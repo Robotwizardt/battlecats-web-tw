@@ -61,6 +61,15 @@ function displayTrait(tr: string): string {
   return TRAIT_DISPLAY_TW[tr] ?? tr;
 }
 
+function displayEnemyName(e: Enemy): string {
+  if (!e.name) return `敵人 #${e.id}`;
+  if (e.name.trim() === 'ダミー') {
+    if ((e.speed ?? 1) === 0 && (e.damage ?? 0) >= 999999) return '道場木樁（底座）';
+    return `特殊敵人 #${e.id}`;
+  }
+  return e.name;
+}
+
 function framesToSec(f: number): string {
   const s = f / 30;
   return Number.isInteger(s) ? `${s}s` : `${s.toFixed(1)}s`;
@@ -505,7 +514,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
                         <div className="bc-guide-enemy-badge">#{String(e.id).padStart(3, '0')}</div>
                       )}
                       <div className="bc-guide-item-meta">
-                        <b>{e.name}</b>
+                        <b>{displayEnemyName(e)}</b>
                         <span>{e.traits.length > 0 ? e.traits.map(displayTrait).join(' / ') : '無屬性'}</span>
                       </div>
                     </button>
@@ -633,7 +642,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
           {tab === 'enemies' && selectedEnemy ? (
             <div className="bc-guide-info">
               <h2>
-                #{String(selectedEnemy.id).padStart(3, '0')} {selectedEnemy.name}
+                #{String(selectedEnemy.id).padStart(3, '0')} {displayEnemyName(selectedEnemy)}
               </h2>
               <p className="bc-guide-flavor">{selectedEnemy.description || '（此敵人無圖鑑介紹）'}</p>
               <div className="bc-guide-stats">

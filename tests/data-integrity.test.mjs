@@ -1,0 +1,244 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const DATA_DIR = path.join(ROOT, 'public', 'data');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const DIST_DIR = path.join(ROOT, 'dist');
+
+function readJson(rel) {
+  return JSON.parse(fs.readFileSync(path.join(DATA_DIR, rel), 'utf8'));
+}
+
+function collectAllStages() {
+  const stages = [];
+
+  // 1. Story chapters (EoC 1-3, ItF 1-3, CotC 1-3)
+  for (const ch of readJson('stages_eoc.json')) {
+    for (const st of ch.stages) stages.push({ source: `eoc:${ch.name}`, stage: st });
+  }
+  // 2. SoL / UL / ZL
+  for (const file of ['stages_sol.json', 'stages_ul.json', 'stages_zl.json']) {
+    for (const sub of readJson(file)) {
+      for (const st of sub.stages) stages.push({ source: `${file}:${sub.code}`, stage: st });
+    }
+  }
+  // 3. Towers (12 towers)
+  const towerData = readJson('stages_tower.json');
+  for (const t of towerData.towers ?? []) {
+    for (const fl of t.floors ?? []) stages.push({ source: `tower:${t.id}`, stage: fl });
+  }
+  // 4. Aku / Events / Catfruit / Dojo
+  for (const file of ['stages_aku.json', 'stages_events.json', 'stages_catfruit.json', 'stages_dojo.json']) {
+    for (const st of readJson(file)) stages.push({ source: file, stage: st });
+  }
+  // 5. All 7 lazy stage packs (Archive / Outbreaks / Gauntlets / Behemoth / Collab / Special)
+  const packDir = path.join(DATA_DIR, 'stages_packs');
+  for (const packFile of fs.readdirSync(packDir).filter((f) => f.endsWith('.json')).sort()) {
+    const pack = JSON.parse(fs.readFileSync(path.join(packDir, packFile), 'utf8'));
+    for (const [mapCode, mapObj] of Object.entries(pack)) {
+      for (const st of mapObj.stages ?? []) stages.push({ source: `${packFile}:${mapCode}`, stage: st });
+    }
+  }
+  return stages;
+}
+
+test('Data Integrity 1: all 6,429+ stages have valid enemy references, positive base HP/width, and finite magnifications', () => {
+  const enemies = readJson('enemies.json');
+  const enemyIds = new Set(enemies.map((e) => e.id));
+  const allStages = collectAllStages();
+
+  assert.ok(allStages.length >= 6000, `Expected >= 6000 stages across all files/packs, got ${allStages.length}`);
+
+  const badEnemyRefs = [];
+  const badStageStats = [];
+
+  for (const { source, stage } of allStages) {
+    if (!Number.isFinite(stage.baseHp) || stage.baseHp <= 0) {
+      badStageStats.push(`${source}/${stage.code}: invalid baseHp=${stage.baseHp}`);
+    }
+    if (!Number.isFinite(stage.width) || stage.width < 1000) {
+      badStageStats.push(`${source}/${stage.code}: invalid width=${stage.width}`);
+    }
+    assert.ok(Array.isArray(stage.waves), `${source}/${stage.code}: waves must be an array`);
+    for (const w of stage.waves) {
+      if (!enemyIds.has(w.enemyId)) {
+        badEnemyRefs.push(`${source}/${stage.code}: unknown enemyId=${w.enemyId}`);
+      }
+      if (!Number.isFinite(w.magnification) || w.magnification <= 0) {
+        badStageStats.push(`${source}/${stage.code}: invalid mag=${w.magnification}`);
+      }
+    }
+  }
+
+  assert.deepEqual(badEnemyRefs.slice(0, 10), [], `Dangling enemy references (${badEnemyRefs.length})`);
+  assert.deepEqual(badStageStats.slice(0, 10), [], `Invalid stage stats (${badStageStats.length})`);
+});
+
+test('Data Integrity 2: cross-file references for units, combos, gacha, talents, orbs, cannons, treasures, missions & medals', () => {
+  const units = readJson('units.json');
+  const items = readJson('items.json');
+  const combos = readJson('combos.json');
+  const gacha = readJson('gacha.json');
+  const talents = readJson('talents.json');
+  const orbs = readJson('talent_orbs.json');
+  const cannons = readJson('cannons.json');
+  const castleMix = readJson('castle_mix.json');
+  const treasures = readJson('treasures.json');
+  const missions = readJson('missions_official.json');
+  const medals = readJson('medals.json');
+  const stagesEoc = readJson('stages_eoc.json');
+
+  const unitIds = new Set(units.map((u) => u.assetId));
+  const itemIds = new Set(items.map((i) => i.id));
+  const eocStageCodes = new Set(stagesEoc.flatMap((ch) => ch.stages.map((s) => s.code)));
+
+  // 1. Units & forms
+  assert.equal(units.length, 882);
+  for (const u of units) {
+    assert.ok(u.forms.length >= 1, `Unit ${u.assetId} has 0 forms`);
+    assert.ok(Array.isArray(u.levelCurve) && u.levelCurve.length > 0, `Unit ${u.assetId} missing levelCurve`);
+    for (const f of u.forms) {
+      assert.ok(f.name && !f.name.includes('形态'), `Simplified 形态 in unit ${u.assetId}: ${f.name}`);
+      assert.ok(Number.isFinite(f.hp) && f.hp > 0, `Invalid HP on unit ${u.assetId}`);
+    }
+    for (const evo of [u.trueFormEvolve, u.ultraFormEvolve]) {
+      if (!evo) continue;
+      for (const m of evo.materials ?? []) {
+        assert.ok(itemIds.has(m.itemId), `Unit ${u.assetId} evolve references unknown itemId=${m.itemId}`);
+      }
+    }
+  }
+
+  // 2. Combos (only active official combos, all unit requirements exist)
+  assert.equal(combos.length, 265);
+  for (const c of combos) {
+    assert.ok(c.requirements.length >= 1 && c.requirements.length <= 5, `Combo ${c.id} invalid req count`);
+    for (const r of c.requirements) {
+      assert.ok(unitIds.has(r.assetId), `Combo ${c.id} references unknown assetId=${r.assetId}`);
+    }
+  }
+
+  // 3. Gacha banners (15 banners, rates sum to 100%, all pool assetIds valid)
+  assert.equal(gacha.length, 15);
+  for (const b of gacha) {
+    const rateSum = Object.values(b.rates).reduce((s, v) => s + Number(v || 0), 0);
+    assert.ok(Math.abs(rateSum - 100) < 0.01, `Gacha banner ${b.id} rates sum to ${rateSum}`);
+    for (const [rarity, list] of Object.entries(b.pools)) {
+      for (const aid of list) {
+        if (rarity === 'blue_orb') continue;
+        assert.ok(unitIds.has(aid), `Gacha ${b.id}/${rarity} unknown assetId=${aid}`);
+      }
+    }
+  }
+
+  // 4. Talents & Talent Orbs
+  for (const [uidStr, list] of Object.entries(talents)) {
+    assert.ok(unitIds.has(Number(uidStr)), `Talents unknown assetId=${uidStr}`);
+    for (const t of list) {
+      assert.ok(t.maxLv >= 1 && t.npCosts.length >= 1, `Invalid talent slot on ${uidStr}`);
+    }
+  }
+  assert.equal(orbs.orbs.length, 310);
+  for (const o of orbs.orbs) {
+    assert.ok(o.description && !o.description.includes('属性'), `Orb ${o.id} simplified text: ${o.description}`);
+    assert.ok(o.name && !o.name.includes('属性'), `Orb ${o.id} simplified name: ${o.name}`);
+  }
+
+  // 5. Cannons (8) & Castle Mix (8)
+  assert.equal(cannons.length, 8);
+  for (const c of cannons) {
+    for (const levels of [c.levels, c.foundationLevels, c.styleLevels]) {
+      for (const lv of levels ?? []) {
+        for (const m of lv.materials ?? []) {
+          assert.ok(itemIds.has(m.itemId), `Cannon ${c.id} unknown material itemId=${m.itemId}`);
+        }
+      }
+    }
+  }
+  assert.equal(castleMix.length, 8);
+  for (const r of castleMix) {
+    assert.ok(itemIds.has(r.sourceItemId) && itemIds.has(r.resultItemId), `CastleMix unknown itemId`);
+  }
+
+  // 6. Treasures (9 chapters, 99 total sets, all stage codes exist)
+  assert.equal(treasures.length, 9);
+  const totalSets = treasures.reduce((s, ch) => s + ch.sets.length, 0);
+  assert.equal(totalSets, 99);
+  for (const ch of treasures) {
+    for (const set of ch.sets) {
+      for (const stRef of set.stages) {
+        assert.ok(eocStageCodes.has(stRef.stageCode), `Treasure ${set.name} unknown stageCode=${stRef.stageCode}`);
+      }
+    }
+  }
+
+  // 7. Missions (1,120) & Medals (127)
+  assert.equal(missions.length, 1120);
+  assert.equal(medals.length, 127);
+});
+
+test('Data Integrity 3: all referenced icons, 196 MP3 audio tracks, anim index & dist hardlinks exist with zero symlinks', () => {
+  const units = readJson('units.json');
+  const items = readJson('items.json');
+  const cannons = readJson('cannons.json');
+  const medals = readJson('medals.json');
+  const anims = readJson('anims.json');
+
+  const missingPublic = [];
+  const checkPublicAsset = (webPath, label) => {
+    if (!webPath) return;
+    const rel = webPath.replace(/^\/+/, '');
+    const full = path.join(PUBLIC_DIR, rel);
+    if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
+      missingPublic.push(`${label}: ${webPath}`);
+    }
+  };
+
+  for (const u of units) {
+    checkPublicAsset(u.icon, `unit#${u.assetId}`);
+    for (const f of u.forms) checkPublicAsset(f.icon, `unit#${u.assetId}/${f.name}`);
+  }
+  for (const it of items) checkPublicAsset(it.icon, `item#${it.id}`);
+  for (const c of cannons) checkPublicAsset(c.icon, `cannon#${c.id}`);
+  for (const m of medals) {
+    checkPublicAsset(m.icon, `medal#${m.id}`);
+    checkPublicAsset(m.unknownIcon, `medal-unk#${m.id}`);
+  }
+  assert.deepEqual(missingPublic.slice(0, 10), [], `Missing public assets (${missingPublic.length})`);
+
+  // 196 MP3 audio files present & non-empty
+  const audioDir = path.join(PUBLIC_DIR, 'assets', 'audio');
+  const mp3Files = fs.readdirSync(audioDir).filter((f) => f.endsWith('.mp3'));
+  assert.equal(mp3Files.length, 196, `Expected 196 MP3 tracks, got ${mp3Files.length}`);
+  for (const f of mp3Files) {
+    assert.ok(fs.statSync(path.join(audioDir, f)).size > 1000, `Audio file too small: ${f}`);
+  }
+
+  // Anim bundle index check (all 2,730 bundles exist on disk!)
+  const animEntries = Array.isArray(anims) ? anims : Object.values(anims);
+  assert.ok(animEntries.length >= 2700, `Expected >=2700 anim bundles, got ${animEntries.length}`);
+  for (const entry of animEntries) {
+    const jsonPath = entry.bundle || entry.json || entry.path;
+    if (jsonPath) checkPublicAsset(jsonPath, `anim:${entry.key ?? ''}`);
+  }
+  assert.deepEqual(missingPublic.slice(0, 10), [], `Missing anim assets (${missingPublic.length})`);
+
+  // Verify dist/ has zero symlinks (required for Docker Caddy ro bind-mount!) and matches public/data
+  if (fs.existsSync(DIST_DIR)) {
+    const symlinks = [];
+    const walk = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, ent.name);
+        if (ent.isSymbolicLink()) symlinks.push(p);
+        else if (ent.isDirectory()) walk(p);
+      }
+    };
+    walk(DIST_DIR);
+    assert.deepEqual(symlinks, [], `dist/ must not contain symlinks (breaks Caddy Docker bind-mount)`);
+    assert.ok(fs.existsSync(path.join(DIST_DIR, 'manifest.webmanifest')), 'dist/manifest.webmanifest missing');
+    assert.ok(fs.existsSync(path.join(DIST_DIR, 'data', 'units.json')), 'dist/data/units.json missing');
+  }
+});

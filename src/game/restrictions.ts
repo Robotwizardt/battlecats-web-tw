@@ -35,11 +35,11 @@ export function describeRestriction(
     tags.push(`同時出擊上限 ${r.maxDeploy} 隻`);
   }
   if (r.minCost > 0 && r.maxCost > 0) {
-    tags.push(`費用 ${r.minCost}～${r.maxCost}円`);
+    tags.push(`費用 ${r.minCost}～${r.maxCost}元`);
   } else if (r.minCost > 0) {
-    tags.push(`費用 ≥ ${r.minCost}円`);
+    tags.push(`費用 ≥ ${r.minCost}元`);
   } else if (r.maxCost > 0) {
-    tags.push(`費用 ≤ ${r.maxCost}円`);
+    tags.push(`費用 ≤ ${r.maxCost}元`);
   }
   if (r.groupId && r.groupId > 0) {
     const grp = charaGroups?.[String(r.groupId)];
@@ -93,10 +93,10 @@ export function validateLineupForRestriction(
     const baseCost = form?.cost ?? 0;
     const stageCost = Math.round(baseCost * chapterCostMult);
     if (restriction.minCost > 0 && stageCost < restriction.minCost) {
-      errors.push(`「${name}」費用 ${stageCost}円 低於下限 ${restriction.minCost}円`);
+      errors.push(`「${name}」費用 ${stageCost}元 低於下限 ${restriction.minCost}元`);
     }
     if (restriction.maxCost > 0 && stageCost > restriction.maxCost) {
-      errors.push(`「${name}」費用 ${stageCost}円 超過上限 ${restriction.maxCost}円`);
+      errors.push(`「${name}」費用 ${stageCost}元 超過上限 ${restriction.maxCost}元`);
     }
 
     if (grp && grpSet) {

@@ -45,6 +45,15 @@ function displayTrait(tr: string): string {
   return TRAIT_DISPLAY_TW[tr] ?? tr;
 }
 
+function displayEnemyName(e: Enemy | null, enemyId: number): string {
+  if (!e || !e.name) return `敵人 #${enemyId}`;
+  if (e.name.trim() === 'ダミー') {
+    if ((e.speed ?? 1) === 0 && (e.damage ?? 0) >= 999999) return '道場木樁（底座）';
+    return `特殊敵人 #${enemyId}`;
+  }
+  return e.name;
+}
+
 export function StageEnemiesPreview({ stage, chapterEnemyMult = 1, onClose }: Props) {
   const enemiesReq = useJson<Enemy[]>('/data/enemies.json');
 
@@ -112,7 +121,7 @@ export function StageEnemiesPreview({ stage, chapterEnemyMult = 1, onClose }: Pr
                 <div key={row.enemyId} className={`bc-stage-preview-card ${row.isBoss ? 'is-boss' : ''}`}>
                   <div className="bc-stage-preview-row">
                     <span className="bc-stage-preview-name">
-                      {e?.name ?? `敵人 #${row.enemyId}`}
+                      {displayEnemyName(e, row.enemyId)}
                     </span>
                     {row.isBoss ? <span className="bc-stage-preview-boss">BOSS</span> : null}
                   </div>

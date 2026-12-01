@@ -85,14 +85,14 @@ export function TitleScreen({
       <div className="bc-title-btn-band" aria-hidden="true" />
 
       <div className="bc-title-actions real-1to1">
-        <button type="button" className="bc-ponos-cta" onClick={onStart}>
+        <button type="button" className="bc-ponos-cta" aria-label="遊戲開始" onClick={onStart}>
           <SpriteCut cut={IMG006.goldBtn} scale={1.66} />
           <span className="bc-ponos-cta-label">
             <SpriteCut cut={IMG011_CHAPTER.gameStartText} scale={1.16} />
           </span>
         </button>
 
-        <button type="button" className="bc-ponos-cta secondary" onClick={() => setOptionsOpen(true)}>
+        <button type="button" className="bc-ponos-cta secondary" aria-label="選項" onClick={() => setOptionsOpen(true)}>
           <SpriteCut cut={IMG006.goldBtn} scale={1.66} />
           <span className="bc-ponos-cta-label">
             <SpriteCut cut={IMG011_CHAPTER.optionsText} scale={1.16} />

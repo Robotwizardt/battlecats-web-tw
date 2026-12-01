@@ -953,14 +953,24 @@ async function handleRequest(req, res) {
     }
   }
 
-  // GET /api/health
-  if (pathname === '/api/health' && method === 'GET') {
+  // GET/HEAD /api/health
+  if (pathname === '/api/health' && (method === 'GET' || method === 'HEAD')) {
     try {
       const row = db.prepare('SELECT 1 AS ok').get();
       if (!row || Number(row.ok) !== 1) throw new Error('unexpected db probe');
-      sendJson(res, 200, { ok: true, db: 'ok' });
+      if (method === 'HEAD') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end();
+      } else {
+        sendJson(res, 200, { ok: true, db: 'ok' });
+      }
     } catch {
-      sendJson(res, 503, { ok: false, db: 'error' });
+      if (method === 'HEAD') {
+        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end();
+      } else {
+        sendJson(res, 503, { ok: false, db: 'error' });
+      }
     }
     return;
   }
