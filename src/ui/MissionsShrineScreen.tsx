@@ -362,21 +362,29 @@ export function MissionsShrineScreen({ save, onUpdateSave, onBack }: Props) {
             <div className="bc-shrine-tiers">
               {(
                 [
-                  { tier: '100k', title: '小額參拜', cost: '100,000 XP', desc: '隨機獲得 6 種戰鬥道具 ×2' },
-                  { tier: '1m', title: '中額奉納', cost: '1,000,000 XP', desc: '貓眼石×2 / 稀有券 / 8% 黃金貓薄荷（計入保底）' },
-                  { tier: '3m', title: '高額奉納', cost: '3,000,000 XP', desc: '稀有券 / 貓眼石×3 / 25% 暗黑貓眼石（計入保底）' },
-                  { tier: '5m', title: '大額奉納', cost: '5,000,000 XP', desc: '黃金貓薄荷 / 黃金種子 / 暗黑貓眼石×2（計入保底）' },
+                  { tier: '100k', title: '小額參拜', costXp: 100_000, cost: '100,000 XP', desc: '隨機獲得 6 種戰鬥道具 ×2' },
+                  { tier: '1m', title: '中額奉納', costXp: 1_000_000, cost: '1,000,000 XP', desc: '貓眼石×2 / 稀有券 / 8% 黃金貓薄荷（計入保底）' },
+                  { tier: '3m', title: '高額奉納', costXp: 3_000_000, cost: '3,000,000 XP', desc: '稀有券 / 貓眼石×3 / 25% 暗黑貓眼石（計入保底）' },
+                  { tier: '5m', title: '大額奉納', costXp: 5_000_000, cost: '5,000,000 XP', desc: '黃金貓薄荷 / 黃金種子 / 暗黑貓眼石×2（計入保底）' },
                 ] as const
-              ).map((t) => (
-                <div key={t.tier} className="bc-shrine-tier-card real-1to1">
-                  <b>{t.title}</b>
-                  <span className="lv-tag">{t.cost}</span>
-                  <p>{t.desc}</p>
-                  <button type="button" className="bc-gold-btn primary" onClick={() => handleOffer(t.tier)}>
-                    供奉香油錢
-                  </button>
-                </div>
-              ))}
+              ).map((t) => {
+                const affordable = save.sandboxMode || save.xp >= t.costXp;
+                return (
+                  <div key={t.tier} className={`bc-shrine-tier-card real-1to1 ${affordable ? '' : 'unaffordable'}`}>
+                    <b>{t.title}</b>
+                    <span className="lv-tag">{t.cost}</span>
+                    <p>{t.desc}</p>
+                    <button
+                      type="button"
+                      className="bc-gold-btn primary"
+                      disabled={!affordable}
+                      onClick={() => handleOffer(t.tier)}
+                    >
+                      {affordable ? '供奉香油錢' : 'XP 不足'}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

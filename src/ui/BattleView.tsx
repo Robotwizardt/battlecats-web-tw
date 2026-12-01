@@ -843,7 +843,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
 
         {snapshot.babyBoomTimer > 0 ? (
           <span className="bc-hud-babyboom-pill">
-            神速出擊 {Math.ceil(snapshot.babyBoomTimer / 30)}s（0円/0CD）
+            神速出擊 {Math.ceil(snapshot.babyBoomTimer / 30)}s（0元/0CD）
           </span>
         ) : null}
 
@@ -1367,10 +1367,14 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               </button>
               <button
                 type="button"
-                className="bc-gold-btn"
-                onClick={() => soundManager.setMuted(!soundManager.isMuted())}
+                className={`bc-gold-btn ${audioPrefs.bgmMuted && audioPrefs.sfxMuted ? 'muted' : ''}`}
+                onClick={() => {
+                  const allMuted = audioPrefs.bgmMuted && audioPrefs.sfxMuted;
+                  soundManager.setMuted(!allMuted);
+                  setAudioPrefs(soundManager.getPrefs());
+                }}
               >
-                全部聲音：{soundManager.isMuted() ? '已靜音' : '開啟'}
+                全部聲音：{audioPrefs.bgmMuted && audioPrefs.sfxMuted ? '已靜音' : '開啟'}
               </button>
               <button
                 type="button"

@@ -16,6 +16,7 @@ import { IMG008 } from './ponos/cuts';
 interface Props {
   save: SaveData;
   onUpdateSave: (updater: (prev: SaveData) => SaveData) => void;
+  onOpenBaseTech?: () => void;
   onBack: () => void;
 }
 
@@ -68,7 +69,7 @@ interface PartView {
  * 主砲 (8 Cat Cannons) / 基座 (8 Foundations) / 裝飾 (8 Styles) / 城寶混和 (8 Z-material recipes).
  * Wrapped in the authentic smooth-wood PONOS Top & Bottom bars over the warm cream page.
  */
-export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
+export function OtotoScreen({ save, onUpdateSave, onOpenBaseTech, onBack }: Props) {
   const cannonsReq = useJson<CannonDef[]>('/data/cannons.json');
   const itemsReq = useJson<GameItemDef[]>('/data/items.json');
   const mixReq = useJson<CastleMixRecipeDef[]>('/data/castle_mix.json');
@@ -277,10 +278,16 @@ export function OtotoScreen({ save, onUpdateSave, onBack }: Props) {
               <button
                 type="button"
                 className="bc-gold-btn primary"
-                disabled={isBaseGun || isMax || !recipe || !affordable}
-                onClick={() => doUpgrade(c, part)}
+                disabled={isBaseGun ? !onOpenBaseTech : isMax || !recipe || !affordable}
+                onClick={() => {
+                  if (isBaseGun) {
+                    onOpenBaseTech?.();
+                  } else {
+                    doUpgrade(c, part);
+                  }
+                }}
               >
-                {isBaseGun ? '科技強化' : isMax ? 'MAX' : v.curLv === 0 ? '開發完成' : `升級 → Lv.${v.curLv + 1}`}
+                {isBaseGun ? (onOpenBaseTech ? '前往科技強化 →' : '科技強化') : isMax ? 'MAX' : v.curLv === 0 ? '開始開發' : `升級 → Lv.${v.curLv + 1}`}
               </button>
             </div>
           </div>

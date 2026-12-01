@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { computeCatStats } from '../engine/battle';
 import { getEoc1ClearedCount, getFeatureUnlocks, getNextLevelCapHint } from '../game/progression';
 import {
+  MAX_CATSEYE_CAP,
+  MAX_DARK_CATSEYE_CAP,
   MAX_TECH_PLUS,
   RARITY_CATSEYE_ID,
   RARITY_NP_VALUE,
@@ -98,6 +100,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
     initialSubTab === 'shop' ? 'shop' : initialSubTab === 'tech' ? 'tech' : 'all',
   );
   const [selectedKey, setSelectedKey] = useState<string>('cat-0');
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [evolveModalUnit, setEvolveModalUnit] = useState<Unit | null>(null);
   const [ultraModalUnit, setUltraModalUnit] = useState<Unit | null>(null);
   const [talentModalUnit, setTalentModalUnit] = useState<Unit | null>(null);
@@ -496,7 +499,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               </button>
             ) : null}
 
-            {hasCatseye && lv >= 30 ? (
+            {hasCatseye && lv >= 30 && cap < (unit.rarity === 'uber_rare' ? MAX_DARK_CATSEYE_CAP : MAX_CATSEYE_CAP) ? (
               <button
                 type="button"
                 className="ponos-upg-mini-pill catseye"
@@ -612,14 +615,64 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
             <button
               type="button"
               className={`ponos-upg-left-pill ${isTechCentered ? 'tech' : 'cat'}`}
-              onClick={() => {
-                const idx = RARITY_FILTERS.findIndex((r) => r.id === filter);
-                setFilter(RARITY_FILTERS[(idx + 1) % RARITY_FILTERS.length].id);
-              }}
-              title="點擊切換分類（全角色 / 基本 / EX / 稀有 / 激稀有 / 超激 / 傳說 / 基礎設施 / 商店）"
+              onClick={() => setFilterMenuOpen((o) => !o)}
+              title="點擊展開分類清單（全角色 / 基本 / EX / 稀有 / 激稀有 / 超激 / 傳說 / 商店 / 貓咪城科技）"
             >
-              {leftPillLabel}
+              <span>{leftPillLabel}</span>
+              <span className="upg-pill-caret" aria-hidden="true">{filterMenuOpen ? '▴' : '▾'}</span>
             </button>
+
+            {filterMenuOpen ? (
+              <div className="ponos-upg-filter-menu" role="menu">
+                {RARITY_FILTERS.map((rf) => (
+                  <button
+                    key={rf.id}
+                    type="button"
+                    role="menuitem"
+                    className={filter === rf.id ? 'active' : ''}
+                    onClick={() => {
+                      setFilter(rf.id);
+                      setFilterMenuOpen(false);
+                    }}
+                  >
+                    {rf.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="ponos-upg-quick-filters">
+              <button
+                type="button"
+                className={filter === 'all' ? 'active' : ''}
+                onClick={() => {
+                  setFilter('all');
+                  setFilterMenuOpen(false);
+                }}
+              >
+                全角色
+              </button>
+              <button
+                type="button"
+                className={filter === 'shop' ? 'active' : ''}
+                onClick={() => {
+                  setFilter('shop');
+                  setFilterMenuOpen(false);
+                }}
+              >
+                商店
+              </button>
+              <button
+                type="button"
+                className={`tech-shortcut ${filter === 'tech' ? 'active' : ''}`}
+                onClick={() => {
+                  setFilter('tech');
+                  setFilterMenuOpen(false);
+                }}
+              >
+                貓咪城科技
+              </button>
+            </div>
 
             <div className="ponos-upg-carousel-viewport">
               {selectedIndex > 0 ? (

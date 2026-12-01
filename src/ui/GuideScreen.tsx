@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { drawAnimFrame, evaluatePose, loadAnimByKey, type LoadedAnimBundle } from '../engine/anim';
 import type { SaveData } from '../game/saveStore';
-import type { Enemy, GameItemDef, Unit } from '../game/types';
+import type { CombatAbilities, Enemy, GameItemDef, Unit } from '../game/types';
 import { useJson } from '../game/useJson';
 import { SpriteCut } from './ponos/SpriteCut';
 import { UnitIcon } from './ponos/UnitIcon';
@@ -33,6 +33,103 @@ const RARITY_LABELS: Record<string, string> = {
 };
 
 const FORM_LETTERS = ['f', 'c', 's', 'u'];
+
+const TRAIT_DISPLAY_TW: Record<string, string> = {
+  红: '紅色',
+  黑: '黑色',
+  浮: '漂浮',
+  天: '天使',
+  钢: '鋼鐵',
+  僵尸: '不死生物',
+  异星: '異星戰士',
+  '异星(星)': '異星(星)',
+  古代: '古代種',
+  魔: '惡魔',
+  恶魔: '惡魔',
+  无: '無屬性',
+  白: '無屬性',
+  无属性: '無屬性',
+  超兽: '超獸',
+  超生命体: '超生命體',
+  超贤者: '超賢者',
+  怪人: '怪人',
+  魔女: '魔女',
+  使徒: '使徒',
+};
+
+function displayTrait(tr: string): string {
+  return TRAIT_DISPLAY_TW[tr] ?? tr;
+}
+
+function framesToSec(f: number): string {
+  const s = f / 30;
+  return Number.isInteger(s) ? `${s}s` : `${s.toFixed(1)}s`;
+}
+
+interface AbilityBadge {
+  label: string;
+  kind: 'offense' | 'cc' | 'defense' | 'immune';
+}
+
+function formatAbilityBadges(ab?: CombatAbilities | null): AbilityBadge[] {
+  if (!ab) return [];
+  const out: AbilityBadge[] = [];
+  if (ab.strong) out.push({ label: '善於攻擊', kind: 'offense' });
+  if (ab.massiveDamage) out.push({ label: '超大傷害', kind: 'offense' });
+  if (ab.insaneDamage) out.push({ label: '極度傷害', kind: 'offense' });
+  if (ab.resistant) out.push({ label: '很耐打', kind: 'defense' });
+  if (ab.insanelyTough) out.push({ label: '極度耐打', kind: 'defense' });
+  if (ab.attacksOnly) out.push({ label: '只能攻擊對象', kind: 'offense' });
+  if (ab.extraMoney) out.push({ label: '擊倒金錢×2', kind: 'offense' });
+  if (ab.baseDestroyer) out.push({ label: '善於攻城×4', kind: 'offense' });
+  if (ab.metal) out.push({ label: '鋼鐵化', kind: 'defense' });
+  if (ab.zombieKiller) out.push({ label: '不死殺手', kind: 'offense' });
+  if (ab.soulstrike) out.push({ label: '擊魂', kind: 'offense' });
+  if (ab.waveBlocker) out.push({ label: '波動抵銷', kind: 'defense' });
+  if (ab.counterSurge) out.push({ label: '烈波反擊', kind: 'offense' });
+  if (ab.conjure) out.push({ label: '精靈召喚', kind: 'offense' });
+  if (ab.metalKiller) out.push({ label: `鋼鐵殺手 ${ab.metalKiller}%`, kind: 'offense' });
+  if (ab.behemothSlayer) out.push({ label: '超獸特效', kind: 'offense' });
+  if (ab.colossusSlayer) out.push({ label: '超生命體特效', kind: 'offense' });
+  if (ab.sageSlayer) out.push({ label: '超賢者特效', kind: 'offense' });
+  if (ab.villainSlayer) out.push({ label: '怪人特效', kind: 'offense' });
+  if (ab.witchKiller) out.push({ label: '終結魔女', kind: 'offense' });
+  if (ab.evaKiller) out.push({ label: '終結使徒', kind: 'offense' });
+  if (ab.crit) out.push({ label: `會心一擊 ${ab.crit.prob}%`, kind: 'offense' });
+  if (ab.savageBlow) out.push({ label: `渾身一擊 ${ab.savageBlow.prob}% (+${ab.savageBlow.multiplier}%)`, kind: 'offense' });
+  if (ab.strengthen) out.push({ label: `血≤${ab.strengthen.hpPercent}% 攻+${ab.strengthen.multiplier}%`, kind: 'offense' });
+  if (ab.wave) out.push({ label: `${ab.wave.isMini ? '小波動' : '波動'} Lv.${ab.wave.level} (${ab.wave.prob}%)`, kind: 'offense' });
+  if (ab.surge) out.push({ label: `${ab.surge.isMini ? '小烈波' : '烈波'} Lv.${ab.surge.level} (${ab.surge.prob}%)`, kind: 'offense' });
+  if (ab.deathSurge) out.push({ label: `死後烈波 Lv.${ab.deathSurge.level} (${ab.deathSurge.prob}%)`, kind: 'offense' });
+  if (ab.explosion) out.push({ label: `爆波 ${ab.explosion.prob}%`, kind: 'offense' });
+  if (ab.barrierBreaker) out.push({ label: `破盾 ${ab.barrierBreaker.prob}%`, kind: 'offense' });
+  if (ab.shieldPierce) out.push({ label: `惡魔盾破壞 ${ab.shieldPierce.prob}%`, kind: 'offense' });
+  if (ab.knockback) out.push({ label: `打飛 ${ab.knockback.prob}%`, kind: 'cc' });
+  if (ab.freeze) out.push({ label: `動作停止 ${ab.freeze.prob}% (${framesToSec(ab.freeze.duration)})`, kind: 'cc' });
+  if (ab.slow) out.push({ label: `動作變慢 ${ab.slow.prob}% (${framesToSec(ab.slow.duration)})`, kind: 'cc' });
+  if (ab.weaken) out.push({ label: `降攻 ${ab.weaken.prob}% (至${ab.weaken.multiplier}%, ${framesToSec(ab.weaken.duration)})`, kind: 'cc' });
+  if (ab.curse) out.push({ label: `古代詛咒 ${ab.curse.prob}% (${framesToSec(ab.curse.duration)})`, kind: 'cc' });
+  if (ab.warp) out.push({ label: `傳送 ${ab.warp.prob}% (${framesToSec(ab.warp.duration)})`, kind: 'cc' });
+  if (ab.toxic) out.push({ label: `毒擊 ${ab.toxic.prob}% (-${ab.toxic.hpPercent}% HP)`, kind: 'cc' });
+  if (ab.survive) out.push({ label: `死前存活 ${ab.survive.prob}%`, kind: 'defense' });
+  if (ab.dodge) out.push({ label: `閃避 ${ab.dodge.prob}% (${framesToSec(ab.dodge.duration)})`, kind: 'defense' });
+  if (ab.behemothDodge) out.push({ label: `對超獸閃避 ${ab.behemothDodge.prob}%`, kind: 'defense' });
+  if (ab.barrier) out.push({ label: `宇宙護盾 ${ab.barrier.hp.toLocaleString()}`, kind: 'defense' });
+  if (ab.shield) out.push({ label: `惡魔盾 ${ab.shield.hp.toLocaleString()}${ab.shield.regenPercent > 0 ? ` (KB回復${ab.shield.regenPercent}%)` : ''}`, kind: 'defense' });
+  if (ab.burrow) out.push({ label: `鑽地 ${ab.burrow.count < 0 ? '無限次' : `${ab.burrow.count}次`} (距離${ab.burrow.distance})`, kind: 'defense' });
+  if (ab.revive) out.push({ label: `復活 ${ab.revive.count < 0 ? '無限次' : `${ab.revive.count}次`} (${ab.revive.hpPercent}% HP)`, kind: 'defense' });
+  if (ab.waveImmunity) out.push({ label: '波動無效', kind: 'immune' });
+  if (ab.surgeImmunity) out.push({ label: '烈波無效', kind: 'immune' });
+  if (ab.explosionImmunity) out.push({ label: '爆波無效', kind: 'immune' });
+  if (ab.knockbackImmunity) out.push({ label: '打飛無效', kind: 'immune' });
+  if (ab.freezeImmunity) out.push({ label: '動作停止無效', kind: 'immune' });
+  if (ab.slowImmunity) out.push({ label: '動作變慢無效', kind: 'immune' });
+  if (ab.weakenImmunity) out.push({ label: '降攻無效', kind: 'immune' });
+  if (ab.curseImmunity) out.push({ label: '詛咒無效', kind: 'immune' });
+  if (ab.warpBlocker) out.push({ label: '傳送無效', kind: 'immune' });
+  if (ab.toxicImmunity) out.push({ label: '毒擊無效', kind: 'immune' });
+  return out;
+}
 
 export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
   const unitsReq = useJson<Unit[]>('/data/units.json');
@@ -73,7 +170,12 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
       if (!q) return true;
       return (
         String(u.assetId).includes(q) ||
-        u.forms.some((f) => f.name.toLowerCase().includes(q) || (f.description ?? '').toLowerCase().includes(q))
+        u.forms.some(
+          (f) =>
+            f.name.toLowerCase().includes(q) ||
+            (f.description ?? '').toLowerCase().includes(q) ||
+            f.targets.some((t) => t.toLowerCase().includes(q) || displayTrait(t).toLowerCase().includes(q)),
+        )
       );
     });
   }, [unitsReq.data, rarity, ownedOnly, ownedSet, query]);
@@ -87,7 +189,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
         String(e.id).includes(q) ||
         e.name.toLowerCase().includes(q) ||
         (e.description ?? '').toLowerCase().includes(q) ||
-        e.traits.some((t) => t.toLowerCase().includes(q))
+        e.traits.some((t) => t.toLowerCase().includes(q) || displayTrait(t).toLowerCase().includes(q))
       );
     });
   }, [enemiesReq.data, query]);
@@ -404,7 +506,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
                       )}
                       <div className="bc-guide-item-meta">
                         <b>{e.name}</b>
-                        <span>{e.traits.length > 0 ? e.traits.join(' / ') : '無屬性'}</span>
+                        <span>{e.traits.length > 0 ? e.traits.map(displayTrait).join(' / ') : '無屬性'}</span>
                       </div>
                     </button>
                   );
@@ -457,19 +559,40 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
               <p className="bc-guide-flavor">{catForm.description || '（無繁中介紹文案）'}</p>
 
               <div className="bc-guide-stats">
-                <span>基礎 HP：{catForm.hp}</span>
-                <span>基礎 ATK：{catForm.damage}</span>
+                <span>基礎 HP：{catForm.hp?.toLocaleString() ?? '—'}</span>
+                <span>
+                  基礎 ATK：
+                  {catForm.attacks && catForm.attacks.length > 1
+                    ? `${catForm.attacks.reduce((s, a) => s + a.damage, 0).toLocaleString()} (${catForm.attacks.length}段)`
+                    : (catForm.damage?.toLocaleString() ?? '—')}
+                </span>
                 <span>射程：{catForm.range}</span>
                 <span>移速：{catForm.speed}</span>
                 <span>擊退：{catForm.kbs}</span>
-                <span>費用：{catForm.cost}円</span>
-                <span>攻擊範圍：{catForm.areaAttack ? '範圍攻擊' : '單體攻擊'}</span>
+                <span>費用：{catForm.cost}元</span>
+                <span>
+                  攻擊範圍：{catForm.areaAttack ? '範圍攻擊' : '單體攻擊'}
+                  {catForm.attacks?.some((a) => a.longDistance) ? ' · 遠方/全方位' : ''}
+                </span>
                 <span>再生產：{catForm.cooldownSeconds ?? 2}s</span>
               </div>
 
               {catForm.targets.length > 0 ? (
-                <div className="bc-guide-tags">針對屬性：{catForm.targets.join(' / ')}</div>
+                <div className="bc-guide-tags">針對屬性：{catForm.targets.map(displayTrait).join(' / ')}</div>
               ) : null}
+
+              {(() => {
+                const badges = formatAbilityBadges(catForm.combatAbilities);
+                return badges.length > 0 ? (
+                  <div className="bc-guide-ability-chips">
+                    {badges.map((b, i) => (
+                      <span key={`${b.label}-${i}`} className={`bc-guide-ab-chip ${b.kind}`}>
+                        {b.label}
+                      </span>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
 
               {selectedCat.trueFormEvolve ? (
                 <div className="bc-guide-tf-box">
@@ -514,15 +637,35 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
               </h2>
               <p className="bc-guide-flavor">{selectedEnemy.description || '（此敵人無圖鑑介紹）'}</p>
               <div className="bc-guide-stats">
-                <span>基礎 HP：{selectedEnemy.hp}</span>
-                <span>基礎 ATK：{selectedEnemy.damage}</span>
+                <span>基礎 HP：{selectedEnemy.hp?.toLocaleString() ?? '—'}</span>
+                <span>
+                  基礎 ATK：
+                  {selectedEnemy.attacks && selectedEnemy.attacks.length > 1
+                    ? `${selectedEnemy.attacks.reduce((s, a) => s + a.damage, 0).toLocaleString()} (${selectedEnemy.attacks.length}段)`
+                    : (selectedEnemy.damage?.toLocaleString() ?? '—')}
+                </span>
                 <span>射程：{selectedEnemy.range}</span>
                 <span>移速：{selectedEnemy.speed}</span>
                 <span>擊退：{selectedEnemy.kbs}</span>
-                <span>擊殺賞金：{selectedEnemy.money}円</span>
-                <span>攻擊範圍：{selectedEnemy.areaAttack ? '範圍攻擊' : '單體攻擊'}</span>
-                <span>屬性：{selectedEnemy.traits.length > 0 ? selectedEnemy.traits.join(' / ') : '無屬性'}</span>
+                <span>擊殺賞金：{selectedEnemy.money}元</span>
+                <span>
+                  攻擊範圍：{selectedEnemy.areaAttack ? '範圍攻擊' : '單體攻擊'}
+                  {selectedEnemy.attacks?.some((a) => a.longDistance) ? ' · 遠方/全方位' : ''}
+                </span>
+                <span>屬性：{selectedEnemy.traits.length > 0 ? selectedEnemy.traits.map(displayTrait).join(' / ') : '無屬性'}</span>
               </div>
+              {(() => {
+                const badges = formatAbilityBadges(selectedEnemy.combatAbilities);
+                return badges.length > 0 ? (
+                  <div className="bc-guide-ability-chips">
+                    {badges.map((b, i) => (
+                      <span key={`${b.label}-${i}`} className={`bc-guide-ab-chip ${b.kind}`}>
+                        {b.label}
+                      </span>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
             </div>
           ) : null}
         </div>

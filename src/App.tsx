@@ -128,7 +128,7 @@ function screenToHash(next: Screen): string {
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>(readInitialScreen);
-  const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map' | 'sol' | 'aku' | 'tower' | 'events' | 'catfruit' | 'dojo' | 'allstages'>('base');
+  const [prevGameScreen, setPrevGameScreen] = useState<'base' | 'map' | 'sol' | 'aku' | 'tower' | 'events' | 'catfruit' | 'dojo' | 'allstages' | 'ototo'>('base');
   const [prevHubScreen, setPrevHubScreen] = useState<'chapters' | 'base'>('base');
   const [upgradeTab, setUpgradeTab] = useState<'cats' | 'shop' | 'catfruit' | 'storage' | 'tech'>('cats');
   const [guideInitialTab, setGuideInitialTab] = useState<'cats' | 'enemies'>('cats');
@@ -820,6 +820,11 @@ export default function App() {
             <OtotoScreen
               save={save}
               onUpdateSave={updateSave}
+              onOpenBaseTech={() => {
+                setPrevGameScreen('ototo');
+                setUpgradeTab('tech');
+                go('upgrade', UI_SFX.confirm);
+              }}
               onBack={() => go('base', UI_SFX.cancel)}
             />
           </Suspense>
