@@ -64,6 +64,7 @@ export interface CombatAbilities {
   colossusSlayer?: boolean;
   behemothSlayer?: boolean;
   sageSlayer?: boolean;
+  villainSlayer?: boolean;
   witchKiller?: boolean;
   evaKiller?: boolean;
   soulstrike?: boolean;

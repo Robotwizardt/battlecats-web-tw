@@ -133,8 +133,9 @@ export function calculateHitDamage(
     if (attackerAbilities.evaKiller && target.traits.includes('使徒')) {
       dmg *= 5.0 * (1 + (bonuses?.evaKillerUpPct ?? 0) / 100);
     }
-    if ((bonuses?.villainSlayerUpPct ?? 0) > 0 && target.traits.includes('怪人')) {
-      dmg *= Math.max(1, (bonuses!.villainSlayerUpPct ?? 0) / 1000);
+    if ((attackerAbilities.villainSlayer || (bonuses?.villainSlayerUpPct ?? 0) > 0) && target.traits.includes('怪人')) {
+      const vMult = Math.max(attackerAbilities.villainSlayer ? 2.5 : 1, (bonuses?.villainSlayerUpPct ?? 0) / 1000);
+      dmg *= vMult;
     }
   }
 
@@ -226,8 +227,9 @@ export function applyDefenderResistance(
   if (defender.abilities.evaKiller && attackerTraits.includes('使徒')) {
     out *= 0.2 / (1 + (bonuses?.evaKillerUpPct ?? 0) / 100);
   }
-  if ((bonuses?.villainSlayerUpPct ?? 0) > 0 && attackerTraits.includes('怪人')) {
-    out /= Math.max(1, (bonuses!.villainSlayerUpPct ?? 0) / 1000);
+  if ((defender.abilities.villainSlayer || (bonuses?.villainSlayerUpPct ?? 0) > 0) && attackerTraits.includes('怪人')) {
+    const vMult = Math.max(defender.abilities.villainSlayer ? 2.5 : 1, (bonuses?.villainSlayerUpPct ?? 0) / 1000);
+    out /= vMult;
   }
 
   // Talent Orb defensive effects (only while the cat is not cursed)
@@ -279,6 +281,11 @@ export function applyOnHitProcs(
     styleFactor = 1 - stylePct / 100;
   }
   const styleMult = (kind: OtotoStyleEffect): number => (styleEffect === kind ? styleFactor : 1);
+
+  // Cursed enemies cannot apply CC procs (KB / Freeze / Slow / Weaken / Curse) — authentic Curseblast & anti-enemy Curse!
+  if (attackerSide === 'enemy' && attackerCursed) {
+    return res;
+  }
 
   // Cats only proc trait-based CC against matching traits (unless enemy attacking cat, which always applies)
   if (attackerSide === 'cat' && !matchesTrait(attackerTargets, target.traits, attackerCursed)) {

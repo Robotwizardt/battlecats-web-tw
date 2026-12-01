@@ -19,6 +19,9 @@ async function loadTsBundle() {
     entry,
     `
       export { BattleEngine } from ${JSON.stringify(path.join(ROOT, 'src/engine/battle/battleEngine.ts'))};
+      export { applyOnHitProcs, calculateHitDamage, applyDefenderResistance } from ${JSON.stringify(path.join(ROOT, 'src/engine/battle/abilities.ts'))};
+      export { SeededRng } from ${JSON.stringify(path.join(ROOT, 'src/engine/battle/rng.ts'))};
+      export { getLevelMultiplier } from ${JSON.stringify(path.join(ROOT, 'src/engine/battle/stats.ts'))};
       export { applyTalentsToUnit } from ${JSON.stringify(path.join(ROOT, 'src/game/talents.ts'))};
       export { applyTalentOrbsToUnit } from ${JSON.stringify(path.join(ROOT, 'src/game/talentOrbs.ts'))};
       export { executeGachaRoll } from ${JSON.stringify(path.join(ROOT, 'src/game/gacha.ts'))};
@@ -38,7 +41,9 @@ async function loadTsBundle() {
         unequipTalentOrbInSave,
         combineTalentOrbsInSave,
         claimUserRankRewardInSave,
+        upgradeCatInSave,
         upgradeCatBulkInSave,
+        resolveStorageItemInSave,
         upgradeCannonInSave,
         upgradeOtotoPartInSave,
         applyArchiveVictoryToSave,
@@ -694,4 +699,134 @@ test('Batch A: Combos exclude 126 deprecated rows, all 26 orb contents active, s
   assert.equal(roll.ok, true);
   assert.equal(roll.items.length, 11);
   assert.equal(roll.items[10].rarity, 'legend_rare', '11th pull Legend Rare must not be overwritten with uber_rare');
+});
+
+test('Round 2 Batch 1: enemy curse/savage/dodge, enemy curse blocks CC/warp, infinite burrow/revive, level curve & Crazed TF guard', async () => {
+  const {
+    BattleEngine,
+    applyOnHitProcs,
+    calculateHitDamage,
+    applyDefenderResistance,
+    SeededRng,
+    getLevelMultiplier,
+    createDefaultSave,
+    upgradeCatInSave,
+    resolveStorageItemInSave,
+  } = await modPromise;
+
+  const enemies = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/enemies.json'), 'utf8'));
+  const units = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/units.json'), 'utf8'));
+
+  // 1. Enemy curse (34), savageBlow (7), dodge (2), infinite burrow (2) & revive (7), unit villainSlayer (3)
+  assert.equal(enemies.filter((e) => e.combatAbilities?.curse).length, 34);
+  assert.equal(enemies.filter((e) => e.combatAbilities?.savageBlow).length, 7);
+  assert.equal(enemies.filter((e) => e.combatAbilities?.dodge).length, 2);
+  const relicBun = enemies.find((e) => e.id === 406);
+  assert.deepEqual(relicBun.combatAbilities.curse, { prob: 100, duration: 300 });
+  const zyclone = enemies.find((e) => e.id === 294);
+  assert.equal(zyclone.combatAbilities.revive.count, -1);
+  const missHaka = enemies.find((e) => e.id === 303);
+  assert.equal(missHaka.combatAbilities.burrow.count, -1);
+  const villainSlayers = units.flatMap((u) => u.forms.filter((f) => f.combatAbilities?.villainSlayer));
+  assert.equal(villainSlayers.length, 3);
+
+  // 2. Cursed enemy cannot apply KB / Freeze / Slow / Weaken / Curse
+  const rng = new SeededRng(7);
+  const dummyCat = {
+    side: 'cat', traits: [], targets: [], abilities: {},
+    curseTimer: 0, freezeTimer: 0, slowTimer: 0, weakenTimer: 0, weakenMultiplier: 100,
+  };
+  const cursedProc = applyOnHitProcs(
+    'enemy',
+    {
+      knockback: { prob: 100 },
+      freeze: { prob: 100, duration: 120 },
+      slow: { prob: 100, duration: 120 },
+      weaken: { prob: 100, duration: 120, multiplier: 50 },
+      curse: { prob: 100, duration: 120 },
+    },
+    [],
+    true, // enemy is cursed!
+    dummyCat,
+    rng,
+  );
+  assert.equal(cursedProc.triggeredKb, false, 'Cursed enemy must not trigger KB');
+  assert.equal(dummyCat.freezeTimer, 0, 'Cursed enemy must not freeze');
+  assert.equal(dummyCat.slowTimer, 0, 'Cursed enemy must not slow');
+  assert.equal(dummyCat.weakenTimer, 0, 'Cursed enemy must not weaken');
+  assert.equal(dummyCat.curseTimer, 0, 'Cursed enemy must not curse');
+
+  // 3. Infinite revive (-1) revives more than once until Zombie Killer cancels it
+  const infZombie = {
+    id: 294, tUnitRow: 294, name: '不死旋風', hp: 100, damage: 1, range: 100, speed: 5, kbs: 1,
+    width: 320, collisionStart: 0, money: 10, areaAttack: false, foreswing: 10, attackInterval: 60,
+    attacks: [{ damage: 1, foreswing: 10, useAbility: true }], description: '', traits: ['僵尸'],
+    combatAbilities: { revive: { count: -1, time: 15, hpPercent: 100 } },
+  };
+  const stageZ = {
+    id: 1, code: 'z-test', name: 'Z Test', width: 3000, baseHp: 100000, maxEnemies: 10,
+    bgId: 0, castleId: 0, bgmId: 3, bossBgmId: -1, bossBgmHpPercent: 0, noContinues: false,
+    energy: 0, minSpawnInterval: 10, maxSpawnInterval: 10,
+    waves: [{ enemyId: 294, tUnitRow: 294, count: 1, startFrame: 1, minRespawn: 1, maxRespawn: 1, baseHpPercent: 100, zMin: 0, zMax: 0, bossType: 0, magnification: 100 }],
+  };
+  const engZ = new BattleEngine({
+    stage: stageZ,
+    lineup: [],
+    enemies: new Map([[294, infZombie]]),
+    units: new Map(),
+    seed: 11,
+    chapterCostMult: 1,
+    chapterEnemyMult: 1,
+    catBaseHp: 0,
+  });
+  for (let i = 0; i < 5; i++) engZ.step();
+  const zEnt = engZ.entities.find((e) => e.side === 'enemy');
+  assert.ok(zEnt && zEnt.revivesLeft === -1);
+  // Kill twice without Zombie Killer -> must revive both times
+  for (let killRound = 0; killRound < 2; killRound++) {
+    engZ.applyDirectDamage(zEnt, 999, false, false, 'hit', false, false, false, false);
+    for (let i = 0; i < 40; i++) engZ.step();
+    assert.equal(zEnt.state, 'walk', `Infinite revive zombie must revive on round ${killRound + 1}`);
+    assert.equal(zEnt.revivesLeft, -1);
+  }
+  // Kill with Zombie Killer -> permanently dead
+  engZ.applyDirectDamage(zEnt, 999, false, false, 'zombieKill', false, true, false, false);
+  for (let i = 0; i < 40; i++) engZ.step();
+  assert.equal(zEnt.state, 'dead', 'Zombie Killer must permanently cancel infinite revive');
+
+  // 4. Official PONOS/BCU level multiplier curve boundary (Lv.30 Crazed Cat = 5.8x, Lv.40 Bahamut = 7.8x)
+  const crazedCat = units.find((u) => u.assetId === 91);
+  const bahamut = units.find((u) => u.assetId === 25);
+  assert.equal(Number(getLevelMultiplier(30, crazedCat.levelCurve).toFixed(4)), 5.8);
+  assert.equal(Number(getLevelMultiplier(40, bahamut.levelCurve).toFixed(4)), 7.8);
+
+  // 5. Crazed Cat reaching Lv.30 must NOT bypass Manic stage to unlock TF; Basic Cat reaching 20+10 via Storage DOES auto-evolve
+  const crazedSave = {
+    ...createDefaultSave(),
+    xp: 9999999,
+    clearedStages: { 'eoc1-47': 1 },
+    unlockedAssetIds: [0, 91],
+    catLevels: { 0: 20, 91: 29 },
+    catPlusLevels: { 0: 9, 91: 0 },
+    catForms: { 0: 1, 91: 1 },
+    catLevelCaps: { 91: 30 },
+    storage: [0],
+  };
+  const upCrazed = upgradeCatInSave(crazedSave, crazedCat);
+  assert.equal(upCrazed.ok, true);
+  assert.equal(upCrazed.next.catLevels[91], 30);
+  assert.equal(upCrazed.next.catForms[91], 1, 'Crazed Cat at Lv.30 without Manic clear must remain Form 2');
+
+  const unitMap = new Map(units.map((u) => [u.assetId, u]));
+  const useBasic = resolveStorageItemInSave(crazedSave, 0, 'use', unitMap);
+  assert.equal(useBasic.ok, true);
+  assert.equal(useBasic.next.catPlusLevels[0], 10);
+  assert.equal(useBasic.next.catForms[0], 2, 'Basic Cat reaching 20+10 via storage must auto-evolve to Form 3');
+
+  // 6. Intrinsic villainSlayer deals 2.5x and takes 0.4x vs 怪人
+  const villainEnemy = { side: 'enemy', traits: ['怪人'], targets: [], abilities: {}, hp: 10000 };
+  const vAtk = calculateHitDamage(1000, 'cat', { villainSlayer: true }, [], false, false, null, villainEnemy, rng, true);
+  assert.equal(vAtk.damage, 2500);
+  const vDef = applyDefenderResistance(1000, ['怪人'], { side: 'cat', traits: [], targets: [], abilities: { villainSlayer: true }, curseTimer: 0 });
+  assert.equal(vDef, 400);
 });

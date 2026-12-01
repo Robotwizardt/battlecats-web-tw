@@ -353,6 +353,8 @@ def extract_cat_combat_abilities(cs: CatStats, raw_data: list[Optional[int]] | N
             }
         if gi(116) > 0:
             ab["explosionImmunity"] = True
+        if gi(117) > 0:
+            ab["villainSlayer"] = True
 
     return ab
 
@@ -412,12 +414,12 @@ def extract_enemy_combat_abilities(es: EnemyStats, raw_data: list[Optional[int]]
         }
     if prob_percent(es.survive_lethal_strike) > 0:
         ab["survive"] = {"prob": prob_percent(es.survive_lethal_strike)}
-    if es.burrow and int(getattr(es.burrow, "count", 0) or 0) > 0:
+    if es.burrow and int(getattr(es.burrow, "count", 0) or 0) != 0:
         ab["burrow"] = {
             "count": int(es.burrow.count or 0),
             "distance": round(int(getattr(es.burrow, "distance", 0) or 0) / 4),
         }
-    if es.revive and int(getattr(es.revive, "count", 0) or 0) > 0:
+    if es.revive and int(getattr(es.revive, "count", 0) or 0) != 0:
         ab["revive"] = {
             "count": int(es.revive.count or 0),
             "time": frames_val(es.revive.time),
@@ -436,6 +438,21 @@ def extract_enemy_combat_abilities(es: EnemyStats, raw_data: list[Optional[int]]
             "duration": frames_val(es.warp.time),
             "minDist": round(int(getattr(es.warp, "min_distance", 0) or 0) / 4),
             "maxDist": round(int(getattr(es.warp, "max_distance", 0) or 0) / 4),
+        }
+    if prob_percent(getattr(es, "curse", None)) > 0:
+        ab["curse"] = {
+            "prob": prob_percent(es.curse),
+            "duration": frames_val(es.curse.time),
+        }
+    if prob_percent(getattr(es, "savage_blow", None)) > 0:
+        ab["savageBlow"] = {
+            "prob": prob_percent(es.savage_blow),
+            "multiplier": int(getattr(es.savage_blow, "multiplier", 200) or 200),
+        }
+    if prob_percent(getattr(es, "dodge", None)) > 0:
+        ab["dodge"] = {
+            "prob": prob_percent(es.dodge),
+            "duration": frames_val(es.dodge.time),
         }
     tx = getattr(es, "toxic", None)
     if tx is not None and prob_percent(tx) > 0:

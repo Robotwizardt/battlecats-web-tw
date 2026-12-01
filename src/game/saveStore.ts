@@ -583,14 +583,21 @@ export function upgradeCatInSave(save: SaveData, unit: Unit): { next: SaveData; 
   if (cost === null || (!save.sandboxMode && save.xp < cost)) {
     return { next: save, ok: false };
   }
+  const prevEffLv = curLv + (save.catPlusLevels[aid] ?? 0);
   const nextLv = curLv + 1;
   const effLv = nextLv + (save.catPlusLevels[aid] ?? 0);
   const curForm = save.catForms[aid] ?? 0;
+  const wasTfUnlocked = hasTrueFormUnlocked(save, unit);
+  const candidateSave: SaveData = {
+    ...save,
+    catLevels: { ...save.catLevels, [aid]: nextLv },
+  };
+  const nowTfUnlocked = hasTrueFormUnlocked(candidateSave, unit);
   const nextForm =
-    effLv === 10 && unit.forms.length > 1
-      ? Math.max(curForm, 1)
-      : effLv === 30 && !unit.trueFormEvolve && unit.forms.length > 2
-        ? Math.max(curForm, 2)
+    !wasTfUnlocked && nowTfUnlocked && unit.forms.length > 2
+      ? Math.max(curForm, 2)
+      : prevEffLv < 10 && effLv >= 10 && unit.forms.length > 1
+        ? Math.max(curForm, 1)
         : curForm;
 
   return {
@@ -808,10 +815,32 @@ export function resolveStorageItemInSave(
     return { ok: true, gained: gain, next: { ...save, storage: nextStorage, np: save.np + gain } };
   }
 
-  // 'use': unlock if new, else +1
+  // 'use': unlock if new, else +1 (and auto-evolve when +1 crosses Lv.10 or Lv.30 non-catfruit TF threshold!)
   const unlockedSet = new Set(save.unlockedAssetIds);
   const isNew = !unlockedSet.has(aid);
   unlockedSet.add(aid);
+  const nextCatLevels = isNew ? { ...save.catLevels, [aid]: 1 } : save.catLevels;
+  const nextCatPlus = isNew
+    ? { ...save.catPlusLevels, [aid]: 0 }
+    : { ...save.catPlusLevels, [aid]: (save.catPlusLevels[aid] ?? 0) + 1 };
+  let nextCatForms = isNew ? { ...save.catForms, [aid]: 0 } : save.catForms;
+  if (!isNew && unit) {
+    const prevEffLv = getEffectiveCatLevel(save, aid);
+    const nextEffLv = (nextCatLevels[aid] ?? 1) + (nextCatPlus[aid] ?? 0);
+    const curForm = save.catForms[aid] ?? 0;
+    const wasTfUnlocked = hasTrueFormUnlocked(save, unit);
+    const candidateSave: SaveData = { ...save, catLevels: nextCatLevels, catPlusLevels: nextCatPlus };
+    const nowTfUnlocked = hasTrueFormUnlocked(candidateSave, unit);
+    const promotedForm =
+      !wasTfUnlocked && nowTfUnlocked && unit.forms.length > 2
+        ? Math.max(curForm, 2)
+        : prevEffLv < 10 && nextEffLv >= 10 && unit.forms.length > 1
+          ? Math.max(curForm, 1)
+          : curForm;
+    if (promotedForm !== curForm) {
+      nextCatForms = { ...save.catForms, [aid]: promotedForm };
+    }
+  }
   return {
     ok: true,
     gained: isNew ? 0 : 1,
@@ -819,11 +848,9 @@ export function resolveStorageItemInSave(
       ...save,
       storage: nextStorage,
       unlockedAssetIds: [...unlockedSet].sort((a, b) => a - b),
-      catLevels: isNew ? { ...save.catLevels, [aid]: 1 } : save.catLevels,
-      catPlusLevels: isNew
-        ? { ...save.catPlusLevels, [aid]: 0 }
-        : { ...save.catPlusLevels, [aid]: (save.catPlusLevels[aid] ?? 0) + 1 },
-      catForms: isNew ? { ...save.catForms, [aid]: 0 } : save.catForms,
+      catLevels: nextCatLevels,
+      catPlusLevels: nextCatPlus,
+      catForms: nextCatForms,
     },
   };
 }

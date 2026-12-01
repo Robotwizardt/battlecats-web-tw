@@ -1707,8 +1707,8 @@ export class BattleEngine {
       if (ent.kbTimer >= ent.kbDuration) {
         ent.kbJumpY = 0;
         if (ent.hp <= 0) {
-          if (ent.revivesLeft > 0 && ent.abilities.revive) {
-            ent.revivesLeft -= 1;
+          if ((ent.revivesLeft > 0 || ent.revivesLeft < 0) && ent.abilities.revive) {
+            if (ent.revivesLeft > 0) ent.revivesLeft -= 1;
             const pct = Math.max(1, ent.abilities.revive.hpPercent || 50);
             ent.hp = Math.max(1, Math.round((ent.maxHp * pct) / 100));
             ent.state = 'reviving';
@@ -1770,18 +1770,21 @@ export class BattleEngine {
 
     const { unitInRange, baseInRange } = this.scanStandingRange(ent);
 
-    // Zombie Burrow triggers when first meeting an enemy unit (not base)
-    if (unitInRange && ent.burrowsLeft > 0 && ent.abilities.burrow) {
-      ent.burrowsLeft -= 1;
-      ent.state = 'burrow';
-      ent.animId = '04';
-      ent.animFrame = 0;
-      ent.burrowTimer = BURROW_DURATION;
+    // Zombie Burrow triggers when meeting an enemy unit (supports both finite count > 0 and infinite count === -1 like Miss Haka / Big Sal)
+    if (unitInRange && !baseInRange && (ent.burrowsLeft > 0 || ent.burrowsLeft < 0) && ent.abilities.burrow) {
       const dist = Math.max(80, ent.abilities.burrow.distance || 400);
       const rawDest = ent.x + ent.dir * dist;
-      ent.burrowTargetX =
+      const targetX =
         ent.side === 'enemy' ? Math.min(this.catBaseX - 20, rawDest) : Math.max(this.enemyBaseX + 20, rawDest);
-      return;
+      if (Math.abs(targetX - ent.x) >= 20) {
+        if (ent.burrowsLeft > 0) ent.burrowsLeft -= 1;
+        ent.state = 'burrow';
+        ent.animId = '04';
+        ent.animFrame = 0;
+        ent.burrowTimer = BURROW_DURATION;
+        ent.burrowTargetX = targetX;
+        return;
+      }
     }
 
     if (unitInRange || baseInRange) {
@@ -2046,6 +2049,7 @@ export class BattleEngine {
         useAbility &&
         !blockedByDefense &&
         target.hp > 0 &&
+        attacker.curseTimer <= 0 &&
         attacker.abilities.warp &&
         !target.abilities.warpBlocker &&
         this.rng.chance(Math.round(attacker.abilities.warp.prob * warpResFactor))
@@ -2242,8 +2246,8 @@ export class BattleEngine {
             kind: 'zombieKill',
           });
         }
-        if (target.revivesLeft > 0 && target.abilities.revive) {
-          target.revivesLeft -= 1;
+        if ((target.revivesLeft > 0 || target.revivesLeft < 0) && target.abilities.revive) {
+          if (target.revivesLeft > 0) target.revivesLeft -= 1;
           const pct = Math.max(1, target.abilities.revive.hpPercent || 50);
           target.hp = Math.max(1, Math.round((target.maxHp * pct) / 100));
           target.reviveTimer = Math.max(15, target.abilities.revive.time || 60);

@@ -9,7 +9,8 @@ export function getLevelMultiplier(level: number, curve: number[]): number {
   if (lv <= 1) return 1;
   let sum = 100;
   for (let l = 2; l <= lv; l++) {
-    const bucket = Math.floor((l - 2) / 10);
+    // Official PONOS / BCU unitlevel.csv bucket rule: Lv.2..10 use curve[0], Lv.11..20 use curve[1], Lv.21..30 use curve[2], etc.
+    const bucket = Math.floor((l - 1) / 10);
     const step = curve[bucket] ?? curve[curve.length - 1] ?? 10;
     sum += step;
   }
