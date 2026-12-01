@@ -948,7 +948,7 @@ export default function App() {
               </button>
             </nav>
             <div className="header-meta">
-              <div className="build-tag">TW 15.7.0</div>
+              <div className="build-tag">TW 15.7.0 + JP 16.0.3</div>
             </div>
           </div>
 

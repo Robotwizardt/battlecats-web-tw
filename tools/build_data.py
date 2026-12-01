@@ -155,6 +155,11 @@ def read_csv_rows(path: Path) -> list[list[str]]:
         return list(csv.reader(f))
 
 
+def is_placeholder_text(text: str | None) -> bool:
+    s = (text or "").strip()
+    return not s or s in ("＠", "ダミー") or "ダミー" in s
+
+
 def read_localized(path: Path) -> list[tuple[str, str]]:
     if not path.exists():
         return []
@@ -168,6 +173,87 @@ def read_localized(path: Path) -> list[tuple[str, str]]:
         desc = parts[1].strip() if len(parts) > 1 else ""
         out.append((name, desc))
     return out
+
+
+def read_localized_jp(path: Path) -> list[tuple[str, str]]:
+    """Read JP comma-delimited Unit_Explanation*_ja.csv -> [(name, desc)]."""
+    if not path.exists():
+        return []
+    out: list[tuple[str, str]] = []
+    for row in read_csv_rows(path):
+        if not row:
+            continue
+        name = row[0].strip()
+        # JP Unit_Explanation*_ja.csv stores 3 description lines in cols 1..3 (col 4 is furigana)
+        desc_parts = [c.strip() for c in row[1:4] if c.strip() and c.strip() != "＠"]
+        out.append((name, " ".join(desc_parts)))
+    return out
+
+
+def load_merged_map_names(raw: Path, jp_raw: Path | None = None) -> dict[int, str]:
+    """Load Map_Name.csv with TW (pipe-delimited) primary and JP (comma-delimited) fallback for missing/dummy rows."""
+    map_names: dict[int, str] = {}
+    if jp_raw is not None:
+        jp_mn = jp_raw / "resLocal" / "Map_Name.csv"
+        if jp_mn.exists():
+            for row in read_csv_rows(jp_mn):
+                if len(row) >= 2:
+                    mid = cell_int(row[0])
+                    nm = row[1].strip()
+                    if mid is not None and not is_placeholder_text(nm):
+                        map_names[mid] = nm
+    tw_mn = raw / "resLocal" / "Map_Name.csv"
+    if tw_mn.exists():
+        for line in tw_mn.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            parts = line.split("|")
+            if len(parts) >= 2:
+                mid = cell_int(parts[0])
+                nm = parts[1].strip()
+                if mid is not None and not is_placeholder_text(nm):
+                    map_names[mid] = nm
+    return map_names
+
+
+def load_merged_stage_names(raw: Path, jp_raw: Path | None, tw_filename: str) -> list[list[str]]:
+    """Load StageName_*_tw.csv (pipe-delimited) with cell-level fallback from JP StageName_*_ja.csv (comma-delimited)."""
+    tw_rows: list[list[str]] = []
+    tw_path = raw / "resLocal" / tw_filename
+    if tw_path.exists():
+        for line in tw_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            cells = [x.strip() for x in line.split("|")]
+            while cells and (not cells[-1] or cells[-1] == "＠"):
+                cells.pop()
+            tw_rows.append(["" if x == "＠" else x for x in cells])
+
+    jp_rows: list[list[str]] = []
+    if jp_raw is not None:
+        ja_filename = tw_filename.replace("_tw.csv", "_ja.csv")
+        jp_path = jp_raw / "resLocal" / ja_filename
+        if jp_path.exists():
+            for row in read_csv_rows(jp_path):
+                cells = [x.strip() for x in row]
+                while cells and (not cells[-1] or cells[-1] == "＠"):
+                    cells.pop()
+                jp_rows.append(["" if x == "＠" else x for x in cells])
+
+    max_rows = max(len(tw_rows), len(jp_rows))
+    merged: list[list[str]] = []
+    for r_idx in range(max_rows):
+        t_row = tw_rows[r_idx] if r_idx < len(tw_rows) else []
+        j_row = jp_rows[r_idx] if r_idx < len(jp_rows) else []
+        max_cols = max(len(t_row), len(j_row))
+        out_row: list[str] = []
+        for c_idx in range(max_cols):
+            t_val = t_row[c_idx] if c_idx < len(t_row) else ""
+            j_val = j_row[c_idx] if c_idx < len(j_row) else ""
+            if not is_placeholder_text(t_val):
+                out_row.append(t_val)
+            elif not is_placeholder_text(j_val):
+                out_row.append(j_val)
+            else:
+                out_row.append("")
+        merged.append(out_row)
+    return merged
 
 
 def prob_percent(obj: Any) -> int:
@@ -511,28 +597,66 @@ def form_has_udi(units_assets_dir: Path, asset_id: int, form_index: int) -> bool
     return dims is not None and dims[0] > 1 and dims[1] > 1
 
 
-def build_units(raw: Path, assets: Path) -> list[dict]:
+def build_units(raw: Path, assets: Path, jp_raw: Path | None = None) -> list[dict]:
     unit_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
-    buy_rows = read_csv_rows(unit_dir / "unitbuy.csv")
-    level_rows = read_csv_rows(unit_dir / "unitlevel.csv") if (unit_dir / "unitlevel.csv").exists() else []
+    tw_buy_rows = read_csv_rows(unit_dir / "unitbuy.csv")
+    tw_level_rows = read_csv_rows(unit_dir / "unitlevel.csv") if (unit_dir / "unitlevel.csv").exists() else []
+
+    jp_unit_dir = (jp_raw / "DataLocal") if jp_raw is not None else None
+    jp_res_dir = (jp_raw / "resLocal") if jp_raw is not None else None
+    jp_buy_rows = (
+        read_csv_rows(jp_unit_dir / "unitbuy.csv")
+        if jp_unit_dir is not None and (jp_unit_dir / "unitbuy.csv").exists()
+        else []
+    )
+    jp_level_rows = (
+        read_csv_rows(jp_unit_dir / "unitlevel.csv")
+        if jp_unit_dir is not None and (jp_unit_dir / "unitlevel.csv").exists()
+        else []
+    )
 
     units_assets_dir = assets / "units"
-    merge_asset_dirs([raw / "Server" / "UnitServer", raw / "UnitLocal"], units_assets_dir)
+    unit_icon_sources: list[Path] = []
+    if jp_raw is not None:
+        unit_icon_sources.extend([jp_raw / "Server" / "UnitServer", jp_raw / "UnitLocal"])
+    unit_icon_sources.extend([raw / "Server" / "UnitServer", raw / "UnitLocal"])
+    merge_asset_dirs(unit_icon_sources, units_assets_dir)
 
     # UnitLocal ships 1x1 placeholder udi*.png files; never publish them as usable art.
     for stale_udi in units_assets_dir.glob("udi*.png"):
         if is_placeholder_png(stale_udi):
             stale_udi.unlink()
 
+    total_cats = max(len(tw_buy_rows), len(jp_buy_rows))
     units: list[dict] = []
-    for cat_id in range(1, len(buy_rows) + 1):
+    for cat_id in range(1, total_cats + 1):
         asset_id = cat_id - 1
-        unit_path = unit_dir / f"unit{cat_id:03d}.csv"
-        if not unit_path.exists():
+        tw_unit_path = unit_dir / f"unit{cat_id:03d}.csv"
+        jp_unit_path = (jp_unit_dir / f"unit{cat_id:03d}.csv") if jp_unit_dir is not None else None
+
+        tw_rows = read_csv_rows(tw_unit_path) if tw_unit_path.exists() else []
+        jp_rows = read_csv_rows(jp_unit_path) if (jp_unit_path is not None and jp_unit_path.exists()) else []
+        if not tw_rows and not jp_rows:
             continue
-        rows = read_csv_rows(unit_path)
-        localized = read_localized(res_dir / f"Unit_Explanation{cat_id}_tw.csv")
+
+        # Keep TW rows primary; append extra forms from JP (e.g. u=159 Kalisa 4th Ultra Form) or use JP for brand-new units
+        if not tw_rows:
+            rows = jp_rows
+        elif len(jp_rows) > len(tw_rows):
+            rows = tw_rows + jp_rows[len(tw_rows) :]
+        else:
+            rows = tw_rows
+
+        localized_tw = read_localized(res_dir / f"Unit_Explanation{cat_id}_tw.csv")
+        localized_jp = (
+            read_localized_jp(jp_res_dir / f"Unit_Explanation{cat_id}_ja.csv")
+            if jp_res_dir is not None
+            else []
+        )
+
+        tw_form0_real = bool(localized_tw and not is_placeholder_text(localized_tw[0][0]))
+        jp_form0_real = bool(localized_jp and not is_placeholder_text(localized_jp[0][0]))
 
         forms: list[dict] = []
         for form_index, row in enumerate(rows):
@@ -547,10 +671,20 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
                 print(f"warn: cat {cat_id} form {form_index}: {exc}")
                 continue
 
-            name = localized[form_index][0] if form_index < len(localized) else ""
-            desc = localized[form_index][1] if form_index < len(localized) else ""
-            if not name:
+            tw_name = localized_tw[form_index][0] if form_index < len(localized_tw) else ""
+            tw_desc = localized_tw[form_index][1] if form_index < len(localized_tw) else ""
+            jp_name = localized_jp[form_index][0] if form_index < len(localized_jp) else ""
+            jp_desc = localized_jp[form_index][1] if form_index < len(localized_jp) else ""
+
+            if not is_placeholder_text(tw_name):
+                name = tw_name
+                desc = tw_desc if not is_placeholder_text(tw_desc) else (jp_desc if not is_placeholder_text(jp_desc) else "")
+            elif not is_placeholder_text(jp_name):
+                name = jp_name
+                desc = jp_desc if not is_placeholder_text(jp_desc) else ""
+            else:
                 name = f"貓 {cat_id} 第{form_index + 1}形態"
+                desc = ""
 
             targets = [label for attr, label in TARGETS if getattr(cs, attr, False)]
             abilities = [label for attr, label in ABILITIES if ability_on(attr, getattr(cs, attr, None))]
@@ -604,7 +738,25 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
         if not forms:
             continue
 
-        buy_ints = row_ints(buy_rows[cat_id - 1], 63)
+        has_tw_buy = asset_id < len(tw_buy_rows)
+        has_jp_buy = asset_id < len(jp_buy_rows)
+        if has_tw_buy:
+            buy_ints = row_ints(tw_buy_rows[asset_id], 63)
+            if has_jp_buy:
+                jp_buy_ints = row_ints(jp_buy_rows[asset_id], 63)
+                # Overlay newly released JP True Form recipe (cols 23, 25, 27..37) when TW has none
+                if (buy_ints[25] or -1) <= 0 and (jp_buy_ints[25] or -1) > 0:
+                    buy_ints[23] = jp_buy_ints[23]
+                    buy_ints[25] = jp_buy_ints[25]
+                    buy_ints[27:38] = jp_buy_ints[27:38]
+                # Overlay newly released JP Ultra Form recipe (cols 24, 26, 38..48) when TW has none (e.g. u=159 Kalisa)
+                if (buy_ints[26] or -1) <= 0 and (jp_buy_ints[26] or -1) > 0:
+                    buy_ints[24] = jp_buy_ints[24]
+                    buy_ints[26] = jp_buy_ints[26]
+                    buy_ints[38:49] = jp_buy_ints[38:49]
+        else:
+            buy_ints = row_ints(jp_buy_rows[asset_id], 63)
+
         try:
             buy = UnitBuyData(cat_id, buy_ints)
             rarity = buy.rarity.name
@@ -612,11 +764,13 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
             rarity = "NORMAL"
 
         upgrade_costs = [int(v) for v in buy_ints[2:12] if v is not None]
-        level_curve = (
-            [int(c) for c in (cell_int(x) for x in level_rows[asset_id]) if c is not None]
-            if asset_id < len(level_rows)
-            else []
-        )
+        if asset_id < len(tw_level_rows):
+            src_lv_row = tw_level_rows[asset_id]
+        elif asset_id < len(jp_level_rows):
+            src_lv_row = jp_level_rows[asset_id]
+        else:
+            src_lv_row = []
+        level_curve = [int(c) for c in (cell_int(x) for x in src_lv_row) if c is not None]
 
         icon = forms[0]["icon"] or find_unit_icon(units_assets_dir, asset_id, 0)
 
@@ -656,37 +810,49 @@ def build_units(raw: Path, assets: Path) -> list[dict]:
         unlock_stage = int(buy_ints[0]) if len(buy_ints) > 0 and buy_ints[0] is not None else 0
         buy_price = int(buy_ints[1]) if len(buy_ints) > 1 and buy_ints[1] is not None else 0
         unlock_type = int(buy_ints[12]) if len(buy_ints) > 12 and buy_ints[12] is not None else 0
+        is_jp_only = bool(jp_raw is not None and (not has_tw_buy or (not tw_form0_real and jp_form0_real)))
 
-        units.append(
-            {
-                "id": cat_id,
-                "assetId": asset_id,
-                "name": localized[0][0] if localized else forms[0]["name"],
-                "rarity": rarity.lower(),
-                "rarityLabel": RARITY_LABELS.get(rarity, rarity),
-                "icon": icon,
-                "unlockStage": unlock_stage,
-                "buyPrice": buy_price,
-                "unlockType": unlock_type,
-                "upgradeCosts": upgrade_costs,
-                "levelCurve": level_curve,
-                "trueFormEvolve": true_form_evolve,
-                "ultraFormEvolve": ultra_form_evolve,
-                "forms": forms,
-            }
-        )
+        unit_obj: dict[str, Any] = {
+            "id": cat_id,
+            "assetId": asset_id,
+            "name": forms[0]["name"],
+            "rarity": rarity.lower(),
+            "rarityLabel": RARITY_LABELS.get(rarity, rarity),
+            "icon": icon,
+            "unlockStage": unlock_stage,
+            "buyPrice": buy_price,
+            "unlockType": unlock_type,
+            "upgradeCosts": upgrade_costs,
+            "levelCurve": level_curve,
+            "trueFormEvolve": true_form_evolve,
+            "ultraFormEvolve": ultra_form_evolve,
+            "forms": forms,
+        }
+        if is_jp_only:
+            unit_obj["jpOnly"] = True
+        units.append(unit_obj)
 
     return units
 
 
-def build_enemies(raw: Path) -> list[dict]:
+def build_enemies(raw: Path, jp_raw: Path | None = None) -> list[dict]:
     data_dir = raw / "DataLocal"
     rows = read_csv_rows(data_dir / "t_unit.csv")
+    if jp_raw is not None and (jp_raw / "DataLocal" / "t_unit.csv").exists():
+        jp_rows = read_csv_rows(jp_raw / "DataLocal" / "t_unit.csv")
+        if len(jp_rows) > len(rows):
+            rows = rows + jp_rows[len(rows) :]
+
     names: list[str] = []
     name_path = raw / "resLocal" / "Enemyname.tsv"
     if name_path.exists():
         for line in name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
             names.append(line.split("|")[0].strip())
+
+    jp_names: list[str] = []
+    if jp_raw is not None and (jp_raw / "resLocal" / "Enemyname.tsv").exists():
+        for line in (jp_raw / "resLocal" / "Enemyname.tsv").read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            jp_names.append(line.split("\t")[0].split("|")[0].strip())
 
     # t_unit.csv rows 0 and 1 are empty placeholder rows.
     # Row 2 corresponds to 0-based enemy_id 0 (狗仔 / 000_e), and stage CSV enemy_id == t_unit row index.
@@ -699,6 +865,12 @@ def build_enemies(raw: Path) -> list[dict]:
             body = "".join(x for x in parts[1:] if x and x != "＠")
             enemy_descs.append(body)
 
+    jp_enemy_descs: list[str] = []
+    if jp_raw is not None and (jp_raw / "resLocal" / "EnemyPictureBook_ja.csv").exists():
+        for row in read_csv_rows(jp_raw / "resLocal" / "EnemyPictureBook_ja.csv"):
+            body = "".join(x.strip() for x in row[1:] if x.strip() and x.strip() != "＠")
+            jp_enemy_descs.append(body)
+
     for row_idx in range(2, len(rows)):
         enemy_id = row_idx - 2
         raw_row = row_ints(rows[row_idx], 115)
@@ -707,7 +879,19 @@ def build_enemies(raw: Path) -> list[dict]:
         except Exception as exc:
             print(f"warn: enemy {enemy_id}: {exc}")
             continue
-        name = names[enemy_id] if enemy_id < len(names) and names[enemy_id] else f"敌人 {enemy_id}"
+        tw_nm = names[enemy_id] if enemy_id < len(names) else ""
+        jp_nm = jp_names[enemy_id] if enemy_id < len(jp_names) else ""
+        if not is_placeholder_text(tw_nm):
+            name = tw_nm
+        elif not is_placeholder_text(jp_nm):
+            name = jp_nm
+        else:
+            name = f"敌人 {enemy_id}"
+
+        tw_desc = enemy_descs[enemy_id] if 0 <= enemy_id < len(enemy_descs) else ""
+        jp_desc = jp_enemy_descs[enemy_id] if 0 <= enemy_id < len(jp_enemy_descs) else ""
+        desc = tw_desc if not is_placeholder_text(tw_desc) else (jp_desc if not is_placeholder_text(jp_desc) else "")
+
         traits = [label for attr, label in ENEMY_TRAITS if getattr(es, attr, False)]
         if getattr(es, "baron", False) and "超生命体" not in traits:
             traits.append("超生命体")
@@ -740,7 +924,7 @@ def build_enemies(raw: Path) -> list[dict]:
                 else None,
                 "attackInterval": es.attack_interval.frames if es.attack_interval else None,
                 "attacks": extract_attacks(es, raw_row, is_enemy=True),
-                "description": enemy_descs[row_idx - 2] if 0 <= (row_idx - 2) < len(enemy_descs) else "",
+                "description": desc,
                 "traits": traits,
                 "combatAbilities": extract_enemy_combat_abilities(es, raw_row),
             }
@@ -1226,7 +1410,7 @@ def build_gamatoto(raw: Path, assets: Path | None = None) -> dict:
     }
 
 
-def build_talents(raw: Path) -> dict[str, list[dict]]:
+def build_talents(raw: Path, jp_raw: Path | None = None) -> dict[str, list[dict]]:
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
     acq_path = data_dir / "SkillAcquisition.csv"
@@ -1234,20 +1418,32 @@ def build_talents(raw: Path) -> dict[str, list[dict]]:
     if not acq_path.exists() or not lv_path.exists():
         return {}
 
-    # SkillLevel.csv: row[0] = lvID, row[1..10] = NP cost per level
+    # SkillLevel.csv: row[0] = lvID, row[1..10] = NP cost per level (JP fallback first, TW overrides)
     np_table: dict[int, list[int]] = {}
-    for row in read_csv_rows(lv_path)[1:]:
-        if not row:
+    for src_lv in ([jp_raw / "DataLocal" / "SkillLevel.csv"] if jp_raw is not None else []) + [lv_path]:
+        if not src_lv.exists():
             continue
-        lid = cell_int(row[0])
-        if lid is None:
-            continue
-        costs = [int(v) for v in (cell_int(c) for c in row[1:]) if v is not None and v > 0]
-        if costs:
-            np_table[lid] = costs
+        for row in read_csv_rows(src_lv)[1:]:
+            if not row:
+                continue
+            lid = cell_int(row[0])
+            if lid is None:
+                continue
+            costs = [int(v) for v in (cell_int(c) for c in row[1:]) if v is not None and v > 0]
+            if costs:
+                np_table[lid] = costs
 
-    # SkillDescriptions.csv: textID|desc
+    # SkillDescriptions.csv: JP fallback (comma-delimited) first, TW primary (pipe-delimited) overrides
     desc_map: dict[int, str] = {}
+    if jp_raw is not None:
+        jp_desc = jp_raw / "resLocal" / "SkillDescriptions.csv"
+        if jp_desc.exists():
+            for row in read_csv_rows(jp_desc)[1:]:
+                if len(row) < 2:
+                    continue
+                tid = cell_int(row[0])
+                if tid is not None and row[1].strip():
+                    desc_map[tid] = row[1].replace("<br>", " · ").strip()
     desc_path = res_dir / "SkillDescriptions.csv"
     if desc_path.exists():
         for line in desc_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()[1:]:
@@ -1258,14 +1454,12 @@ def build_talents(raw: Path) -> dict[str, list[dict]]:
             if tid is not None:
                 desc_map[tid] = parts[1].replace("<br>", " · ").strip()
 
-    # SkillAcquisition.csv: col 0 = assetId (0-based!), col 1 = typeID, then groups of 14 cols per talent slot (up to 8 slots)
-    talents_by_asset: dict[str, list[dict]] = {}
-    for row in read_csv_rows(acq_path)[1:]:
+    def parse_acq_row(row: list[str]) -> tuple[int | None, list[dict]]:
         if len(row) < 16:
-            continue
+            return None, []
         aid = cell_int(row[0])
         if aid is None or aid < 0:
-            continue
+            return None, []
         slots: list[dict] = []
         slot_idx = 0
         offset = 2
@@ -1308,8 +1502,28 @@ def build_talents(raw: Path) -> dict[str, list[dict]]:
                 )
             slot_idx += 1
             offset += 14
-        if slots:
+        return aid, slots
+
+    # SkillAcquisition.csv: col 0 = assetId (0-based!), col 1 = typeID, then groups of 14 cols per talent slot (up to 8 slots)
+    talents_by_asset: dict[str, list[dict]] = {}
+    for row in read_csv_rows(acq_path)[1:]:
+        aid, slots = parse_acq_row(row)
+        if aid is not None and slots:
             talents_by_asset[str(aid)] = slots
+
+    # Supplement newly added JP 16.0.3 talent sets (e.g. 241, 467, 468, 469, 660) & new Ultra Talents (e.g. 358)
+    if jp_raw is not None:
+        jp_acq = jp_raw / "DataLocal" / "SkillAcquisition.csv"
+        if jp_acq.exists():
+            for row in read_csv_rows(jp_acq)[1:]:
+                aid, slots = parse_acq_row(row)
+                if aid is None or not slots:
+                    continue
+                key = str(aid)
+                existing = talents_by_asset.get(key)
+                if existing is None or len(slots) > len(existing):
+                    talents_by_asset[key] = slots
+
     return talents_by_asset
 
 
@@ -1656,7 +1870,7 @@ def _orb_description(content: int, values: list[int]) -> str:
     return templates.get(content, f"效果值 {v0}")
 
 
-def build_talent_orbs(raw: Path) -> dict:
+def build_talent_orbs(raw: Path, jp_raw: Path | None = None) -> dict:
     """Talent orb catalog (equipmentlist.json) + grade table + per-cat slot counts."""
     data_dir = raw / "DataLocal"
     list_path = data_dir / "equipmentlist.json"
@@ -1730,8 +1944,11 @@ def build_talent_orbs(raw: Path) -> dict:
         orbs.append(orb)
 
     slots_by_asset: dict[str, int] = {}
-    slot_path = data_dir / "equipmentslot.csv"
-    if slot_path.exists():
+    for slot_path in [data_dir / "equipmentslot.csv"] + (
+        [jp_raw / "DataLocal" / "equipmentslot.csv"] if jp_raw is not None else []
+    ):
+        if not slot_path.exists():
+            continue
         for line in slot_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
             if not line.strip() or line.strip().startswith("//"):
                 continue
@@ -1742,7 +1959,8 @@ def build_talent_orbs(raw: Path) -> dict:
             slots = cell_int(cols[1])
             if aid is None or slots is None:
                 continue
-            slots_by_asset[str(int(aid))] = int(slots)
+            k = str(int(aid))
+            slots_by_asset[k] = max(slots_by_asset.get(k, 0), int(slots))
 
     return {"grades": grades, "orbs": orbs, "slotsByAsset": slots_by_asset}
 
@@ -1944,7 +2162,7 @@ GACHA_BANNERS: list[dict] = [
 ]
 
 
-def build_gacha_pools(raw: Path, units: list[dict], assets: Path | None = None) -> list[dict]:
+def build_gacha_pools(raw: Path, units: list[dict], assets: Path | None = None, jp_raw: Path | None = None) -> list[dict]:
     data_dir = raw / "DataLocal"
 
     def ui_dir_asset(filename: str | None) -> str | None:
@@ -1982,18 +2200,27 @@ def build_gacha_pools(raw: Path, units: list[dict], assets: Path | None = None) 
                 v = cell_int(c)
                 if v is not None and v >= 0 and v in unit_by_asset:
                     r_seen.add(v)
+    jp_r1_rows: list[list[str]] = []
+    if jp_raw is not None and (jp_raw / "DataLocal" / "GatyaDataSetR1.csv").exists():
+        jp_r1_rows = read_csv_rows(jp_raw / "DataLocal" / "GatyaDataSetR1.csv")
+        for row in jp_r1_rows[len(r1_rows) :]:
+            for c in row:
+                v = cell_int(c)
+                if v is not None and v >= 0 and v in unit_by_asset:
+                    r_seen.add(v)
 
     rare_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "rare")
     super_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "super_rare")
     uber_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "uber_rare")
     legend_ids = sorted(aid for aid in r_seen if unit_by_asset[aid]["rarity"] == "legend_rare")
 
-    def row_ids(row_idx: int) -> list[int]:
-        if not (0 <= row_idx < len(r1_rows)):
+    def row_ids(row_idx: int, src_rows: list[list[str]] | None = None) -> list[int]:
+        table = r1_rows if src_rows is None else src_rows
+        if not (0 <= row_idx < len(table)):
             return []
         out: list[int] = []
         seen: set[int] = set()
-        for c in r1_rows[row_idx]:
+        for c in table[row_idx]:
             v = cell_int(c)
             if v is not None and v >= 0 and v in unit_by_asset and v not in seen:
                 seen.add(v)
@@ -2023,6 +2250,11 @@ def build_gacha_pools(raw: Path, units: list[dict], assets: Path | None = None) 
             rar = unit_by_asset[aid]["rarity"]
             if rar in by_rarity:
                 by_rarity[rar].append(aid)
+
+        # Include JP 16.0.3 new festival Uber u=886 (悠久の冒険者エターニス) in global festival & Platinum pools
+        if jp_raw is not None and 886 in unit_by_asset and bid in ("rare", "uberfest", "epicfest", "platinum"):
+            if 886 not in by_rarity["uber_rare"]:
+                by_rarity["uber_rare"].insert(0, 886)
 
         is_platinum = bid == "platinum"
         if not is_platinum:
@@ -2080,10 +2312,72 @@ def build_gacha_pools(raw: Path, units: list[dict], assets: Path | None = None) 
             entry["isFestival"] = True
         pools_out.append(entry)
 
+    # JP 16.0.3 Exclusive Selection Banner (collectible JP-only collab/promo/16.0 cats; Prison cats 882..885 drop from Prison Break stages)
+    if jp_raw is not None:
+        prison_drop_ids = {882, 883, 884, 885}
+        jp_pools: dict[str, list[int]] = {
+            "special": [],
+            "rare": [],
+            "super_rare": [],
+            "uber_rare": [],
+            "legend_rare": [],
+        }
+        for u in units:
+            aid = u["assetId"]
+            if not u.get("jpOnly") or not u.get("icon") or aid in prison_drop_ids:
+                continue
+            nm = str(u.get("name") or "")
+            # Exclude internal numeric dummy rows (e.g. 156-1, 183-1, 789-1, 888_1)
+            if re.match(r"^\d+[-_]\d+$", nm) or nm.startswith("貓 "):
+                continue
+            rar = u["rarity"]
+            if rar in jp_pools:
+                jp_pools[rar].append(aid)
+
+        # Supplement JP Super Selection row 1089 super rares so super_rare pool has authentic variety alongside u=235
+        row_1089 = row_ids(1089, jp_r1_rows)
+        for aid in row_1089:
+            if unit_by_asset[aid]["rarity"] == "super_rare" and aid not in jp_pools["super_rare"]:
+                jp_pools["super_rare"].append(aid)
+        if not jp_pools["super_rare"]:
+            jp_pools["super_rare"] = super_ids
+
+        if jp_pools["uber_rare"]:
+            jp_featured = [aid for aid in (886, 881, 880, 879, 878, 762, 236, 89, 90) if aid in unit_by_asset][:6]
+            jp_rates: dict[str, float] = {
+                "special": 35.0,
+                "rare": 35.0,
+                "super_rare": 20.0,
+                "uber_rare": 9.5,
+                "legend_rare": 0.5,
+            }
+            if not jp_pools["legend_rare"]:
+                jp_rates.pop("legend_rare")
+                jp_rates["uber_rare"] = 10.0
+                jp_pools.pop("legend_rare")
+            pools_out.append(
+                {
+                    "id": "jp_exclusive",
+                    "name": "日服限定・16.0超選拔祭",
+                    "subtitle": "日服 16.0 限定超激・聯動復刻大集合（11連必中超激）",
+                    "currency": "catfood",
+                    "ticketType": "rareTicket",
+                    "singleCost": 150,
+                    "multiCost": 1500,
+                    "multiCount": 11,
+                    "guaranteedUber": True,
+                    "isFestival": True,
+                    "rates": jp_rates,
+                    "pools": jp_pools,
+                    "banner": ui_dir_asset("gatya_bnr1089.png") or ui_dir_asset("gatya_bnr1056.png"),
+                    "featuredAssetIds": jp_featured,
+                }
+            )
+
     return pools_out
 
 
-def build_combos(raw: Path) -> list[dict]:
+def build_combos(raw: Path, jp_raw: Path | None = None) -> list[dict]:
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
     data_path = data_dir / "NyancomboData.csv"
@@ -2094,6 +2388,10 @@ def build_combos(raw: Path) -> list[dict]:
     name_path = res_dir / "Nyancombo_tw.csv"
     if name_path.exists():
         names = [l.split("|")[0].strip() for l in name_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()]
+
+    jp_names: list[str] = []
+    if jp_raw is not None and (jp_raw / "resLocal" / "Nyancombo_ja.csv").exists():
+        jp_names = [row[0].strip() if row else "" for row in read_csv_rows(jp_raw / "resLocal" / "Nyancombo_ja.csv")]
 
     effect_names: list[str] = []
     eff_path = res_dir / "Nyancombo1_tw.csv"
@@ -2112,16 +2410,15 @@ def build_combos(raw: Path) -> list[dict]:
             cols = [cell_int(c) or 0 for c in line.split("\t") if c.strip() != ""]
             params.append(cols)
 
-    combos: list[dict] = []
-    for idx, row in enumerate(read_csv_rows(data_path)):
+    def parse_combo_row(idx: int, row: list[str], prefer_jp_name: bool = False) -> dict | None:
         if len(row) < 15:
-            continue
+            return None
         vals = [cell_int(c) if cell_int(c) is not None else -1 for c in row[:16]]
         name_id = vals[0]
         unlock_flag = vals[1]
         # PONOS NyancomboData.csv marks removed/deprecated combos with col[1] < 0 (126 retired combos)
         if name_id < 0 or unlock_flag < 0:
-            continue
+            return None
         reqs: list[dict] = []
         for pair in range(5):
             aid = vals[3 + pair * 2]
@@ -2129,51 +2426,88 @@ def build_combos(raw: Path) -> list[dict]:
             if aid >= 0:
                 reqs.append({"assetId": aid, "minForm": max(0, min_form)})
         if not reqs:
-            continue
+            return None
         effect_id = vals[13]
         level_id = vals[14]
         value = 0
         if 0 <= effect_id < len(params) and 0 <= level_id < len(params[effect_id]):
             value = params[effect_id][level_id]
-        combos.append(
-            {
-                "id": idx,
-                "name": names[name_id] if name_id < len(names) and names[name_id] else f"联组 #{idx}",
-                "requirements": reqs,
-                "effectId": effect_id,
-                "effectName": effect_names[effect_id] if 0 <= effect_id < len(effect_names) else f"效果 {effect_id}",
-                "levelId": level_id,
-                "levelLabel": level_names[level_id] if 0 <= level_id < len(level_names) else f"Lv{level_id + 1}",
-                "value": value,
-            }
-        )
+        tw_nm = names[idx] if 0 <= idx < len(names) else ""
+        jp_nm = jp_names[idx] if 0 <= idx < len(jp_names) else ""
+        if not prefer_jp_name and not is_placeholder_text(tw_nm):
+            cname = tw_nm
+        elif not is_placeholder_text(jp_nm):
+            cname = jp_nm
+        elif not is_placeholder_text(tw_nm):
+            cname = tw_nm
+        else:
+            cname = f"聯組 #{idx}"
+        return {
+            "id": idx,
+            "name": cname,
+            "requirements": reqs,
+            "effectId": effect_id,
+            "effectName": effect_names[effect_id] if 0 <= effect_id < len(effect_names) else f"效果 {effect_id}",
+            "levelId": level_id,
+            "levelLabel": level_names[level_id] if 0 <= level_id < len(level_names) else f"Lv{level_id + 1}",
+            "value": value,
+        }
+
+    combos: list[dict] = []
+    seen_ids: set[int] = set()
+    for idx, row in enumerate(read_csv_rows(data_path)):
+        c = parse_combo_row(idx, row)
+        if c is not None:
+            combos.append(c)
+            seen_ids.add(idx)
+
+    if jp_raw is not None and (jp_raw / "DataLocal" / "NyancomboData.csv").exists():
+        for idx, row in enumerate(read_csv_rows(jp_raw / "DataLocal" / "NyancomboData.csv")):
+            if idx in seen_ids:
+                continue
+            c = parse_combo_row(idx, row, prefer_jp_name=True)
+            if c is not None:
+                combos.append(c)
+                seen_ids.add(idx)
+
     return combos
 
 
-def build_bgs(raw: Path) -> list[dict]:
-    bg_path = raw / "DataLocal" / "bg.csv"
-    if not bg_path.exists():
-        return []
-    rows = read_csv_rows(bg_path)
-    out: list[dict] = []
-    for row in rows[1:]:
-        if not row:
-            continue
-        bg_id = cell_int(row[0])
-        if bg_id is None:
-            continue
-        vals = [cell_int(c) or 0 for c in row[:13]]
-        while len(vals) < 13:
-            vals.append(0)
-        out.append(
-            {
+def build_bgs(raw: Path, jp_raw: Path | None = None) -> list[dict]:
+    def parse_bg_csv(path: Path) -> list[dict]:
+        if not path.exists():
+            return []
+        res: list[dict] = []
+        for row in read_csv_rows(path)[1:]:
+            if not row:
+                continue
+            bg_id = cell_int(row[0])
+            if bg_id is None:
+                continue
+            vals = [cell_int(c) or 0 for c in row[:13]]
+            while len(vals) < 13:
+                vals.append(0)
+            img_id_cell = cell_int(row[15]) if len(row) > 15 else None
+            img_id = img_id_cell if (img_id_cell is not None and img_id_cell >= 0) else bg_id
+            entry: dict[str, Any] = {
                 "id": bg_id,
                 "skyTop": [vals[1], vals[2], vals[3]],
                 "skyBottom": [vals[4], vals[5], vals[6]],
                 "groundTop": [vals[7], vals[8], vals[9]],
                 "groundBottom": [vals[10], vals[11], vals[12]],
             }
-        )
+            if img_id != bg_id:
+                entry["imageId"] = img_id
+            res.append(entry)
+        return res
+
+    out = parse_bg_csv(raw / "DataLocal" / "bg.csv")
+    seen = {b["id"] for b in out}
+    if jp_raw is not None:
+        for b in parse_bg_csv(jp_raw / "DataLocal" / "bg.csv"):
+            if b["id"] not in seen:
+                out.append(b)
+                seen.add(b["id"])
     return out
 
 
@@ -2250,34 +2584,37 @@ def parse_stage_wave_row(row: list[str], allow_col10_atk: bool = True) -> dict |
     return wave
 
 
-def load_stage_options(raw: Path) -> dict[tuple[int, int, int], dict]:
+def load_stage_options(raw: Path, jp_raw: Path | None = None) -> dict[tuple[int, int, int], dict]:
     """Parse DataLocal/Stage_option.csv -> {(mapId, star0based, stageId): restrictionDict}."""
-    opt_path = raw / "DataLocal" / "Stage_option.csv"
     out: dict[tuple[int, int, int], dict] = {}
-    if not opt_path.exists():
-        return out
-    for row in read_csv_rows(opt_path):
-        if not row or str(row[0]).strip().startswith("//"):
+    sources = ([jp_raw / "DataLocal" / "Stage_option.csv"] if jp_raw is not None else []) + [
+        raw / "DataLocal" / "Stage_option.csv"
+    ]
+    for opt_path in sources:
+        if not opt_path.exists():
             continue
-        vals = [cell_int(c) for c in row]
-        if len(vals) < 8 or vals[0] is None or vals[1] is None or vals[2] is None:
-            continue
-        mid, star, sid = vals[0], vals[1], vals[2]
-        rarity_mask = vals[3] or 0
-        max_deploy = vals[4] or 0
-        only_row1 = (vals[5] or 0) == 1
-        min_cost = vals[6] or 0
-        max_cost = vals[7] or 0
-        group_id = vals[8] if len(vals) > 8 and vals[8] is not None else 0
-        if any([rarity_mask, max_deploy, only_row1, min_cost, max_cost, group_id]):
-            out[(mid, star, sid)] = {
-                "rarityMask": rarity_mask,
-                "maxDeploy": max_deploy,
-                "onlyRow1": only_row1,
-                "minCost": min_cost,
-                "maxCost": max_cost,
-                "groupId": group_id,
-            }
+        for row in read_csv_rows(opt_path):
+            if not row or str(row[0]).strip().startswith("//"):
+                continue
+            vals = [cell_int(c) for c in row]
+            if len(vals) < 8 or vals[0] is None or vals[1] is None or vals[2] is None:
+                continue
+            mid, star, sid = vals[0], vals[1], vals[2]
+            rarity_mask = vals[3] or 0
+            max_deploy = vals[4] or 0
+            only_row1 = (vals[5] or 0) == 1
+            min_cost = vals[6] or 0
+            max_cost = vals[7] or 0
+            group_id = vals[8] if len(vals) > 8 and vals[8] is not None else 0
+            if any([rarity_mask, max_deploy, only_row1, min_cost, max_cost, group_id]):
+                out[(mid, star, sid)] = {
+                    "rarityMask": rarity_mask,
+                    "maxDeploy": max_deploy,
+                    "onlyRow1": only_row1,
+                    "minCost": min_cost,
+                    "maxCost": max_cost,
+                    "groupId": group_id,
+                }
     return out
 
 
@@ -2476,19 +2813,22 @@ def build_event_stages(raw: Path) -> list[dict]:
     return out
 
 
-def load_drop_chara_map(raw: Path) -> dict[int, int]:
+def load_drop_chara_map(raw: Path, jp_raw: Path | None = None) -> dict[int, int]:
     """Load DataLocal/drop_chara.csv mapping stageDropCharaID (>=1000) -> unit assetId (charaID)."""
-    dc_path = raw / "DataLocal" / "drop_chara.csv"
     out: dict[int, int] = {}
-    if not dc_path.exists():
-        return out
-    for row in read_csv_rows(dc_path)[1:]:
-        if len(row) < 3:
+    sources = ([jp_raw / "DataLocal" / "drop_chara.csv"] if jp_raw is not None else []) + [
+        raw / "DataLocal" / "drop_chara.csv"
+    ]
+    for dc_path in sources:
+        if not dc_path.exists():
             continue
-        drop_id = cell_int(row[0])
-        chara_id = cell_int(row[2])
-        if drop_id is not None and drop_id >= 0 and chara_id is not None and chara_id >= 0:
-            out[drop_id] = chara_id
+        for row in read_csv_rows(dc_path)[1:]:
+            if len(row) < 3:
+                continue
+            drop_id = cell_int(row[0])
+            chara_id = cell_int(row[2])
+            if drop_id is not None and drop_id >= 0 and chara_id is not None and chara_id >= 0:
+                out[drop_id] = chara_id
     return out
 
 
@@ -3084,30 +3424,23 @@ def build_stages_aku(raw: Path) -> list[dict]:
     return out
 
 
-def build_stages_zl(raw: Path) -> list[dict]:
-    """Export all 37 official Zero Legends (零・傳奇關卡) sub-chapters (stageRND000..036_*.csv)."""
+def build_stages_zl(raw: Path, jp_raw: Path | None = None) -> list[dict]:
+    """Export all official Zero Legends (零・傳奇關卡) sub-chapters (TW 000..036 + JP 16.0.3 037+)."""
     data_dir = raw / "DataLocal"
-    res_dir = raw / "resLocal"
+    jp_data_dir = (jp_raw / "DataLocal") if jp_raw is not None else None
 
-    map_names: dict[int, str] = {}
-    mn_path = res_dir / "Map_Name.csv"
-    if mn_path.exists():
-        for line in mn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-            parts = line.split("|")
-            if len(parts) >= 2:
-                mid = cell_int(parts[0])
-                if mid is not None and 34000 <= mid < 34200 and parts[1].strip():
-                    map_names[mid - 34000] = parts[1].strip()
-
-    rnd_stage_names: list[list[str]] = []
-    sn_path = res_dir / "StageName_RND_tw.csv"
-    if sn_path.exists():
-        for line in sn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-            rnd_stage_names.append([x.strip() for x in line.split("|") if x.strip() and x.strip() != "＠"])
+    all_map_names = load_merged_map_names(raw, jp_raw)
+    map_names: dict[int, str] = {
+        mid - 34000: nm for mid, nm in all_map_names.items() if 34000 <= mid < 34200
+    }
+    rnd_stage_names = load_merged_stage_names(raw, jp_raw, "StageName_RND_tw.csv")
 
     crown_opts: dict[int, tuple[int, list[int]]] = {}
-    mo_path = data_dir / "Map_option.csv"
-    if mo_path.exists():
+    for mo_path in ([jp_data_dir / "Map_option.csv"] if jp_data_dir is not None else []) + [
+        data_dir / "Map_option.csv"
+    ]:
+        if not mo_path.exists():
+            continue
         for row in read_csv_rows(mo_path)[1:]:
             if len(row) < 7:
                 continue
@@ -3123,17 +3456,27 @@ def build_stages_zl(raw: Path) -> list[dict]:
             ]
             crown_opts[sid - 34000] = (max_stars, mults[:max_stars])
 
-    stage_opts = load_stage_options(raw)
-    drop_chara_map = load_drop_chara_map(raw)
+    stage_opts = load_stage_options(raw, jp_raw)
+    drop_chara_map = load_drop_chara_map(raw, jp_raw)
     valid_item_ids = set(range(0, 6)) | set(range(30, 45)) | {50, 51, 52, 53, 54, 58} | set(range(85, 92)) | {105, 160, 161, 164, 167, 168, 169, 170, 171, 179, 180, 181, 182, 183, 184}
     subchapters: list[dict] = []
 
+    def resolve_data_csv(filename: str) -> Path | None:
+        tw_p = data_dir / filename
+        if tw_p.exists():
+            return tw_p
+        if jp_data_dir is not None:
+            jp_p = jp_data_dir / filename
+            if jp_p.exists():
+                return jp_p
+        return None
+
     for sub_idx in range(60):
-        first_csv = data_dir / f"stageRND{sub_idx:03d}_00.csv"
-        if not first_csv.exists():
+        first_csv = resolve_data_csv(f"stageRND{sub_idx:03d}_00.csv")
+        if first_csv is None:
             continue
-        msd_path = data_dir / f"MapStageDataND_{sub_idx:03d}.csv"
-        msd_rows = read_csv_rows(msd_path) if msd_path.exists() else []
+        msd_path = resolve_data_csv(f"MapStageDataND_{sub_idx:03d}.csv")
+        msd_rows = read_csv_rows(msd_path) if msd_path is not None else []
         names_row = rnd_stage_names[sub_idx] if sub_idx < len(rnd_stage_names) else []
         max_crowns, crown_mults = crown_opts.get(sub_idx, (1, [100]))
         four_star_rest = stage_opts.get((34000 + sub_idx, 3, -1)) or {
@@ -3147,8 +3490,8 @@ def build_stages_zl(raw: Path) -> list[dict]:
 
         stages: list[dict] = []
         for st_idx in range(12):
-            csv_path = data_dir / f"stageRND{sub_idx:03d}_{st_idx:02d}.csv"
-            if not csv_path.exists():
+            csv_path = resolve_data_csv(f"stageRND{sub_idx:03d}_{st_idx:02d}.csv")
+            if csv_path is None:
                 break
             rows = read_csv_rows(csv_path)
             if len(rows) < 2:
@@ -3171,7 +3514,11 @@ def build_stages_zl(raw: Path) -> list[dict]:
                 w = parse_stage_wave_row(row)
                 if w is not None:
                     waves.append(w)
-            st_name = names_row[st_idx] if st_idx < len(names_row) else f"零傳奇 第 {st_idx + 1} 關"
+            st_name = (
+                names_row[st_idx]
+                if st_idx < len(names_row) and names_row[st_idx]
+                else f"零傳奇 第 {st_idx + 1} 關"
+            )
             st_obj: dict[str, Any] = {
                 "id": st_idx,
                 "code": f"zl-{sub_idx:02d}-{st_idx:02d}",
@@ -3825,35 +4172,22 @@ def build_all_stage_packs(
     out: Path,
     items_data: list[dict],
     other_counts: dict[str, int],
+    jp_raw: Path | None = None,
 ) -> dict[str, Any]:
-    """Export ALL remaining official TW 15.7.0 stages into chunked lazy-loaded JSON packs + catalog index."""
+    """Export ALL remaining official TW 15.7.0 + JP 16.0.3 stages into chunked lazy-loaded JSON packs + catalog index."""
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
+    jp_data_dir = (jp_raw / "DataLocal") if jp_raw is not None else None
     packs_dir = out / "stages_packs"
     packs_dir.mkdir(parents=True, exist_ok=True)
 
     valid_item_ids = {int(it["id"]) for it in items_data}
-    drop_chara_map = load_drop_chara_map(raw)
-    stage_opts = load_stage_options(raw)
-
-    map_names: dict[int, str] = {}
-    mn_path = res_dir / "Map_Name.csv"
-    if mn_path.exists():
-        for line in mn_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-            parts = line.split("|")
-            if len(parts) >= 2:
-                mid = cell_int(parts[0])
-                if mid is not None and parts[1].strip():
-                    map_names[mid] = parts[1].strip()
+    drop_chara_map = load_drop_chara_map(raw, jp_raw)
+    stage_opts = load_stage_options(raw, jp_raw)
+    map_names = load_merged_map_names(raw, jp_raw)
 
     def load_stage_names(filename: str) -> list[list[str]]:
-        p = res_dir / filename
-        if not p.exists():
-            return []
-        rows_out: list[list[str]] = []
-        for line in p.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-            rows_out.append([x.strip() for x in line.split("|") if x.strip() != "＠"])
-        return rows_out
+        return load_merged_stage_names(raw, jp_raw, filename)
 
     def load_city_names(filename: str) -> list[str]:
         p = res_dir / filename
@@ -3865,12 +4199,15 @@ def build_all_stage_packs(
     catalog_maps: list[dict[str, Any]] = []
     cat_stats: dict[str, dict[str, Any]] = {
         "events": {"id": "events", "label": "活動 & 降臨 & 狂亂", "countMaps": 0, "countStages": 0},
+        "prison": {"id": "prison", "label": "脫獄大作戰 (JP 16.0)", "countMaps": 0, "countStages": 0},
         "gauntlets": {"id": "gauntlets", "label": "強襲 & 超生命體", "countMaps": 0, "countStages": 0},
         "behemoth": {"id": "behemoth", "label": "超獸討伐全60關", "countMaps": 0, "countStages": 0},
         "outbreaks": {"id": "outbreaks", "label": "不死生物襲來 (432關)", "countMaps": 0, "countStages": 0},
         "collab": {"id": "collab", "label": "聯動活動 & 聯動強襲", "countMaps": 0, "countStages": 0},
         "special": {"id": "special", "label": "特別 / EX / 迷宮 / 競技場 / 道檢", "countMaps": 0, "countStages": 0},
     }
+    if jp_raw is None:
+        cat_stats.pop("prison", None)
     drop_unit_stage_count = 0
 
     def register_map(
@@ -4030,29 +4367,50 @@ def build_all_stage_packs(
         ("special_misc.json", "special", "rm", "stageRM", "MapStageDataM_", 12000, "StageName_RM_tw.csv", "挑戰賽"),
     ]
 
+    # Official JP 16.0.3 14th Anniv Prison Break (脱獄大作戦) chapter completion cat rewards (Missions 9795/9797/9799/9793)
+    prison_final_drops: dict[tuple[int, int], int] = {
+        (1, 14): 882,  # 無実の監獄 -> 監獄ネコ
+        (2, 14): 883,  # 鉄壁の中庭 -> 監獄ネコガール
+        (3, 14): 884,  # 逃がさずの森 -> 監獄タンクネコ
+        (4, 29): 885,  # 脱獄王への道 -> 監獄ちびネコ
+    }
+
     for pack_file, category, code_pref, csv_pref, msd_pref, map_base, sname_file, fallback_label in family_specs:
         snames_rows = load_stage_names(sname_file)
-        # Group all stage files by numeric map_idx
-        files_by_map: dict[int, list[tuple[int, Path]]] = {}
+        # Group all stage files by numeric (map_idx, st_idx): TW primary, JP supplements missing files
+        files_by_map_dict: dict[int, dict[int, Path]] = {}
         pref_len = len(csv_pref)
-        for p in data_dir.glob(f"{csv_pref}*.csv"):
-            tail = p.stem[pref_len:]
-            if "_" not in tail:
+        for src_dir in [data_dir] + ([jp_data_dir] if jp_data_dir is not None else []):
+            if not src_dir.exists():
                 continue
-            m_str, s_str = tail.split("_", 1)
-            if not (m_str.isdigit() and s_str.isdigit()):
-                continue
-            files_by_map.setdefault(int(m_str), []).append((int(s_str), p))
+            for p in src_dir.glob(f"{csv_pref}*.csv"):
+                tail = p.stem[pref_len:]
+                if "_" not in tail:
+                    continue
+                m_str, s_str = tail.split("_", 1)
+                if not (m_str.isdigit() and s_str.isdigit()):
+                    continue
+                m_idx, s_idx = int(m_str), int(s_str)
+                files_by_map_dict.setdefault(m_idx, {}).setdefault(s_idx, p)
 
-        for map_idx in sorted(files_by_map):
+        for map_idx in sorted(files_by_map_dict):
+            eff_pack_file = pack_file
+            eff_category = category
+            if csv_pref == "stageRPR" and map_idx >= 1 and "prison" in cat_stats:
+                eff_pack_file = "prison_pr.json"
+                eff_category = "prison"
             map_id = map_base + map_idx
             map_name = map_names.get(map_id) or f"{fallback_label} #{map_idx:03d}"
             msd_path = data_dir / f"{msd_pref}{map_idx:03d}.csv"
+            if not msd_path.exists() and jp_data_dir is not None:
+                jp_msd = jp_data_dir / f"{msd_pref}{map_idx:03d}.csv"
+                if jp_msd.exists():
+                    msd_path = jp_msd
             msd_rows = read_csv_rows(msd_path) if msd_path.exists() else []
             names_row = snames_rows[map_idx] if map_idx < len(snames_rows) else []
             map_stages: list[dict[str, Any]] = []
 
-            for st_idx, csv_path in sorted(files_by_map[map_idx], key=lambda x: x[0]):
+            for st_idx, csv_path in sorted(files_by_map_dict[map_idx].items(), key=lambda x: x[0]):
                 parsed = parse_two_header_stage_csv(csv_path, default_width=4400, default_base_hp=100000)
                 if not parsed:
                     continue
@@ -4063,6 +4421,9 @@ def build_all_stage_packs(
                     if len(nrow) >= 5:
                         energy, bgm_id, boss_hp, boss_bgm = nrow[0], nrow[2], nrow[3], nrow[4]
                     drop_info = extract_msd_drop(nrow, drop_chara_map, valid_item_ids)
+                if csv_pref == "stageRPR" and (map_idx, st_idx) in prison_final_drops:
+                    drop_info["dropUnitAssetId"] = prison_final_drops[(map_idx, st_idx)]
+                    drop_info["dropChance"] = 100
                 raw_sname = names_row[st_idx] if st_idx < len(names_row) else ""
                 st_name = raw_sname if raw_sname else f"{map_name} 第{st_idx + 1}關"
                 restriction = stage_opts.get((map_id, 0, st_idx)) or stage_opts.get((map_id, 0, -1))
@@ -4071,7 +4432,7 @@ def build_all_stage_packs(
                     "code": f"{code_pref}-{map_idx:03d}-{st_idx:02d}",
                     "name": st_name,
                     "mapName": map_name,
-                    "category": category,
+                    "category": eff_category,
                     "energy": max(0, energy),
                     "bgmId": bgm_id,
                     "bossBgmHpPercent": boss_hp,
@@ -4083,7 +4444,7 @@ def build_all_stage_packs(
                     st_obj["restriction"] = restriction
                 map_stages.append(st_obj)
 
-            register_map(pack_file, category, map_id, f"{code_pref}-{map_idx:03d}", map_name, map_stages)
+            register_map(eff_pack_file, eff_category, map_id, f"{code_pref}-{map_idx:03d}", map_name, map_stages)
 
     # Write chunked pack JSON files
     for pack_file, payload in pack_buckets.items():
@@ -4370,15 +4731,27 @@ def export_anim_bundles(
     enemies: list[dict],
     stages_eoc1: list[dict] | None = None,
     force_anims: bool = False,
+    jp_raw: Path | None = None,
 ) -> list[dict]:
     """Export static per-sprite animation bundles (imgcut + mamodel + maanim -> single JSON).
 
     Fully incremental: when a bundle already exists (and ``--force-anims`` was not passed)
     only a lightweight catalog entry is produced, no .maanim/.json re-parsing.
+    When ``jp_raw`` is provided, missing sprites and TW stripped placeholders (which redirect
+    to 000_f.png / 000_c.png / 000_e.png) are resolved atomically from JP 16.0.3.
     """
     # Local overrides Server where non-placeholder
-    anim_dirs = [raw / "ImageDataLocal", raw / "Server" / "ImageDataServer"]
-    num_dirs = [raw / "NumberLocal", raw / "Server" / "NumberServer", raw / "ImageLocal", raw / "Server" / "ImageServer"]
+    tw_anim_dirs = [raw / "ImageDataLocal", raw / "Server" / "ImageDataServer"]
+    tw_num_dirs = [raw / "NumberLocal", raw / "Server" / "NumberServer", raw / "ImageLocal", raw / "Server" / "ImageServer"]
+    jp_anim_dirs = (
+        [jp_raw / "ImageDataLocal", jp_raw / "Server" / "ImageDataServer"] if jp_raw is not None else []
+    )
+    jp_num_dirs = (
+        [jp_raw / "NumberLocal", jp_raw / "Server" / "NumberServer", jp_raw / "ImageLocal", jp_raw / "Server" / "ImageServer"]
+        if jp_raw is not None
+        else []
+    )
+    dummy_redirect_pngs = {"000_f.png", "000_c.png", "000_s.png", "000_e.png"}
     out_dir = assets / "anims"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -4419,6 +4792,32 @@ def export_anim_bundles(
         shutil.copy2(img_path, dest_png)
         stats["pngCopied"] += 1
 
+    def resolve_source_bundle(
+        stem: str,
+        asset_id: int,
+        anim_dirs: list[Path],
+        num_dirs: list[Path],
+        prefer_tw_imgcut: bool,
+        reject_dummy_redirect: bool,
+    ) -> tuple[list[dict], dict, Path, list[Path]] | None:
+        cut_cands = [f"i{stem}_tw.imgcut", f"{stem}.imgcut"] if prefer_tw_imgcut else [f"{stem}.imgcut"]
+        cut_path = resolve_first(anim_dirs, cut_cands)
+        model_path = resolve_first(anim_dirs, [f"{stem}.mamodel"])
+        if not cut_path or not model_path:
+            return None
+        parsed_cut = parse_imgcut(cut_path, keep_all=True)
+        model = parse_mamodel(model_path)
+        if not parsed_cut or not model:
+            return None
+        img_name, raw_cuts = parsed_cut
+        if reject_dummy_redirect and asset_id != 0 and img_name in dummy_redirect_pngs:
+            return None
+        img_cands = [img_name, f"i{stem}_tw.png", f"{stem}.png"] if prefer_tw_imgcut else [img_name, f"{stem}.png"]
+        img_path = resolve_first(num_dirs, img_cands)
+        if not img_path:
+            return None
+        return raw_cuts, model, img_path, anim_dirs
+
     def export_one(
         key: str,
         stem: str,
@@ -4438,7 +4837,8 @@ def export_anim_bundles(
                 existing = None
             if existing and existing.get("anims") and isinstance(existing.get("model"), dict) and "baseY" in existing["model"]:
                 png_name = Path(str(existing.get("image") or "")).name
-                if png_name and (out_dir / png_name).exists():
+                is_tw_dummy_redirect = jp_raw is not None and asset_id != 0 and png_name in dummy_redirect_pngs
+                if png_name and not is_tw_dummy_redirect and (out_dir / png_name).exists():
                     stats["reused"] += 1
                     catalog.append(
                         make_entry(
@@ -4454,25 +4854,42 @@ def export_anim_bundles(
                     )
                     return
 
-        # Prefer TW localized imgcut (e.g. i021_e_tw.imgcut) when present, fallback to standard stem.imgcut
-        cut_path = resolve_first(anim_dirs, [f"i{stem}_tw.imgcut", f"{stem}.imgcut"])
-        model_path = resolve_first(anim_dirs, [f"{stem}.mamodel"])
-        if not cut_path or not model_path:
-            return
-        parsed_cut = parse_imgcut(cut_path, keep_all=True)
-        model = parse_mamodel(model_path)
-        if not parsed_cut or not model:
-            return
-        img_name, raw_cuts = parsed_cut
-        img_path = resolve_first(num_dirs, [img_name, f"i{stem}_tw.png", f"{stem}.png"])
-        if not img_path:
+        resolved = resolve_source_bundle(
+            stem,
+            asset_id,
+            tw_anim_dirs,
+            tw_num_dirs,
+            prefer_tw_imgcut=True,
+            reject_dummy_redirect=(jp_raw is not None),
+        )
+        if resolved is None and jp_raw is not None:
+            resolved = resolve_source_bundle(
+                stem,
+                asset_id,
+                jp_anim_dirs,
+                jp_num_dirs,
+                prefer_tw_imgcut=False,
+                reject_dummy_redirect=False,
+            )
+        if resolved is None and jp_raw is not None:
+            # Final fallback: if JP didn't have it either, allow TW even if it redirected
+            resolved = resolve_source_bundle(
+                stem,
+                asset_id,
+                tw_anim_dirs,
+                tw_num_dirs,
+                prefer_tw_imgcut=True,
+                reject_dummy_redirect=False,
+            )
+        if resolved is None:
             return
 
+        raw_cuts, model, img_path, chosen_anim_dirs = resolved
         copy_png(img_path)
 
         anims: dict[str, dict] = {}
         for anim_id in ("00", "01", "02", "03", "04", "05"):
-            ma_path = resolve_first(anim_dirs, [f"{stem}{anim_id}.maanim"])
+            ma_path = resolve_first(chosen_anim_dirs, [f"{stem}{anim_id}.maanim"])
             if not ma_path:
                 continue
             parsed_anim = parse_maanim(ma_path, anim_id)
@@ -4543,9 +4960,9 @@ def export_anim_bundles(
                 png_name = Path(str(existing.get("image") or "")).name
                 if png_name and (out_dir / png_name).exists():
                     continue
-        cut_path = resolve_first(anim_dirs, [f"{cut_stem}.imgcut"])
-        model_path = resolve_first(anim_dirs, [f"{model_stem}.mamodel"])
-        ma_path = resolve_first(anim_dirs, [f"{anim_stem}.maanim"])
+        cut_path = resolve_first(tw_anim_dirs, [f"{cut_stem}.imgcut"])
+        model_path = resolve_first(tw_anim_dirs, [f"{model_stem}.mamodel"])
+        ma_path = resolve_first(tw_anim_dirs, [f"{anim_stem}.maanim"])
         if not cut_path or not model_path or not ma_path:
             continue
         parsed_cut = parse_imgcut(cut_path, keep_all=True)
@@ -4554,7 +4971,7 @@ def export_anim_bundles(
         if not parsed_cut or not model or not parsed_anim:
             continue
         img_name, raw_cuts = parsed_cut
-        img_path = resolve_first(num_dirs, [img_name, f"{cut_stem}.png"])
+        img_path = resolve_first(tw_num_dirs, [img_name, f"{cut_stem}.png"])
         if not img_path:
             continue
         copy_png(img_path)
@@ -4571,9 +4988,13 @@ def export_anim_bundles(
     return catalog
 
 
-def build_atlases(raw: Path, assets: Path) -> list[dict]:
+def build_atlases(raw: Path, assets: Path, jp_raw: Path | None = None) -> list[dict]:
     ui_assets_dir = assets / "ui"
-    merge_asset_dirs([raw / "Server" / "ImageServer", raw / "ImageLocal"], ui_assets_dir)
+    ui_sources: list[Path] = []
+    if jp_raw is not None:
+        ui_sources.extend([jp_raw / "Server" / "ImageServer", jp_raw / "ImageLocal"])
+    ui_sources.extend([raw / "Server" / "ImageServer", raw / "ImageLocal"])
+    merge_asset_dirs(ui_sources, ui_assets_dir)
 
     data_dirs = [raw / "Server" / "ImageDataServer", raw / "ImageDataLocal"]
     cut_paths: dict[str, Path] = {}
@@ -4661,31 +5082,42 @@ def main() -> None:
     ap.add_argument("--raw", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--assets", required=True)
+    ap.add_argument("--jp-raw", default=None, help="Optional JP supplement raw dir (overlays missing cats/forms/enemies/stages/anims)")
     ap.add_argument("--force-anims", action="store_true", help="Re-export every animation bundle, ignoring the incremental cache")
     args = ap.parse_args()
 
     raw = Path(args.raw)
     out = Path(args.out)
     assets = Path(args.assets)
+    jp_raw = Path(args.jp_raw) if args.jp_raw and Path(args.jp_raw).exists() else None
     out.mkdir(parents=True, exist_ok=True)
     assets.mkdir(parents=True, exist_ok=True)
 
-    units = build_units(raw, assets)
-    enemies = build_enemies(raw)
+    # Pre-merge UI assets (including JP 16.0.3 gacha banners & backgrounds) before gacha/atlas builders check assets/ui
+    ui_dir = assets / "ui"
+    ui_dir.mkdir(parents=True, exist_ok=True)
+    ui_sources: list[Path] = []
+    if jp_raw is not None:
+        ui_sources.extend([jp_raw / "Server" / "ImageServer", jp_raw / "ImageLocal"])
+    ui_sources.extend([raw / "Server" / "ImageServer", raw / "ImageLocal"])
+    merge_asset_dirs(ui_sources, ui_dir)
+
+    units = build_units(raw, assets, jp_raw=jp_raw)
+    enemies = build_enemies(raw, jp_raw=jp_raw)
     world_map_data = build_world_map(raw, assets)
     cotc_map_data = build_cotc_map(raw, assets)
     stages_eoc1 = build_stages_eoc1(raw)
     eoc_chapters = build_eoc_chapters(raw, stages_eoc1, cotc_map_data)
     all_eoc_stages = [st for ch in eoc_chapters[:3] for st in ch["stages"]]
-    bgs = build_bgs(raw)
-    combos_data = build_combos(raw)
-    gacha_pools = build_gacha_pools(raw, units, assets)
+    bgs = build_bgs(raw, jp_raw=jp_raw)
+    combos_data = build_combos(raw, jp_raw=jp_raw)
+    gacha_pools = build_gacha_pools(raw, units, assets, jp_raw=jp_raw)
     items_data = build_items(raw, assets)
     item_shop_data = build_item_shop(raw, assets)
     medals_data = build_medals(raw, assets)
     official_missions_data = build_official_missions(raw, units)
-    talent_orbs_data = build_talent_orbs(raw)
-    talents_data = build_talents(raw)
+    talent_orbs_data = build_talent_orbs(raw, jp_raw=jp_raw)
+    talents_data = build_talents(raw, jp_raw=jp_raw)
     catfruit_stages = build_catfruit_stages(raw)
     user_rank_data = build_user_rank(raw)
     cannons_data = build_cannons(raw, assets)
@@ -4695,7 +5127,7 @@ def main() -> None:
     event_stages = build_event_stages(raw)
     ul_chapters = build_stages_ul(raw)
     aku_stages = build_stages_aku(raw)
-    zl_chapters = build_stages_zl(raw)
+    zl_chapters = build_stages_zl(raw, jp_raw=jp_raw)
     tower_stages = build_stages_tower(raw)
     dojo_stages = build_stages_dojo(raw)
     other_stage_counts = {
@@ -4707,11 +5139,9 @@ def main() -> None:
         "towerStages": sum(len(t["floors"]) for t in tower_stages.get("towers", [])),
         "dojoStages": len(dojo_stages),
     }
-    stages_catalog = build_all_stage_packs(raw, out, items_data, other_stage_counts)
+    stages_catalog = build_all_stage_packs(raw, out, items_data, other_stage_counts, jp_raw=jp_raw)
     treasures_data = build_treasures(raw, eoc_chapters)
     charagroups_data = build_charagroups(raw)
-    ui_dir = assets / "ui"
-    ui_dir.mkdir(parents=True, exist_ok=True)
     for src_img in (
         raw / "Server" / "ImageServer" / "img018_space.png",
         raw / "ImageLocal" / "img011_01_chapter_space.png",
@@ -4720,8 +5150,8 @@ def main() -> None:
             dst_img = ui_dir / src_img.name
             if not dst_img.exists() or dst_img.stat().st_size != src_img.stat().st_size:
                 shutil.copy2(src_img, dst_img)
-    atlases = build_atlases(raw, assets)
-    anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages, force_anims=args.force_anims)
+    atlases = build_atlases(raw, assets, jp_raw=jp_raw)
+    anim_catalog = export_anim_bundles(raw, assets, units, enemies, all_eoc_stages, force_anims=args.force_anims, jp_raw=jp_raw)
     core_audio = export_core_audio(raw, assets)
     coverage = audit_coverage(raw, units, assets, anim_catalog, stages_eoc1)
 
@@ -4729,8 +5159,8 @@ def main() -> None:
     data_files = len(list((raw / "DataLocal").glob("*"))) if (raw / "DataLocal").exists() else 0
 
     summary = {
-        "version": "15.7.0",
-        "region": "TW",
+        "version": "15.7.0+JP16.0.3" if jp_raw is not None else "15.7.0",
+        "region": "TW+JP" if jp_raw is not None else "TW",
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "counts": {
             "units": len(units),

@@ -165,7 +165,7 @@ export function ChapterSelectScreen({
       cut: IMG011_CHAPTER.labyrinthCard,
       unlocked: unlocks.allstages,
       bubbleText: unlocks.allstages
-        ? '地底迷宮與 TW 15.7.0 全部 6,429 關官方完整檔案館！'
+        ? '地底迷宮與 TW 15.7.0 + JP 16.0.3 全部 6,500+ 關官方完整檔案館！'
         : '未解鎖：通關世界篇第 1 章「日本（第7關）」解鎖全關卡檔案館！',
       footerText: unlocks.allstages ? '全 6,429 關' : '世界1第7關解鎖',
       onActivate: () => {

@@ -2840,6 +2840,7 @@ button {
   font-weight: 900;
 }
 
+.rate-chip.rarity-special { background: #0f766e; }
 .rate-chip.rarity-rare { background: #2563eb; }
 .rate-chip.rarity-super_rare { background: #9333ea; }
 .rate-chip.rarity-uber_rare { background: #d97706; }

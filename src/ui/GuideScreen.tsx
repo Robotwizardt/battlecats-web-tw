@@ -24,6 +24,7 @@ const FIT_TARGET_H = 160;
 
 const RARITY_LABELS: Record<string, string> = {
   all: '全部',
+  jp_only: '日服限定',
   normal: '基本',
   special: 'EX',
   rare: '稀有',
@@ -174,7 +175,11 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
     const list = unitsReq.data ?? [];
     const q = query.trim().toLowerCase();
     return list.filter((u) => {
-      if (rarity !== 'all' && u.rarity !== rarity) return false;
+      if (rarity === 'jp_only') {
+        if (!u.jpOnly) return false;
+      } else if (rarity !== 'all' && u.rarity !== rarity) {
+        return false;
+      }
       if (ownedOnly && !ownedSet.has(u.assetId)) return false;
       if (!q) return true;
       return (
@@ -493,6 +498,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
                         <b>{f0?.name ?? `#${u.assetId}`}</b>
                         <span>
                           #{String(u.assetId).padStart(3, '0')} · {RARITY_LABELS[u.rarity] ?? u.rarity}
+                          {u.jpOnly ? ' · JP' : ''}
                         </span>
                       </div>
                     </button>

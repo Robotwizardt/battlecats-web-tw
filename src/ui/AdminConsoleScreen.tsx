@@ -479,7 +479,7 @@ function BgPreview({ bgId, bgs }: { bgId: number; bgs: BgGradient[] }) {
     <div className="bc-admin-bg-preview" style={{ background }}>
       {!imageFailed ? (
         <img
-          src={`/assets/ui/bg${String(bgId).padStart(3, '0')}.png`}
+          src={`/assets/ui/bg${String(bg?.imageId ?? bgId).padStart(3, '0')}.png`}
           alt={`背景 #${bgId}`}
           draggable={false}
           onError={() => setImageFailed(true)}
@@ -2574,7 +2574,7 @@ function AccountsTab({
                 className={accountSubTab === 'units' ? 'is-active' : ''}
                 onClick={() => setAccountSubTab('units')}
               >
-                貓咪角色與練度 ({unitsReq.data?.length ?? 882}隻)
+                貓咪角色與練度 ({unitsReq.data?.length ?? 888}隻)
               </button>
               <button
                 type="button"

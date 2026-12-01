@@ -28,6 +28,7 @@ function getPoolTopTitle(pool: GachaPoolDef): CutRect {
 
 const RARITY_ORDER: { key: string; label: string }[] = [
   { key: 'normal', label: '基本' },
+  { key: 'special', label: 'EX' },
   { key: 'rare', label: '稀有' },
   { key: 'super_rare', label: '激稀有' },
   { key: 'uber_rare', label: '超激稀有' },
@@ -290,7 +291,9 @@ export function GachaScreen({ save, updateSave, initialPool = 'rare', onBack, on
               <div className="ponos-gacha-banner-sub">
                 <span className="sub-title-text">{currentPool.subtitle}</span>
                 {currentPool.guaranteedUber && !isPlatinum ? <span className="gacha-sub-badge gold">11連必中超激</span> : null}
-                {currentPool.isFestival ? <span className="gacha-sub-badge purple">超激機率 9%</span> : null}
+                {currentPool.isFestival && currentPool.rates.uber_rare ? (
+                  <span className="gacha-sub-badge purple">超激機率 {currentPool.rates.uber_rare}%</span>
+                ) : null}
                 {legendRate > 0 ? <span className="gacha-sub-badge red">含傳說稀有 {legendRate}%</span> : null}
               </div>
             </div>

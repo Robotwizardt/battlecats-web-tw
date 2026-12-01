@@ -216,7 +216,7 @@ export function getNextProgressionGoal(save: SaveData): ProgressionGoal {
   return {
     stepNumber: 11,
     title: '終局制霸：真傳奇 / 零傳奇 / 四階終極進化',
-    detail: '收集暗黑貓眼石衝刺 Lv.60 四階超本能，全破 TW 15.7.0 6,429 關！',
+    detail: '收集暗黑貓眼石衝刺 Lv.60 四階超本能，全破 TW 15.7.0 + JP 16.0.3 6,500+ 關！',
     rewardHint: '全遊戲系統已解鎖，自由挑戰任意關卡',
     actionLabel: '前往傳奇關卡',
     targetScreen: 'sol',

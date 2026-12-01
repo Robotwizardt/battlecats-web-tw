@@ -1,0 +1,19 @@
+{
+  "source": "data/apk/bc_jp_16.0.3.xapk",
+  "sha256": "56b487c5c0c61a64344fb89198e86fd794aa2ef7219ea6e95b9c5dbb2e0bc1b6",
+  "package": "jp.co.ponos.battlecats",
+  "version_name": "16.0.3",
+  "version_code": "1600030",
+  "region": "JP",
+  "packs": {
+    "DataLocal": 9076,
+    "MapLocal": 704,
+    "UnitLocal": 181,
+    "resLocal": 1165,
+    "ImageLocal": 614,
+    "ImageDataLocal": 8951,
+    "DownloadLocal": 6,
+    "NumberLocal": 186,
+    "BaseAssets": 181
+  }
+}

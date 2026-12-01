@@ -138,6 +138,7 @@ export interface Unit {
   rarity: string;
   rarityLabel: string;
   icon: string | null;
+  jpOnly?: boolean;
   unlockStage?: number;
   buyPrice?: number;
   unlockType?: number;

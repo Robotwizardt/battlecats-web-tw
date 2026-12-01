@@ -445,7 +445,8 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
     const bgGrad = cur.bgs?.find((b) => b.id === cur.currentStage!.bgId) ?? cur.bgs?.[0] ?? null;
     assetsRef.current.bgGradient = bgGrad;
 
-    const bgUrl = `/assets/ui/bg${String(cur.currentStage.bgId).padStart(3, '0')}.png`;
+    const bgImgId = bgGrad?.imageId ?? cur.currentStage.bgId;
+    const bgUrl = `/assets/ui/bg${String(bgImgId).padStart(3, '0')}.png`;
     // Authentic TW EoC castle mapping: Taiwan (stage 0) has twIndex=45 -> ec045_tw.png (not Alaska ec000_tw.png!)
     const isMainlineEoc =
       !cur.archiveStage &&

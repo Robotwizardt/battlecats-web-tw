@@ -95,8 +95,8 @@ test('Data Integrity 2: cross-file references for units, combos, gacha, talents,
   const itemIds = new Set(items.map((i) => i.id));
   const eocStageCodes = new Set(stagesEoc.flatMap((ch) => ch.stages.map((s) => s.code)));
 
-  // 1. Units & forms
-  assert.equal(units.length, 882);
+  // 1. Units & forms (TW 15.7.0 882 + JP 16.0.3 6 new = 888)
+  assert.equal(units.length, 888);
   for (const u of units) {
     assert.ok(u.forms.length >= 1, `Unit ${u.assetId} has 0 forms`);
     assert.ok(Array.isArray(u.levelCurve) && u.levelCurve.length > 0, `Unit ${u.assetId} missing levelCurve`);
@@ -112,17 +112,18 @@ test('Data Integrity 2: cross-file references for units, combos, gacha, talents,
     }
   }
 
-  // 2. Combos (only active official combos, all unit requirements exist)
-  assert.equal(combos.length, 265);
+  // 2. Combos (only active official combos, all unit requirements exist, 0 unnamed fallbacks)
+  assert.equal(combos.length, 267);
   for (const c of combos) {
+    assert.ok(c.name && !c.name.startsWith('联组') && !c.name.startsWith('聯組'), `Unnamed combo ${c.id}: ${c.name}`);
     assert.ok(c.requirements.length >= 1 && c.requirements.length <= 5, `Combo ${c.id} invalid req count`);
     for (const r of c.requirements) {
       assert.ok(unitIds.has(r.assetId), `Combo ${c.id} references unknown assetId=${r.assetId}`);
     }
   }
 
-  // 3. Gacha banners (15 banners, rates sum to 100%, all pool assetIds valid)
-  assert.equal(gacha.length, 15);
+  // 3. Gacha banners (15 TW + 1 JP Exclusive = 16 banners, rates sum to 100%, all pool assetIds valid)
+  assert.equal(gacha.length, 16);
   for (const b of gacha) {
     const rateSum = Object.values(b.rates).reduce((s, v) => s + Number(v || 0), 0);
     assert.ok(Math.abs(rateSum - 100) < 0.01, `Gacha banner ${b.id} rates sum to ${rateSum}`);
@@ -241,4 +242,104 @@ test('Data Integrity 3: all referenced icons, 196 MP3 audio tracks, anim index &
     assert.ok(fs.existsSync(path.join(DIST_DIR, 'manifest.webmanifest')), 'dist/manifest.webmanifest missing');
     assert.ok(fs.existsSync(path.join(DIST_DIR, 'data', 'units.json')), 'dist/data/units.json missing');
   }
+});
+
+test('Data Integrity 4: JP 16.0.3 overlay units, Kalisa UF, enemies, ZL Ch.38, Prison Break, talents, combos & JP Gacha', () => {
+  const units = readJson('units.json');
+  const unitByAsset = new Map(units.map((u) => [u.assetId, u]));
+  const enemies = readJson('enemies.json');
+  const enemyById = new Map(enemies.map((e) => [e.id, e]));
+  const zl = readJson('stages_zl.json');
+  const catalog = readJson('stages_catalog.json');
+  const prison = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'stages_packs', 'prison_pr.json'), 'utf8'));
+  const eventsS = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'stages_packs', 'events_s.json'), 'utf8'));
+  const specialMisc = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'stages_packs', 'special_misc.json'), 'utf8'));
+  const bgs = new Map(readJson('bgs.json').map((b) => [b.id, b]));
+  const talents = readJson('talents.json');
+  const orbs = readJson('talent_orbs.json');
+  const combos = readJson('combos.json');
+  const gacha = readJson('gacha.json');
+  const anims = new Map(readJson('anims.json').map((a) => [a.key, a]));
+
+  // 1. 6 brand-new JP 16.0.3 units (882..887) + Kalisa 4th Ultra Form (159) + restored JP collab units
+  assert.equal(unitByAsset.get(882)?.name, '監獄ネコ');
+  assert.equal(unitByAsset.get(883)?.name, '監獄ネコガール');
+  assert.equal(unitByAsset.get(884)?.name, '監獄タンクネコ');
+  assert.equal(unitByAsset.get(885)?.name, '監獄ちびネコ');
+  assert.equal(unitByAsset.get(886)?.name, '悠久の冒険者エターニス');
+  assert.equal(unitByAsset.get(886)?.forms[0]?.combatAbilities?.conjure, 887);
+  assert.ok(unitByAsset.get(887), 'Spirit u=887 must exist');
+
+  const kalisa = unitByAsset.get(159);
+  assert.equal(kalisa?.forms.length, 4, 'Kalisa u=159 must have 4th Ultra Form from JP 16.0.3');
+  assert.equal(kalisa?.forms[3]?.name, 'アルティメットＸＸカリファ');
+  assert.ok(kalisa?.ultraFormEvolve?.reqLevel === 60, 'Kalisa UF recipe must require Lv.60');
+  assert.ok(unitByAsset.get(746)?.trueFormEvolve?.reqLevel === 30, 'Kenshin u=746 JP TF recipe must exist');
+
+  // Restored JP collab units & non-redirected anims (Hikakin, Type 10 Tank, Rurouni Kenshin)
+  assert.equal(unitByAsset.get(54)?.name, '10式戦車');
+  assert.equal(unitByAsset.get(133)?.name, 'ヒカキン');
+  assert.equal(unitByAsset.get(881)?.name, '比古清十郎');
+  assert.equal(unitByAsset.get(881)?.rarity, 'legend_rare');
+  for (const key of ['cat_054_f', 'cat_133_f', 'cat_159_u', 'cat_878_f', 'cat_881_f', 'cat_882_f', 'cat_886_f', 'cat_887_f']) {
+    assert.ok(anims.has(key), `Missing JP anim bundle ${key}`);
+    const bundle = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, anims.get(key).bundleUrl.replace(/^\/+/, '')), 'utf8'));
+    assert.notEqual(path.basename(bundle.image), '000_f.png', `${key} must not redirect to Basic Cat 000_f.png`);
+    assert.notEqual(path.basename(bundle.image), '000_c.png', `${key} must not redirect to Basic Cat 000_c.png`);
+  }
+
+  // 2. 8 brand-new JP 16.0.3 enemies (792..799) + anims
+  assert.equal(enemies.length, 800);
+  for (let eid = 792; eid <= 799; eid++) {
+    assert.ok(enemyById.has(eid), `Missing JP enemy ${eid}`);
+    assert.ok(anims.has(`enemy_${eid}_e`), `Missing JP enemy anim enemy_${eid}_e`);
+  }
+  assert.equal(enemyById.get(798)?.name, '鉄拳看守ぶんぶん');
+
+  // 3. 87 new JP 16.0.3 stages: ZL Ch.38 (6), Prison Break (75), 14th Anniv (1), Colosseum (5)
+  assert.equal(zl.length, 38, 'Zero Legends must have 38 chapters');
+  assert.equal(zl[37].name, 'ダンシング解放区');
+  assert.equal(zl[37].stages.length, 6);
+
+  assert.equal(Object.keys(prison).length, 4, 'Prison Break pack must have 4 maps');
+  const prisonStageCount = Object.values(prison).reduce((s, m) => s + m.stages.length, 0);
+  assert.equal(prisonStageCount, 75, 'Prison Break must have 75 stages');
+  assert.equal(prison['rpr-001'].stages[14].dropUnitAssetId, 882);
+  assert.equal(prison['rpr-002'].stages[14].dropUnitAssetId, 883);
+  assert.equal(prison['rpr-003'].stages[14].dropUnitAssetId, 884);
+  assert.equal(prison['rpr-004'].stages[29].dropUnitAssetId, 885);
+
+  assert.ok(eventsS['rs-436'], '14th Anniv map rs-436 must exist in events_s.json');
+  assert.equal(eventsS['rs-436'].stages[0].name, '祝！14周年！！');
+  assert.ok(specialMisc['rsr-029'], 'Otherworld Colosseum rsr-029 must exist in special_misc.json');
+  assert.equal(specialMisc['rsr-029'].stages.length, 5);
+  assert.ok(catalog.summary.totalAllStages >= 6516, `Expected >= 6516 total stages, got ${catalog.summary.totalAllStages}`);
+
+  // 4. New JP BGs + imageId mapping (bg273..278.png exist on disk!)
+  for (const bgId of [273, 274, 275, 1104, 1105, 1106]) {
+    const bg = bgs.get(bgId);
+    assert.ok(bg, `Missing bg.csv entry ${bgId}`);
+    const imgId = bg.imageId ?? bg.id;
+    const pngPath = path.join(PUBLIC_DIR, 'assets', 'ui', `bg${String(imgId).padStart(3, '0')}.png`);
+    assert.ok(fs.existsSync(pngPath), `Missing BG artwork ${pngPath}`);
+  }
+
+  // 5. JP 16.0.3 Talents (+5 units & u=358 Ultra Talents), Orb Slots, Combos (+2)
+  for (const uid of ['241', '467', '468', '469', '660']) {
+    assert.ok((talents[uid]?.length ?? 0) >= 5, `Missing JP talent set for unit ${uid}`);
+    assert.ok((orbs.slotsByAsset[uid] ?? 0) >= 1, `Missing JP orb slot for unit ${uid}`);
+  }
+  assert.equal(talents['358'].filter((t) => t.isUltra).length, 3, 'u=358 must have 3 JP Ultra Talents');
+  assert.equal(orbs.slotsByAsset['358'], 2, 'u=358 must have 2 orb slots');
+  assert.ok(combos.some((c) => c.id === 391 && c.name === 'ビュンビュン'));
+  assert.ok(combos.some((c) => c.id === 392 && c.name === '骨まで愛して'));
+
+  // 6. JP Exclusive Gacha Banner (16th banner) + u=886 in festivals/Platinum
+  const jpBanner = gacha.find((b) => b.id === 'jp_exclusive');
+  assert.ok(jpBanner, 'jp_exclusive banner must exist');
+  assert.ok(jpBanner.pools.uber_rare.includes(886), 'jp_exclusive must include u=886');
+  assert.ok(jpBanner.pools.legend_rare.includes(881), 'jp_exclusive must include Legend Rare u=881');
+  assert.ok(jpBanner.banner && fs.existsSync(path.join(PUBLIC_DIR, jpBanner.banner.replace(/^\/+/, ''))), 'jp_exclusive banner image missing');
+  assert.ok(gacha.find((b) => b.id === 'uberfest')?.pools.uber_rare.includes(886), 'u=886 must be in uberfest');
+  assert.ok(gacha.find((b) => b.id === 'platinum')?.pools.uber_rare.includes(886), 'u=886 must be in platinum');
 });

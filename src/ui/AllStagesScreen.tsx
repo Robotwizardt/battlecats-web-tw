@@ -248,7 +248,7 @@ export function AllStagesScreen({
   };
 
   if (!catalogReq.data) {
-    return <div className="bc-screen-center loading">載入原版 TW 15.7.0 全關卡檔案館（6,400+ 關卡）中…</div>;
+    return <div className="bc-screen-center loading">載入原版 TW 15.7.0 + JP 16.0.3 全關卡檔案館（6,500+ 關卡）中…</div>;
   }
 
   const summary = catalogReq.data.summary;
@@ -265,7 +265,7 @@ export function AllStagesScreen({
         </button>
 
         <div className="bc-base-banner-title">
-          全關卡檔案館 · TW 15.7.0 總收錄 {summary.totalAllStages.toLocaleString()} 關（檔案庫 {summary.packStages.toLocaleString()} 關 / {summary.packMaps} 地圖）
+          全關卡檔案館 · TW 15.7.0 + JP 16.0.3 總收錄 {summary.totalAllStages.toLocaleString()} 關（檔案庫 {summary.packStages.toLocaleString()} 關 / {summary.packMaps} 地圖）
         </div>
 
         <div className="bc-resource-pills">

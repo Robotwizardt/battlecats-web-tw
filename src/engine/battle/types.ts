@@ -19,6 +19,7 @@ export type BattleAudioEvent =
 
 export interface BgGradient {
   id: number;
+  imageId?: number;
   skyTop: [number, number, number];
   skyBottom: [number, number, number];
   groundTop: [number, number, number];
