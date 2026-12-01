@@ -458,8 +458,19 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
       !cur.catfruitStage &&
       cur.currentChapter.saga === 'eoc' &&
       typeof cur.currentStage.twIndex === 'number';
-    const resolvedCastleId = isMainlineEoc ? cur.currentStage.twIndex! : cur.currentStage.castleId;
-    const enemyCastleUrl = `/assets/ui/ec${String(Math.max(0, resolvedCastleId)).padStart(3, '0')}_tw.png`;
+    const isMainlineChapter =
+      !cur.archiveStage &&
+      !cur.dojoStage &&
+      !cur.towerFloor &&
+      !cur.akuStage &&
+      !cur.eventStage &&
+      !cur.solRun &&
+      !cur.catfruitStage;
+    const resolvedCastleId = isMainlineEoc ? cur.currentStage.twIndex! : Math.max(0, cur.currentStage.castleId ?? 0);
+    // Authentic PONOS castle mapping: Mainline EoC/ItF/CotC use ecNNN_tw.png (0..48), while ALL Legend/Event/Prison/Special stages use rcNNN.png (0..185+, e.g. rc095.png 14th Anniv Gift Castle)
+    const enemyCastleUrl = isMainlineChapter
+      ? `/assets/ui/ec${String(resolvedCastleId).padStart(3, '0')}_tw.png`
+      : `/assets/ui/rc${String(resolvedCastleId).padStart(3, '0')}.png`;
     const catCastleUrl = `/assets/ui/cat_castle_000.png`;
 
     void Promise.all([

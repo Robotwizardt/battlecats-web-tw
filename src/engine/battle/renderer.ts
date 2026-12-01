@@ -382,7 +382,7 @@ export function renderBattleCanvas(
     }
 
     if (loaded) {
-      const anim = loaded.bundle.anims[ent.animId] ?? loaded.bundle.anims['00'] ?? null;
+      const anim = loaded.bundle.anims[ent.animId] ?? loaded.bundle.anims['00'] ?? Object.values(loaded.bundle.anims)[0] ?? null;
       const dur = anim ? Math.max(1, anim.duration) : 1;
       const frame =
         ent.state === 'attack' || ent.state === 'kb'

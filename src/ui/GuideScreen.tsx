@@ -246,7 +246,9 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
     };
   }, [activeAnimKey]);
 
-  const previewAnim = loaded ? (loaded.bundle.anims[animId] ?? loaded.bundle.anims['00'] ?? null) : null;
+  const previewAnim = loaded
+    ? (loaded.bundle.anims[animId] ?? loaded.bundle.anims['00'] ?? Object.values(loaded.bundle.anims)[0] ?? null)
+    : null;
 
   /**
    * Auto-fit the WHOLE animated pose inside the 380x220 preview.
@@ -346,7 +348,7 @@ export function GuideScreen({ save, initialTab = 'cats', onBack }: Props) {
           ctx.stroke();
 
           if (loaded) {
-            const anim = loaded.bundle.anims[animId] ?? loaded.bundle.anims['00'] ?? null;
+            const anim = loaded.bundle.anims[animId] ?? loaded.bundle.anims['00'] ?? Object.values(loaded.bundle.anims)[0] ?? null;
             const dur = anim ? Math.max(1, anim.duration) : 1;
             drawAnimFrame(ctx, loaded, anim, frame % (dur + 1), {
               x: previewFit.x,

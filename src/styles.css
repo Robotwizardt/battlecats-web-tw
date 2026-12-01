@@ -2965,6 +2965,7 @@ button {
 }
 
 .bc-pull-card.rarity-rare { box-shadow: 0 0 0 2px #3b82f6 inset; }
+.bc-pull-card.rarity-special { box-shadow: 0 0 0 2px #14b8a6 inset; }
 .bc-pull-card.rarity-super_rare { box-shadow: 0 0 0 2px #a855f7 inset; }
 .bc-pull-card.rarity-uber_rare {
   background: linear-gradient(180deg, #fffbeb, #fde68a);

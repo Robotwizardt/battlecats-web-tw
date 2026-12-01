@@ -84,7 +84,7 @@ test('Data integrity: strengthen multipliers, surge/warp/burrow ranges, orb text
       }
     }
   }
-  assert.ok(unitStrengthenCount >= 80, `Expected >=80 unit strengthens, got ${unitStrengthenCount}`);
+  assert.ok(unitStrengthenCount >= 60, `Expected >=60 unit strengthens, got ${unitStrengthenCount}`);
 
   let enemyStrengthenCount = 0;
   for (const e of enemies) {

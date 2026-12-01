@@ -26,12 +26,12 @@ from tbcml.core.game_data.cat_base.cats import (
 from tbcml.core.game_data.cat_base.enemies import EnemyStats
 
 RARITY_LABELS = {
-    "NORMAL": "普通",
-    "SPECIAL": "特别",
+    "NORMAL": "基本",
+    "SPECIAL": "EX",
     "RARE": "稀有",
     "SUPER_RARE": "激稀有",
     "UBER_RARE": "超激稀有",
-    "LEGEND_RARE": "传说稀有",
+    "LEGEND_RARE": "傳說稀有",
 }
 
 FORM_LETTERS = ("f", "c", "s", "u")
@@ -158,6 +158,11 @@ def read_csv_rows(path: Path) -> list[list[str]]:
 def is_placeholder_text(text: str | None) -> bool:
     s = (text or "").strip()
     return not s or s in ("＠", "ダミー") or "ダミー" in s
+
+
+def is_numeric_dummy_name(text: str | None) -> bool:
+    s = (text or "").strip()
+    return bool(re.match(r"^\d+[-_]\d+$", s))
 
 
 def read_localized(path: Path) -> list[tuple[str, str]]:
@@ -655,8 +660,14 @@ def build_units(raw: Path, assets: Path, jp_raw: Path | None = None) -> list[dic
             else []
         )
 
+        has_tw_buy = asset_id < len(tw_buy_rows)
+        has_jp_buy = asset_id < len(jp_buy_rows)
         tw_form0_real = bool(localized_tw and not is_placeholder_text(localized_tw[0][0]))
-        jp_form0_real = bool(localized_jp and not is_placeholder_text(localized_jp[0][0]))
+        jp_form0_real = bool(
+            localized_jp
+            and not is_placeholder_text(localized_jp[0][0])
+            and not is_numeric_dummy_name(localized_jp[0][0])
+        )
 
         forms: list[dict] = []
         for form_index, row in enumerate(rows):
@@ -675,11 +686,28 @@ def build_units(raw: Path, assets: Path, jp_raw: Path | None = None) -> list[dic
             tw_desc = localized_tw[form_index][1] if form_index < len(localized_tw) else ""
             jp_name = localized_jp[form_index][0] if form_index < len(localized_jp) else ""
             jp_desc = localized_jp[form_index][1] if form_index < len(localized_jp) else ""
+            form_icon = find_unit_icon(units_assets_dir, asset_id, form_index)
 
-            if not is_placeholder_text(tw_name):
+            # Detect TW placeholder duplicate on True Form (e.g. u=472 魔肖猊玀->デカネロン, u=183 貓咪賽車G->にゃんこカートP)
+            tw_prev_name = localized_tw[form_index - 1][0] if form_index >= 1 and (form_index - 1) < len(localized_tw) else ""
+            jp_prev_name = localized_jp[form_index - 1][0] if form_index >= 1 and (form_index - 1) < len(localized_jp) else ""
+            tw_is_dup_tf = (
+                form_index == 2
+                and form_icon is not None
+                and not is_placeholder_text(tw_name)
+                and tw_name == tw_prev_name
+                and not is_placeholder_text(jp_name)
+                and not is_numeric_dummy_name(jp_name)
+                and jp_name != jp_prev_name
+            )
+            jp_usable = not is_placeholder_text(jp_name) and (
+                not is_numeric_dummy_name(jp_name) or not has_tw_buy
+            )
+
+            if not is_placeholder_text(tw_name) and not tw_is_dup_tf:
                 name = tw_name
                 desc = tw_desc if not is_placeholder_text(tw_desc) else (jp_desc if not is_placeholder_text(jp_desc) else "")
-            elif not is_placeholder_text(jp_name):
+            elif jp_usable:
                 name = jp_name
                 desc = jp_desc if not is_placeholder_text(jp_desc) else ""
             else:
@@ -709,7 +737,7 @@ def build_units(raw: Path, assets: Path, jp_raw: Path | None = None) -> list[dic
                 {
                     "name": name,
                     "description": desc,
-                    "icon": find_unit_icon(units_assets_dir, asset_id, form_index),
+                    "icon": form_icon,
                     "hasUdi": form_has_udi(units_assets_dir, asset_id, form_index),
                     "hp": cs.hp,
                     "damage": cs.attack_1.damage if cs.attack_1 else None,
@@ -735,11 +763,13 @@ def build_units(raw: Path, assets: Path, jp_raw: Path | None = None) -> list[dic
                 }
             )
 
+        # Trim unreleased PONOS placeholder 3rd/4th rows (duplicate of form 2 with no icon and no _s/_u anim)
+        while len(forms) > 2 and forms[-1]["icon"] is None:
+            forms.pop()
+
         if not forms:
             continue
 
-        has_tw_buy = asset_id < len(tw_buy_rows)
-        has_jp_buy = asset_id < len(jp_buy_rows)
         if has_tw_buy:
             buy_ints = row_ints(tw_buy_rows[asset_id], 63)
             if has_jp_buy:
@@ -810,7 +840,12 @@ def build_units(raw: Path, assets: Path, jp_raw: Path | None = None) -> list[dic
         unlock_stage = int(buy_ints[0]) if len(buy_ints) > 0 and buy_ints[0] is not None else 0
         buy_price = int(buy_ints[1]) if len(buy_ints) > 1 and buy_ints[1] is not None else 0
         unlock_type = int(buy_ints[12]) if len(buy_ints) > 12 and buy_ints[12] is not None else 0
-        is_jp_only = bool(jp_raw is not None and (not has_tw_buy or (not tw_form0_real and jp_form0_real)))
+        is_jp_only = bool(
+            jp_raw is not None
+            and icon is not None
+            and not is_numeric_dummy_name(forms[0]["name"])
+            and (not has_tw_buy or (not tw_form0_real and jp_form0_real))
+        )
 
         unit_obj: dict[str, Any] = {
             "id": cat_id,
@@ -1410,13 +1445,18 @@ def build_gamatoto(raw: Path, assets: Path | None = None) -> dict:
     }
 
 
-def build_talents(raw: Path, jp_raw: Path | None = None) -> dict[str, list[dict]]:
+def build_talents(
+    raw: Path,
+    jp_raw: Path | None = None,
+    combos_data: list[dict] | None = None,
+) -> dict[str, list[dict]]:
     data_dir = raw / "DataLocal"
     res_dir = raw / "resLocal"
     acq_path = data_dir / "SkillAcquisition.csv"
     lv_path = data_dir / "SkillLevel.csv"
     if not acq_path.exists() or not lv_path.exists():
         return {}
+    combo_by_id = {int(c["id"]): c for c in (combos_data or []) if "id" in c}
 
     # SkillLevel.csv: row[0] = lvID, row[1..10] = NP cost per level (JP fallback first, TW overrides)
     np_table: dict[int, list[int]] = {}
@@ -1481,6 +1521,13 @@ def build_talents(raw: Path, jp_raw: Path | None = None) -> dict[str, list[dict]
                 costs = np_table.get(lv_id, [25] + [10] * (max_lv - 1))[:max_lv]
                 if len(costs) < max_lv:
                     costs = costs + [costs[-1] if costs else 15] * (max_lv - len(costs))
+                desc_text = desc_map.get(text_id, f"本能 #{ab_id}")
+                if ab_id == 73:
+                    combo_obj = combo_by_id.get(min1)
+                    if combo_obj:
+                        desc_text = f"解放貓聯組「{combo_obj['name']}」（{combo_obj['effectName']}{combo_obj['levelLabel']}）"
+                    else:
+                        desc_text = desc_text.replace("%s", f"聯組 #{min1}")
                 slots.append(
                     {
                         "slotIndex": slot_idx,
@@ -1495,7 +1542,7 @@ def build_talents(raw: Path, jp_raw: Path | None = None) -> dict[str, list[dict]
                         "min4": min4,
                         "max4": max4,
                         "textId": text_id,
-                        "description": desc_map.get(text_id, f"本能 #{ab_id}"),
+                        "description": desc_text,
                         "npCosts": costs,
                         "isUltra": limit == 1,
                     }
@@ -5117,7 +5164,7 @@ def main() -> None:
     medals_data = build_medals(raw, assets)
     official_missions_data = build_official_missions(raw, units)
     talent_orbs_data = build_talent_orbs(raw, jp_raw=jp_raw)
-    talents_data = build_talents(raw, jp_raw=jp_raw)
+    talents_data = build_talents(raw, jp_raw=jp_raw, combos_data=combos_data)
     catfruit_stages = build_catfruit_stages(raw)
     user_rank_data = build_user_rank(raw)
     cannons_data = build_cannons(raw, assets)

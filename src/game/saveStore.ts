@@ -502,7 +502,7 @@ export function getCatLevelCap(save: SaveData, unit: Unit): number {
 
 /** True if this cat has unlocked True Form (formIndex 2). */
 export function hasTrueFormUnlocked(save: SaveData, unit: Unit): boolean {
-  if (unit.forms.length < 3) return false;
+  if (unit.forms.length < 3 || !unit.forms[2]?.icon) return false;
   if (save.sandboxMode) return true;
   if (unit.trueFormEvolve || (unit.assetId >= 91 && unit.assetId <= 99) || unit.assetId === 352 || unit.assetId === 383 || unit.assetId === 554) {
     return Boolean(save.evolvedTrueForms[unit.assetId]);
@@ -512,7 +512,7 @@ export function hasTrueFormUnlocked(save: SaveData, unit: Unit): boolean {
 }
 
 export function hasUltraFormUnlocked(save: SaveData, unit: Unit): boolean {
-  if (unit.forms.length < 4) return false;
+  if (unit.forms.length < 4 || !unit.forms[3]?.icon) return false;
   if (save.sandboxMode) return true;
   return Boolean(save.evolvedUltraForms[unit.assetId]);
 }

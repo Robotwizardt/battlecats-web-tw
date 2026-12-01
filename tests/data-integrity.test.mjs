@@ -275,6 +275,23 @@ test('Data Integrity 4: JP 16.0.3 overlay units, Kalisa UF, enemies, ZL Ch.38, P
   assert.equal(kalisa?.forms[3]?.name, 'アルティメットＸＸカリファ');
   assert.ok(kalisa?.ultraFormEvolve?.reqLevel === 60, 'Kalisa UF recipe must require Lv.60');
   assert.ok(unitByAsset.get(746)?.trueFormEvolve?.reqLevel === 30, 'Kenshin u=746 JP TF recipe must exist');
+  assert.equal(unitByAsset.get(472)?.forms[2]?.name, 'デカネロン', 'u=472 must use JP True Form name デカネロン');
+  assert.equal(unitByAsset.get(183)?.forms[2]?.name, 'にゃんこカートP', 'u=183 must use JP True Form name にゃんこカートP');
+
+  // No ghost unreleased 3rd/4th forms (every form at index >= 2 must have an icon and animation bundle)
+  for (const u of units) {
+    for (let fi = 2; fi < u.forms.length; fi++) {
+      assert.ok(u.forms[fi].icon, `Unit ${u.assetId} form ${fi} missing icon (ghost form leak)`);
+      const fl = ['f', 'c', 's', 'u'][fi];
+      assert.ok(anims.has(`cat_${String(u.assetId).padStart(3, '0')}_${fl}`), `Unit ${u.assetId} form ${fi} missing anim`);
+    }
+    if (u.jpOnly) {
+      assert.ok(u.icon, `jpOnly unit ${u.assetId} must have a real icon`);
+      assert.ok(!/^\d+[-_]\d+$/.test(u.name), `jpOnly unit ${u.assetId} must not be numeric dummy (${u.name})`);
+    }
+  }
+  assert.equal(unitByAsset.get(886)?.forms.length, 2, 'u=886 Eternis has 2 released forms (no ghost 3rd form)');
+  assert.equal(unitByAsset.get(882)?.forms.length, 2, 'u=882 Prison Cat has 2 released forms (no ghost 3rd form)');
 
   // Restored JP collab units & non-redirected anims (Hikakin, Type 10 Tank, Rurouni Kenshin)
   assert.equal(unitByAsset.get(54)?.name, '10式戦車');
@@ -330,6 +347,9 @@ test('Data Integrity 4: JP 16.0.3 overlay units, Kalisa UF, enemies, ZL Ch.38, P
     assert.ok((orbs.slotsByAsset[uid] ?? 0) >= 1, `Missing JP orb slot for unit ${uid}`);
   }
   assert.equal(talents['358'].filter((t) => t.isUltra).length, 3, 'u=358 must have 3 JP Ultra Talents');
+  const comboUt = talents['358'].find((t) => t.abilityId === 73);
+  assert.ok(comboUt && comboUt.description.includes('骨まで愛して') && !comboUt.description.includes('%s'), `u=358 ab=73 must resolve combo name cleanly: ${comboUt?.description}`);
+  assert.ok(fs.existsSync(path.join(PUBLIC_DIR, 'assets', 'ui', 'rc095.png')), '14th Anniv castle rc095.png must exist');
   assert.equal(orbs.slotsByAsset['358'], 2, 'u=358 must have 2 orb slots');
   assert.ok(combos.some((c) => c.id === 391 && c.name === 'ビュンビュン'));
   assert.ok(combos.some((c) => c.id === 392 && c.name === '骨まで愛して'));
