@@ -54,8 +54,8 @@ const UL_SUB_STAGE_COUNTS = [
   6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 8, 1,
 ];
 
-/** Stage counts of the 37 Zero Legends sub-chapters (stages_zl.json). */
-const ZL_SUB_STAGE_COUNTS = [1, 6, 6, 4, 8, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6];
+/** Stage counts of the 38 Zero Legends sub-chapters (stages_zl.json, incl. JP 16.0.3 Ch.38). */
+const ZL_SUB_STAGE_COUNTS = [1, 6, 6, 4, 8, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6];
 
 /**
  * All `stageCount` values of the event / raid / labyrinth maps referenced by medals
@@ -75,7 +75,7 @@ const MEDAL_MAP_STAGE_COUNTS: Record<number, number> = {
 
 /** Map a catalog mapId to the stage-code prefix used by stages_catalog.json / clearedStages. */
 function getPackMapPrefix(mapId: number): string | null {
-  if (mapId >= 1000 && mapId < 1300) return `rs-${pad3(mapId - 1000)}`;
+  if (mapId >= 1000 && mapId < 2000) return `rs-${pad3(mapId - 1000)}`;
   if (mapId >= 4000 && mapId < 4100) return `ex-${pad3(mapId - 4000)}`;
   if (mapId >= 24000 && mapId < 25000) return `ra-${pad3(mapId - 24000)}`;
   if (mapId === 31002) return 'rq-002';
@@ -138,7 +138,7 @@ export function getUlCrownClearedSubCount(save: SaveData, crown: number): number
   return countCrownClearedSubs(save, UL_SUB_STAGE_COUNTS, 'ul', crown);
 }
 
-/** Zero Legends sub-chapters (of 37) fully cleared on the given crown. */
+/** Zero Legends sub-chapters (of 38) fully cleared on the given crown. */
 export function getZlCrownClearedSubCount(save: SaveData, crown: number): number {
   return countCrownClearedSubs(save, ZL_SUB_STAGE_COUNTS, 'zl', crown);
 }
@@ -153,7 +153,7 @@ export function isUlCrownAllCleared(save: SaveData, crown: number): boolean {
   return getUlCrownClearedSubCount(save, crown) >= UL_SUB_STAGE_COUNTS.length;
 }
 
-/** All 37 Zero Legends sub-chapters cleared on the given crown (1..4). */
+/** All 38 Zero Legends sub-chapters cleared on the given crown (1..4). */
 export function isZlCrownAllCleared(save: SaveData, crown: number): boolean {
   return getZlCrownClearedSubCount(save, crown) >= ZL_SUB_STAGE_COUNTS.length;
 }
@@ -174,7 +174,7 @@ const SPECIAL_CAT_MEDALS: Record<number, number | null> = {
   73: 532, // 巨狼與烏爾斯
   88: 613, // 古神面多龍
   95: 653, // 古獸納拉
-  104: null, // 猿人貓露薩（本作 units.json 未收錄，故永不成立）
+  104: 691, // 猿人貓露薩（遠古的蛋：N000，units.json assetId=691）
   114: 728, // 論之賢者蘇拉格底
   121: 801, // 理之賢者扭頓
   126: 854, // 淘之賢者達而文

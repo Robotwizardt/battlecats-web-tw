@@ -208,7 +208,7 @@ export function getNextProgressionGoal(save: SaveData): ProgressionGoal {
       stepNumber: 10,
       title: '進軍宇宙篇、傳奇關卡與 12 座官方高塔',
       detail: '用貓薄荷進化三階、農貓眼石突破 Lv.40～50，挑戰宇宙篇與風雲塔！',
-      rewardHint: '解鎖塔神、傳奇 Boss 貓與 6,429 關全圖鑑制霸',
+      rewardHint: '解鎖塔神、傳奇 Boss 貓與 6,516 關全圖鑑制霸',
       actionLabel: '挑戰貓咪高塔',
       targetScreen: 'tower',
     };

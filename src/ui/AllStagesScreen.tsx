@@ -248,7 +248,7 @@ export function AllStagesScreen({
   };
 
   if (!catalogReq.data) {
-    return <div className="bc-screen-center loading">載入原版 TW 15.7.0 + JP 16.0.3 全關卡檔案館（6,500+ 關卡）中…</div>;
+    return <div className="bc-screen-center loading">載入原版 TW 15.7.0 + JP 16.0.3 全關卡檔案館（6,516 關卡）中…</div>;
   }
 
   const summary = catalogReq.data.summary;

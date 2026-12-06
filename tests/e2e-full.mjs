@@ -232,7 +232,7 @@ async function main() {
       save.evolvedTrueForms = { 9: true, 25: true, 37: true, 42: true, 72: true, 135: true, 196: true };
       save.evolvedUltraForms = { 196: true };
       save.lineup = [0, 1, 2, 3, 4, 9, 25, 37, 42, 72];
-      save.talentOrbs = { 0: 2, 5: 1 };
+      save.talentOrbsOwned = { 0: 2, 5: 1 };
       save.items = { ...(save.items || {}), 30: 5, 31: 5, 32: 5, 33: 5, 34: 5, 35: 5, 85: 20, 86: 20, 87: 20, 88: 20 };
       localStorage.setItem(key, JSON.stringify(save));
     });

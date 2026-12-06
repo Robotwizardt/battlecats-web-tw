@@ -470,7 +470,7 @@ export function LineupView({ save, updateSave, onBack }: Props) {
             {activeCombos.length === 0 ? (
               <p className="ponos-native-desc">
                 目前尚未發動貓咪聯組。將對應組合放在前排 1–5 格即可發動！<br />
-                例：貓咪＋坦克貓＋戰鬥貓＋噁心貓＋牛貓 →「貓咪軍團（初始金額 +300元）」
+                例：貓咪＋坦克貓＋戰鬥貓＋噁心貓＋牛貓 →「貓咪軍團（初期工作狂貓等級UP【小】）」
               </p>
             ) : (
               <div className="ponos-combo-modal-list">

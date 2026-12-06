@@ -1105,7 +1105,7 @@ export function UpgradeView({ save, updateSave, onBack, onOpenCatfruitStages, in
               貓罐頭 {save.catfood} ·
               <SpriteCut cut={IMG022.npHeldLabel} scale={0.5} />
               {save.np} · 銀券 {save.normalTickets} · 金券 {save.rareTickets} · 白金券 {save.platinumTickets ?? 0} · 模式：
-              <b>{save.sandboxMode ? '沙盒テスト' : '原版零起步養成'}</b>
+              <b>{save.sandboxMode ? '沙盒測試' : '原版零起步養成'}</b>
             </div>
 
             {isAdmin ? (

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -298,11 +299,31 @@ test('Data Integrity 4: JP 16.0.3 overlay units, Kalisa UF, enemies, ZL Ch.38, P
   assert.equal(unitByAsset.get(133)?.name, 'ヒカキン');
   assert.equal(unitByAsset.get(881)?.name, '比古清十郎');
   assert.equal(unitByAsset.get(881)?.rarity, 'legend_rare');
-  for (const key of ['cat_054_f', 'cat_133_f', 'cat_159_u', 'cat_878_f', 'cat_881_f', 'cat_882_f', 'cat_886_f', 'cat_887_f']) {
+  for (const key of ['cat_054_f', 'cat_129_c', 'cat_133_f', 'cat_159_u', 'cat_356_f', 'cat_356_c', 'cat_878_f', 'cat_881_f', 'cat_882_f', 'cat_886_f', 'cat_887_f']) {
     assert.ok(anims.has(key), `Missing JP anim bundle ${key}`);
     const bundle = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, anims.get(key).bundleUrl.replace(/^\/+/, '')), 'utf8'));
     assert.notEqual(path.basename(bundle.image), '000_f.png', `${key} must not redirect to Basic Cat 000_f.png`);
     assert.notEqual(path.basename(bundle.image), '000_c.png', `${key} must not redirect to Basic Cat 000_c.png`);
+  }
+
+  // Regression guards: #129_c Golden Macho sprite, #356 Nora full JP spritesheet, #281 Futenyan real JP icons
+  const b129c = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'assets', 'anims', 'cat_129_c.json'), 'utf8'));
+  assert.equal(path.basename(b129c.image), '129_c.png', 'cat_129_c must bind golden 129_c.png instead of 000_c.png');
+  assert.ok(fs.statSync(path.join(PUBLIC_DIR, 'assets', 'anims', '129_c.png')).size > 30000, '129_c.png must be full spritesheet');
+
+  for (const stem of ['356_f', '356_c']) {
+    const b356 = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'assets', 'anims', `cat_${stem}.json`), 'utf8'));
+    assert.equal(path.basename(b356.image), `${stem}.png`, `cat_${stem} must bind ${stem}.png`);
+    assert.ok(fs.statSync(path.join(PUBLIC_DIR, 'assets', 'anims', `${stem}.png`)).size > 50000, `${stem}.png must be JP spritesheet, not TW 1805B blank`);
+  }
+
+  const sha12 = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 12);
+  for (const fl of ['f', 'c']) {
+    const uni281 = path.join(PUBLIC_DIR, 'assets', 'units', `uni281_${fl}00.png`);
+    assert.notEqual(sha12(uni281), '7cdc5b06ae40', `uni281_${fl}00.png must be JP art, not TW gray placeholder`);
+    const udi281 = path.join(PUBLIC_DIR, 'assets', 'units', `udi281_${fl}.png`);
+    const udi000 = path.join(PUBLIC_DIR, 'assets', 'units', `udi000_${fl}.png`);
+    assert.notEqual(sha12(udi281), sha12(udi000), `udi281_${fl}.png must be JP art, not Basic Cat dummy`);
   }
 
   // 2. 8 brand-new JP 16.0.3 enemies (792..799) + anims

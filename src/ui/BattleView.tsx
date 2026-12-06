@@ -602,6 +602,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
         return;
       }
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+        if (engine.outcome !== 'playing') return;
         setMenuOpen((v) => !v);
         soundManager.playSfxId(UI_SFX.tap);
         return;
@@ -798,6 +799,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
           className="bc-sprite-btn"
           title="選單 / 暫停 (Esc)"
           onClick={() => {
+            if (snapshot.outcome !== 'playing') return;
             soundManager.playSfxId(UI_SFX.tap);
             setMenuOpen(true);
           }}
@@ -1006,7 +1008,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                     soundManager.playSfxId(UI_SFX.error, 0.5);
                   }
                 }}
-                title={conjureReady ? `發動召喚：${slot.name}` : `${slot.name} Lv.${slot.level} (${slot.cost}円)`}
+                title={conjureReady ? `發動召喚：${slot.name}` : `${slot.name} Lv.${slot.level} (${slot.cost}元)`}
               >
                 <div className="bc-slot-frame">
                   {slot.icon ? (
@@ -1182,6 +1184,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   }
                   updateSave(() => spend.next);
                   if (engine.continueBattle()) {
+                    setMenuOpen(false);
                     rewardClaimedRef.current = false;
                     setDefeatXpEarned(0);
                     soundManager.playSfxId(UI_SFX.confirm);
@@ -1196,6 +1199,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
               type="button"
               className="bc-gold-btn"
               onClick={() => {
+                setMenuOpen(false);
                 soundManager.playSfxId(UI_SFX.confirm);
                 onRetryBattle();
               }}
@@ -1224,6 +1228,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   const errMsg = !restCheck.ok
                     ? `編隊不符出擊限制（${describeRestriction(nextSt.restriction, charaGroupsReq.data).join(' / ')}）：${restCheck.errors[0] ?? ''}`
                     : undefined;
+                  setMenuOpen(false);
                   soundManager.playSfxId(UI_SFX.confirm);
                   onChangeStage(chapterIdx, stageIdx + 1, nextSt.energy || 0, errMsg);
                 }}
@@ -1251,7 +1256,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
                   { id: 'money', title: '金錢滿溢', cost: 10, desc: '立即將戰鬥錢包補滿至上限！' },
                   { id: 'heal', title: '治癒之光', cost: 10, desc: '全體己方貓咪回滿 HP 並解除所有負面狀態！' },
                   { id: 'wrath', title: '神之憤怒', cost: 20, desc: '對全場敵人降下天雷傷害並強力擊退！' },
-                  { id: 'babyBoom', title: '神速出擊', cost: 90, desc: '60 秒內全體貓咪 0円 且 0 冷卻無限召喚！' },
+                  { id: 'babyBoom', title: '神速出擊', cost: 90, desc: '60 秒內全體貓咪 0元 且 0 冷卻無限召喚！' },
                 ] as const
               ).map((m) => (
                 <button
@@ -1301,7 +1306,7 @@ export function BattleView({ save, updateSave, chapterIdx, stageIdx, runToken, c
         </div>
       ) : null}
 
-      {menuOpen ? (
+      {menuOpen && snapshot.outcome === 'playing' ? (
         <div className="bc-modal-backdrop" onClick={() => setMenuOpen(false)}>
           <div className="ponos-native-dialog bc-pause-native" onClick={(e) => e.stopPropagation()}>
             <h2>戰鬥選單</h2>

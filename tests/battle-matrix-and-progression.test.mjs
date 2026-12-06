@@ -11,6 +11,9 @@ const esbuild = require('esbuild');
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bc-matrix-test-'));
+test.after(() => {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
 
 async function loadBundle() {
   const entry = path.join(tmpDir, 'entry.ts');
@@ -24,6 +27,7 @@ async function loadBundle() {
       export { matchActiveCombos, aggregateBonuses } from ${JSON.stringify(path.join(ROOT, 'src/game/combos.ts'))};
       export { validateLineupForRestriction } from ${JSON.stringify(path.join(ROOT, 'src/game/restrictions.ts'))};
       export { getFeatureUnlocks, computeTreasureSetBonuses } from ${JSON.stringify(path.join(ROOT, 'src/game/progression.ts'))};
+      export { evaluateMedalUnlocked, getPackMapStageCodes, isZlCrownAllCleared } from ${JSON.stringify(path.join(ROOT, 'src/game/medals.ts'))};
       export {
         createDefaultSave,
         createSandboxSave,
@@ -38,6 +42,8 @@ async function loadBundle() {
         evolveTrueFormInSave,
         evolveUltraFormInSave,
         exchangeBlueOrbsForRareTicketInSave,
+        getMaxEnergy,
+        useLeadershipInSave,
         spendEnergyAndItemsForStage,
         refundRetreatEnergyAndItemsInSave,
       } from ${JSON.stringify(path.join(ROOT, 'src/game/saveStore.ts'))};
@@ -377,6 +383,13 @@ test('Matrix 4: stage restrictions, top-row-only combos, shrine 30-pull pity, Ga
     getAkuEffectiveCatLevel,
     useCatseyeInSave,
     exchangeBlueOrbsForRareTicketInSave,
+    getMaxEnergy,
+    useLeadershipInSave,
+    spendEnergyAndItemsForStage,
+    refundRetreatEnergyAndItemsInSave,
+    evaluateMedalUnlocked,
+    getPackMapStageCodes,
+    isZlCrownAllCleared,
   } = await modPromise;
 
   const units = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/units.json'), 'utf8'));
@@ -467,6 +480,50 @@ test('Matrix 4: stage restrictions, top-row-only combos, shrine 30-pull pity, Ga
   assert.equal(sb.sandboxMode, true);
   assert.equal(sanitizeSaveForRole(sb, false).sandboxMode, false, 'Regular users must never retain sandboxMode');
   assert.equal(sanitizeSaveForRole(sb, true).sandboxMode, true);
+
+  // 9. Leadership overflow energy (> maxEnergy) preserved on 10s retreat refund
+  const baseOverflow = { ...fresh, leadership: 2, energy: getMaxEnergy(fresh), items: { 0: 2 }, activeBattleItems: { ...fresh.activeBattleItems, speedUp: true } };
+  const leadRes = useLeadershipInSave(baseOverflow, 1_000_000);
+  assert.equal(leadRes.ok, true);
+  const overflowBefore = leadRes.next.energy;
+  assert.ok(overflowBefore > getMaxEnergy(leadRes.next), 'Leadership must overflow energy above maxEnergy');
+  const spentRes = spendEnergyAndItemsForStage(leadRes.next, 50, 1_000_000);
+  assert.equal(spentRes.ok, true);
+  assert.equal(spentRes.next.energy, overflowBefore - 50);
+  assert.equal(spentRes.next.items[0], 1);
+  const refunded = refundRetreatEnergyAndItemsInSave(spentRes.next, 50, spentRes.loadout);
+  assert.equal(refunded.energy, overflowBefore, '10s retreat refund must preserve Leadership overflow energy without clamping to maxEnergy');
+  assert.equal(refunded.items[0], 2, '10s retreat refund must restore consumed battle items');
+
+  // 10. Medals regression: rs-340..421 brutal/malevolent maps (#105/#112/#125), #104 Luza (assetId=691) & ZL 38 chapters
+  const medals = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/medals.json'), 'utf8'));
+  const medalById = new Map(medals.map((m) => [m.id, m]));
+  assert.deepEqual(getPackMapStageCodes(1340), ['rs-340-00', 'rs-340-01', 'rs-340-02', 'rs-340-03']);
+  assert.equal(evaluateMedalUnlocked(fresh, medalById.get(105)), false);
+  const brutalCleared = {};
+  for (const mapId of [1340, 1350, 1351, 1352, 1353, 1354, 1355, 1356, 1357, 1358, 1421]) {
+    for (const code of getPackMapStageCodes(mapId)) brutalCleared[code] = 1;
+  }
+  const withBrutals = { ...fresh, clearedStages: brutalCleared, unlockedAssetIds: [...fresh.unlockedAssetIds, 691] };
+  assert.equal(evaluateMedalUnlocked(withBrutals, medalById.get(105)), true, 'Medal #105 (rs-340) must unlock once cleared');
+  assert.equal(evaluateMedalUnlocked(withBrutals, medalById.get(112)), true, 'Medal #112 Malevolent Cats (rs-350..358) must unlock once cleared');
+  assert.equal(evaluateMedalUnlocked(withBrutals, medalById.get(125)), true, 'Medal #125 (rs-421) must unlock once cleared');
+  assert.equal(evaluateMedalUnlocked(fresh, medalById.get(104)), false);
+  assert.equal(evaluateMedalUnlocked(withBrutals, medalById.get(104)), true, 'Medal #104 Luza must unlock when assetId=691 is owned');
+
+  const zlStages = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/stages_zl.json'), 'utf8'));
+  const zl37Only = {};
+  for (let sub = 0; sub < 37; sub++) {
+    for (let i = 0; i < zlStages[sub].stages.length; i++) {
+      zl37Only[`zl-${String(sub).padStart(2, '0')}-${String(i).padStart(2, '0')}-c1`] = 1;
+    }
+  }
+  assert.equal(isZlCrownAllCleared({ ...fresh, clearedStages: zl37Only }, 1), false, 'ZL all-cleared must require Ch.38 (38 chapters total)');
+  const zl38All = { ...zl37Only };
+  for (let i = 0; i < zlStages[37].stages.length; i++) {
+    zl38All[`zl-37-${String(i).padStart(2, '0')}-c1`] = 1;
+  }
+  assert.equal(isZlCrownAllCleared({ ...fresh, clearedStages: zl38All }, 1), true, 'ZL all-cleared must pass when all 38 chapters are cleared');
 });
 
 test('Matrix 5: 10,000-frame high-intensity battle soak & deterministic replay stability', async () => {

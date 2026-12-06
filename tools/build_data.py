@@ -669,6 +669,23 @@ def build_units(raw: Path, assets: Path, jp_raw: Path | None = None) -> list[dic
             and not is_numeric_dummy_name(localized_jp[0][0])
         )
 
+        # For JP-only units (absent from TW or placeholder-named in TW), TW UnitLocal may ship
+        # non-1x1 dummy icons (e.g. #281 gray box uni281_f00/c00 & Basic Cat udi281_f/c) that bypass
+        # is_placeholder_png(). Restore JP's authoritative non-placeholder icons before reading forms.
+        if jp_raw is not None and (not has_tw_buy or (not tw_form0_real and jp_form0_real)):
+            jp_icon_dirs = [jp_raw / "UnitLocal", jp_raw / "Server" / "UnitServer"]
+            for fl in FORM_LETTERS[: len(rows)]:
+                for fname in (f"uni{asset_id:03d}_{fl}00.png", f"udi{asset_id:03d}_{fl}.png"):
+                    jp_icon_src = resolve_first(jp_icon_dirs, [fname])
+                    if jp_icon_src is not None:
+                        dest_icon = units_assets_dir / fname
+                        if (
+                            not dest_icon.exists()
+                            or dest_icon.stat().st_size != jp_icon_src.stat().st_size
+                            or dest_icon.read_bytes() != jp_icon_src.read_bytes()
+                        ):
+                            shutil.copy2(jp_icon_src, dest_icon)
+
         forms: list[dict] = []
         for form_index, row in enumerate(rows):
             try:
@@ -4839,6 +4856,16 @@ def export_anim_bundles(
         shutil.copy2(img_path, dest_png)
         stats["pngCopied"] += 1
 
+    def jp_has_real_sprite_over_tiny_tw(stem: str, png_path: Path) -> bool:
+        """True when a TW sprite PNG is a tiny (<3500B) blank/stripped placeholder while JP ships a >2x larger real spritesheet (e.g. #356 ノラ)."""
+        if jp_raw is None or not png_path.exists():
+            return False
+        cur_size = png_path.stat().st_size
+        if cur_size >= 3500:
+            return False
+        jp_png = resolve_first(jp_num_dirs, [f"{stem}.png"])
+        return jp_png is not None and jp_png.stat().st_size > cur_size * 2
+
     def resolve_source_bundle(
         stem: str,
         asset_id: int,
@@ -4857,11 +4884,25 @@ def export_anim_bundles(
         if not parsed_cut or not model:
             return None
         img_name, raw_cuts = parsed_cut
-        if reject_dummy_redirect and asset_id != 0 and img_name in dummy_redirect_pngs:
-            return None
-        img_cands = [img_name, f"i{stem}_tw.png", f"{stem}.png"] if prefer_tw_imgcut else [img_name, f"{stem}.png"]
-        img_path = resolve_first(num_dirs, img_cands)
-        if not img_path:
+        if asset_id != 0 and img_name in dummy_redirect_pngs:
+            # Legitimate variants like #129 黃金健美貓 share Basic Cat's imgcut layout (000_c.png)
+            # while shipping their own full spritesheet (129_c.png, 43KB). Prefer own-stem if real.
+            own_cands = [f"i{stem}_tw.png", f"{stem}.png"] if prefer_tw_imgcut else [f"{stem}.png"]
+            own_path = resolve_first(num_dirs, own_cands)
+            if own_path is not None and own_path.stat().st_size >= 3500:
+                img_path = own_path
+            elif reject_dummy_redirect:
+                return None
+            else:
+                img_path = resolve_first(num_dirs, [img_name, *own_cands])
+                if not img_path:
+                    return None
+        else:
+            img_cands = [img_name, f"i{stem}_tw.png", f"{stem}.png"] if prefer_tw_imgcut else [img_name, f"{stem}.png"]
+            img_path = resolve_first(num_dirs, img_cands)
+            if not img_path:
+                return None
+        if reject_dummy_redirect and asset_id != 0 and jp_has_real_sprite_over_tiny_tw(stem, img_path):
             return None
         return raw_cuts, model, img_path, anim_dirs
 
@@ -4885,7 +4926,13 @@ def export_anim_bundles(
             if existing and existing.get("anims") and isinstance(existing.get("model"), dict) and "baseY" in existing["model"]:
                 png_name = Path(str(existing.get("image") or "")).name
                 is_tw_dummy_redirect = jp_raw is not None and asset_id != 0 and png_name in dummy_redirect_pngs
-                if png_name and not is_tw_dummy_redirect and (out_dir / png_name).exists():
+                is_tw_tiny_dummy = (
+                    jp_raw is not None
+                    and asset_id != 0
+                    and bool(png_name)
+                    and jp_has_real_sprite_over_tiny_tw(stem, out_dir / png_name)
+                )
+                if png_name and not is_tw_dummy_redirect and not is_tw_tiny_dummy and (out_dir / png_name).exists():
                     stats["reused"] += 1
                     catalog.append(
                         make_entry(

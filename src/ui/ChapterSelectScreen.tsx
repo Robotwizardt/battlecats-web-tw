@@ -130,8 +130,8 @@ export function ChapterSelectScreen({
       shortLabel: '傳奇故事',
       cut: IMG011_CHAPTER.legendCard,
       unlocked: unlocks.sol,
-      bubbleText: unlocks.sol ? '舊傳奇 / 真傳奇 / 零傳奇全 827 關卡等著你挑戰！' : '未解鎖：通關世界篇第 1 章「日本（第7關）」解鎖傳奇故事！',
-      footerText: unlocks.sol ? '827 關' : '世界1第7關解鎖',
+      bubbleText: unlocks.sol ? '舊傳奇 / 真傳奇 / 零傳奇全 833 關卡等著你挑戰！' : '未解鎖：通關世界篇第 1 章「日本（第7關）」解鎖傳奇故事！',
+      footerText: unlocks.sol ? '833 關' : '世界1第7關解鎖',
       onActivate: () => {
         if (unlocks.sol) onOpenSol();
       },
@@ -161,13 +161,13 @@ export function ChapterSelectScreen({
     },
     {
       id: 'labyrinth',
-      shortLabel: '全 6,429 關',
+      shortLabel: '全 6,516 關',
       cut: IMG011_CHAPTER.labyrinthCard,
       unlocked: unlocks.allstages,
       bubbleText: unlocks.allstages
-        ? '地底迷宮與 TW 15.7.0 + JP 16.0.3 全部 6,500+ 關官方完整檔案館！'
+        ? '地底迷宮與 TW 15.7.0 + JP 16.0.3 全部 6,516 關官方完整檔案館！'
         : '未解鎖：通關世界篇第 1 章「日本（第7關）」解鎖全關卡檔案館！',
-      footerText: unlocks.allstages ? '全 6,429 關' : '世界1第7關解鎖',
+      footerText: unlocks.allstages ? '全 6,516 關' : '世界1第7關解鎖',
       onActivate: () => {
         if (unlocks.allstages) onOpenAllStages();
       },

@@ -1292,10 +1292,9 @@ export function refundRetreatEnergyAndItemsInSave(
   save: SaveData,
   energyCost: number,
   loadout: BattleItemsLoadout,
-  treasureEnergyBonus?: number,
+  _treasureEnergyBonus?: number,
 ): SaveData {
   if (save.sandboxMode) return save;
-  const maxE = getMaxEnergy(save, treasureEnergyBonus);
   const nextItems = { ...save.items };
   for (const b of BATTLE_ITEM_LIST) {
     if (loadout[b.key]) {
@@ -1304,7 +1303,8 @@ export function refundRetreatEnergyAndItemsInSave(
   }
   return {
     ...save,
-    energy: Math.min(maxE, save.energy + Math.max(0, Math.floor(energyCost))),
+    // Preserve Leadership overflow energy (> maxEnergy) rather than clamping down on early retreat.
+    energy: save.energy + Math.max(0, Math.floor(energyCost)),
     items: nextItems,
   };
 }

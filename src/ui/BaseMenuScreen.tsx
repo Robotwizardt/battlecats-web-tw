@@ -253,14 +253,14 @@ export function BaseMenuScreen({
 
         {/* LEFT MAIN STACK: Official Giant Yellow Buttons + 選單 / 加碼多多 / 任務 directly below */}
         <div className={`base-abs-left-buttons official-stack ${unlocks.userrank || save.sandboxMode ? 'with-ur' : 'clean-top'}`}>
-          <button type="button" className="bc-img10-btn primary" onClick={onEnterMap}>
+          <button type="button" className="bc-img10-btn primary" onClick={onEnterMap} title="戰鬥開始!!" aria-label="戰鬥開始!!">
             <SpriteCut cut={IMG010.menuBtnFrame} scale={1.66} />
             <span className="bc-img10-label">
               <SpriteCut cut={IMG010.startBattleText} scale={1.32} />
             </span>
           </button>
 
-          <button type="button" className="bc-img10-btn" onClick={onOpenUpgrade}>
+          <button type="button" className="bc-img10-btn" onClick={onOpenUpgrade} title="升級" aria-label="升級">
             <SpriteCut cut={IMG010.menuBtnFrame} scale={1.66} />
             <span className="bc-img10-label">
               <SpriteCut cut={IMG010.powerUpText} scale={1.32} />
@@ -268,7 +268,7 @@ export function BaseMenuScreen({
           </button>
 
           {save.unlockedAssetIds.length >= 2 || save.sandboxMode ? (
-            <button type="button" className="bc-img10-btn" onClick={onOpenLineup}>
+            <button type="button" className="bc-img10-btn" onClick={onOpenLineup} title="隊伍編成" aria-label="隊伍編成">
               <SpriteCut cut={IMG010.menuBtnFrame} scale={1.66} />
               <span className="bc-img10-label">
                 <SpriteCut cut={IMG010.lineupText} scale={1.32} />
@@ -282,7 +282,7 @@ export function BaseMenuScreen({
               type="button"
               className="base-sq-icon-btn"
               onClick={() => setMenuOpen(true)}
-              title="選單（寶物清單 / 貓咪圖鑑 / 敵人圖鑑 / 開發隊 / 12高塔 / 全6,429關）"
+              title="選單（寶物清單 / 貓咪圖鑑 / 敵人圖鑑 / 開發隊 / 12高塔 / 全6,516關）"
             >
               <SpriteCut cut={IMG007_UI.menuBookBtn} scale={0.96} />
             </button>
@@ -464,6 +464,8 @@ export function BaseMenuScreen({
               <button
                 type="button"
                 className="ponos-dock-sprite-btn"
+                title="寶物清單"
+                aria-label="寶物清單"
                 onClick={() => {
                   setMenuOpen(false);
                   onOpenTreasures();
@@ -474,6 +476,8 @@ export function BaseMenuScreen({
               <button
                 type="button"
                 className="ponos-dock-sprite-btn"
+                title="貓咪圖鑑"
+                aria-label="貓咪圖鑑"
                 onClick={() => {
                   setMenuOpen(false);
                   onOpenGuide('cats');
@@ -484,6 +488,8 @@ export function BaseMenuScreen({
               <button
                 type="button"
                 className="ponos-dock-sprite-btn"
+                title="敵人圖鑑"
+                aria-label="敵人圖鑑"
                 onClick={() => {
                   setMenuOpen(false);
                   onOpenGuide('enemies');
@@ -499,6 +505,7 @@ export function BaseMenuScreen({
                   setMedalsOpen(true);
                 }}
                 title="喵星勳章"
+                aria-label="喵星勳章"
               >
                 <SpriteCut cut={IMG007_UI.medalBtn} scale={0.94} />
               </button>
@@ -609,7 +616,7 @@ export function BaseMenuScreen({
                   onOpenSol();
                 }}
               >
-                傳奇故事 (827關){!unlocks.sol ? ' 未解鎖' : ''}
+                傳奇故事 (833關){!unlocks.sol ? ' 未解鎖' : ''}
               </button>
               <button
                 type="button"
@@ -653,7 +660,7 @@ export function BaseMenuScreen({
                   onOpenAllStages();
                 }}
               >
-                全 6,429 關檔案館{!unlocks.allstages ? ' 未解鎖' : ''}
+                全 6,516 關檔案館{!unlocks.allstages ? ' 未解鎖' : ''}
               </button>
               {isAdmin ? (
                 <>

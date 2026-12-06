@@ -4412,8 +4412,8 @@ button {
   justify-content: space-between;
   gap: 12px;
 }
-.bc-shrine-result.pity { background: linear-gradient(90deg, rgba(202, 138, 4, 0.35), rgba(15, 23, 42, 0.95)); }
-.bc-shrine-fortune { font-size: 16px; font-weight: 900; color: #fde047; }
+.bc-shrine-result.pity { background: linear-gradient(90deg, #5c3704 0%, #2a1d08 42%, #0f172a 100%); }
+.bc-shrine-fortune { font-size: 16px; font-weight: 900; color: #fde047; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
 .bc-shrine-drop { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: #fff; }
 .bc-shrine-drop img { width: 32px; height: 32px; object-fit: contain; }
 .bc-shrine-tiers {
@@ -6600,11 +6600,23 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 7px 10px;
+  gap: 12px;
+  padding: 8px 12px;
   border: 2px solid #2b1808;
   border-radius: 8px;
   background: #fffdf2;
-  font-size: 13px;
+  color: #2b1808;
+  font-size: 14px;
+}
+
+.ponos-combo-modal-row b {
+  color: #1f1104;
+  font-weight: 900;
+}
+
+.ponos-combo-modal-row span {
+  color: #6b3e12;
+  font-weight: 700;
 }
 
 /* ==================== Upgrade Screen (1:1 PONOS img022_tw + img023_tw) ==================== */
