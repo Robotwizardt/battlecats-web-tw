@@ -435,6 +435,16 @@ const OFFICIAL_REWARD_ITEM_NAMES: Record<number, string> = {
   168: '紅獸石',
 };
 
+/** Official reward item IDs that correspond to real currencies or items in `items.json`. */
+const VALID_OFFICIAL_REWARD_ITEM_IDS = new Set<number>([
+  0, 1, 2, 3, 4, 5, 6, 20, 21, 22, 29,
+  30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44,
+  50, 51, 52, 53, 54, 55, 56, 57, 58,
+  85, 86, 87, 88, 89, 90, 91, 105, 140,
+  160, 161, 164, 167, 168, 169, 170, 171, 179, 180, 181, 182, 183, 184,
+  187, 188, 189, 190, 191, 192, 193, 194,
+]);
+
 /** Convert an official mission's single-item reward into the shared MissionReward shape. */
 export function buildOfficialMissionReward(m: OfficialMissionDef): MissionReward {
   const n = Math.max(0, Math.floor(m.rewardCount ?? 0));
@@ -454,15 +464,18 @@ export function buildOfficialMissionReward(m: OfficialMissionDef): MissionReward
   if (id === 20) return { label: `貓咪轉蛋券 ×${n}`, normalTickets: n };
   if (id === 21) return { label: `稀有轉蛋券 ×${n}`, rareTickets: n };
   if (id === 22) return { label: `貓罐頭 +${n}`, catfood: n };
+  if (id === 29) return { label: `白金轉蛋券 ×${n}`, platinumTickets: n };
   if (id === 105) return { label: `首領旗 ×${n}`, leadership: n };
   const name = OFFICIAL_REWARD_ITEM_NAMES[id];
   return { label: m.rewardLabel || (name ? `${name} ×${n}` : `道具 #${id} ×${n}`), itemId: id, itemCount: n };
 }
 
-/** Cumulative number of stage clears recorded in the save (all modes). */
-function countTotalStageClears(save: SaveData): number {
+/** Cumulative clears across Stories of Legend / Uncanny Legends / Zero Legends (`sol-*` / `ul-*` / `zl-*`). */
+function countLegendStageClears(save: SaveData): number {
   let total = 0;
-  for (const v of Object.values(save.clearedStages)) total += Math.max(0, v ?? 0);
+  for (const [code, v] of Object.entries(save.clearedStages)) {
+    if (/^(sol|ul|zl)-/.test(code)) total += Math.max(0, v ?? 0);
+  }
   return total;
 }
 
@@ -503,9 +516,19 @@ export function evaluateOfficialMission(
   save: SaveData,
   m: OfficialMissionDef,
 ): { current: number; target: number; done: boolean; reward: MissionReward } {
-  const target = Math.max(1, Math.floor(m.progressTarget ?? 1));
+  let target = Math.max(1, Math.floor(m.progressTarget ?? 1));
   const vals = m.conditionValues ?? [];
   const v0 = vals[0] ?? 0;
+
+  // Expired seasonal event-token campaigns whose reward item does not exist in items.json stay inactive.
+  if (
+    m.category === 'monthly' &&
+    (m.rewardCategory ?? 0) === 0 &&
+    !VALID_OFFICIAL_REWARD_ITEM_IDS.has(m.rewardItemId)
+  ) {
+    return { current: 0, target, done: false, reward: buildOfficialMissionReward(m) };
+  }
+
   let raw = 0;
 
   switch (m.conditionsType) {
@@ -524,13 +547,13 @@ export function evaluateOfficialMission(
     case 2:
       raw = countOwnedFrom(save, v0, target);
       break;
-    // 3: 通過傳奇故事全部的「關卡等級N」關卡 (N = conditionValues[0])
+    // 3: 通過傳奇故事全部的「關卡等級N」關卡 (PONOS conditionValues[0] is 0-based crown: 1 -> 2★, 2 -> 3★)
     case 3:
-      raw = getSolCrownClearedSubCount(save, v0 || 1);
+      raw = getSolCrownClearedSubCount(save, v0 + 1);
       break;
-    // 29: 通過真傳奇故事全部的「關卡等級N」關卡 (Uncanny Legends)
+    // 29: 通過真傳奇故事全部的「關卡等級N」關卡 (Uncanny Legends, 0-based crown: 1 -> 2★, 2 -> 3★)
     case 29:
-      raw = getUlCrownClearedSubCount(save, v0 || 1);
+      raw = getUlCrownClearedSubCount(save, v0 + 1);
       break;
     // 5: basic cats total level 30 + a third form unlocked
     case 5: {
@@ -550,9 +573,15 @@ export function evaluateOfficialMission(
     case 8:
       raw = (save.catForms[v0] ?? 0) >= 1 ? target : 0;
       break;
-    // 9: clear any stage `progressTarget` times (cumulative clears)
+    // 9: category-scoped clear count (id=6 Dojo, weekly=Legend stages; expired monthly returnee/campaign clears stay inactive)
     case 9:
-      raw = countTotalStageClears(save);
+      if (m.id === 6 || v0 === 6) {
+        raw = countDojoStagesCleared(save);
+      } else if (m.category === 'weekly') {
+        raw = countLegendStageClears(save);
+      } else {
+        raw = 0;
+      }
       break;
     // 11: collect the treasures of the first `progressTarget` areas of World 1
     case 11: {
@@ -574,12 +603,17 @@ export function evaluateOfficialMission(
     case 21:
       raw = getBestDojoScore(save);
       break;
-    // 23: complete `progressTarget` monthly missions
+    // 23: complete `progressTarget` monthly missions (only count monthly IDs 9000..9999, never main/weekly/self 17001..17008)
     case 23:
-      raw = save.claimedMissions.filter((id) => id.startsWith('off_')).length;
+      raw = save.claimedMissions.filter((id) => {
+        if (!id.startsWith('off_')) return false;
+        const num = Number(id.slice(4));
+        return Number.isFinite(num) && num >= 9000 && num < 10000;
+      }).length;
       break;
-    // 25: collect every gold treasure of one mainline chapter (conditionValues[0] = 3000 + chapter)
+    // 25: collect every gold treasure (48/48) of one mainline chapter (conditionValues[0] = 3000 + chapter; progressTarget in CSV is 1)
     case 25:
+      target = 48;
       raw = countMainlineGoldTreasures(save, v0 - 3000);
       break;
     // 28: clear `progressTarget` stages of quest group conditionValues[0]

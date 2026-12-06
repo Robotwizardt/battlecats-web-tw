@@ -28,6 +28,7 @@ async function loadBundle() {
       export { validateLineupForRestriction } from ${JSON.stringify(path.join(ROOT, 'src/game/restrictions.ts'))};
       export { getFeatureUnlocks, computeTreasureSetBonuses } from ${JSON.stringify(path.join(ROOT, 'src/game/progression.ts'))};
       export { evaluateMedalUnlocked, getPackMapStageCodes, isZlCrownAllCleared } from ${JSON.stringify(path.join(ROOT, 'src/game/medals.ts'))};
+      export { evaluateOfficialMission, buildOfficialMissionReward } from ${JSON.stringify(path.join(ROOT, 'src/game/missions.ts'))};
       export {
         createDefaultSave,
         createSandboxSave,
@@ -390,6 +391,8 @@ test('Matrix 4: stage restrictions, top-row-only combos, shrine 30-pull pity, Ga
     evaluateMedalUnlocked,
     getPackMapStageCodes,
     isZlCrownAllCleared,
+    evaluateOfficialMission,
+    buildOfficialMissionReward,
   } = await modPromise;
 
   const units = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/units.json'), 'utf8'));
@@ -524,6 +527,53 @@ test('Matrix 4: stage restrictions, top-row-only combos, shrine 30-pull pity, Ga
     zl38All[`zl-37-${String(i).padStart(2, '0')}-c1`] = 1;
   }
   assert.equal(isZlCrownAllCleared({ ...fresh, clearedStages: zl38All }, 1), true, 'ZL all-cleared must pass when all 38 chapters are cleared');
+
+  // 11. Official Missions regression: prevent Day-1 returnee/campaign XP flood, Dojo/SoL mis-triggers, self-cascade & map Platinum Tickets (id=29)
+  const officialMissions = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/missions_official.json'), 'utf8'));
+  const omById = new Map(officialMissions.map((m) => [m.id, m]));
+  const day1JapanSave = {
+    ...fresh,
+    clearedStages: { 'eoc1-00': 1, 'eoc1-01': 1, 'eoc1-02': 1, 'eoc1-03': 1, 'eoc1-04': 1, 'eoc1-05': 1, 'eoc1-06': 1 },
+  };
+  assert.equal(evaluateOfficialMission(day1JapanSave, omById.get(8)).done, true, 'Main mission #8 (EoC1 Japan) must complete');
+  assert.equal(evaluateOfficialMission(day1JapanSave, omById.get(6)).done, false, 'Dojo mission #6 must NOT trigger from EoC1 clears');
+  assert.equal(
+    evaluateOfficialMission({ ...day1JapanSave, dojoBestScores: { 'dojo-00': 500 } }, omById.get(6)).done,
+    true,
+    'Dojo mission #6 must trigger once a Dojo stage has a score',
+  );
+  assert.equal(evaluateOfficialMission(day1JapanSave, omById.get(8002)).done, false, 'Weekly Legend mission #8002 must NOT trigger from EoC1 clears');
+  assert.equal(
+    evaluateOfficialMission({ ...day1JapanSave, clearedStages: { ...day1JapanSave.clearedStages, 'sol-00-00-c1': 5 } }, omById.get(8002)).done,
+    true,
+    'Weekly Legend mission #8002 must trigger after 5 SoL/UL/ZL clears',
+  );
+  assert.equal(evaluateOfficialMission(day1JapanSave, omById.get(9599)).done, false, 'Expired Returnee campaign #9599 must NOT auto-complete on Day 1');
+  assert.equal(evaluateOfficialMission(day1JapanSave, omById.get(9399)).done, false, 'Expired unmapped-item mission #9399 (#178) must stay inactive');
+  assert.equal(
+    evaluateOfficialMission({ ...day1JapanSave, claimedMissions: ['off_2', 'off_8', 'off_8002', 'off_17001'] }, omById.get(17001)).current,
+    0,
+    'Monthly meta-mission #17001 must NOT count main/weekly/self missions',
+  );
+  assert.equal(
+    evaluateOfficialMission({ ...day1JapanSave, claimedMissions: ['off_9288', 'off_9534', 'off_9535'] }, omById.get(17001)).done,
+    true,
+    'Monthly meta-mission #17001 must count 3 genuine monthly (9xxx) missions',
+  );
+  const platMission = officialMissions.find((m) => (m.rewardCategory ?? 0) === 0 && m.rewardItemId === 29);
+  assert.ok(platMission, 'Should have at least one Platinum Ticket official mission (rewardItemId=29)');
+  const platReward = buildOfficialMissionReward(platMission);
+  assert.ok((platReward.platinumTickets ?? 0) >= 1, 'rewardItemId=29 must grant platinumTickets');
+  assert.equal(platReward.itemId, undefined, 'rewardItemId=29 must NOT fall through to plain itemId');
+
+  // Mainline all-48 gold treasure mission (#30, ct=25) must require all 48 gold treasures, not 1
+  const eoc1PartialGold = { ...day1JapanSave, treasures: { 'eoc1-00': 3, 'eoc1-01': 3, 'eoc1-02': 3 } };
+  const m30Partial = evaluateOfficialMission(eoc1PartialGold, omById.get(30));
+  assert.equal(m30Partial.target, 48);
+  assert.equal(m30Partial.current, 3);
+  assert.equal(m30Partial.done, false, 'Mission #30 (all EoC1 gold treasures) must NOT complete with 3/48');
+  const eoc1AllGold = { ...day1JapanSave, treasures: Object.fromEntries(Array.from({ length: 48 }, (_, i) => [`eoc1-${String(i).padStart(2, '0')}`, 3])) };
+  assert.equal(evaluateOfficialMission(eoc1AllGold, omById.get(30)).done, true, 'Mission #30 must complete at 48/48 gold');
 });
 
 test('Matrix 5: 10,000-frame high-intensity battle soak & deterministic replay stability', async () => {

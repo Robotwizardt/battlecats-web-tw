@@ -153,10 +153,11 @@ export function TowerScreen({
 
             return (
               <div
+                key={fl.code}
                 role="button"
                 tabIndex={unlocked ? 0 : -1}
-                aria-                key={fl.code}
-                                                className={`bc-tower-card ${activeTower.key === 'infernal' ? 'infernal' : 'heavenly'} ${cleared ? 'cleared' : ''} ${isBoss ? 'boss' : ''} ${!unlocked ? 'is-disabled' : ''}`}
+                aria-disabled={!unlocked}
+                className={`bc-tower-card ${activeTower.key === 'infernal' ? 'infernal' : 'heavenly'} ${cleared ? 'cleared' : ''} ${isBoss ? 'boss' : ''} ${!unlocked ? 'is-disabled' : ''}`}
                 onClick={() => { if (unlocked) onSelectFloor(fl); }}
                 onKeyDown={(e) => { if (unlocked && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelectFloor(fl); } }}
               >
