@@ -17,3 +17,4 @@ __pycache__/
 # Local server runtime data / secrets
 server/data/
 server/.env
+AGENTS.md
